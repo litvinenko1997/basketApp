@@ -17,6 +17,7 @@ export const Order = z
     discount: z.number().min(0).max(100),
     days: z.number().int().min(0).max(365),
     total: z.number().nonnegative(),
+    refunded: z.number().nonnegative().optional(),
     adjustment: z.number().nonnegative().optional(),
     paid: z.number().nonnegative(),
     comment: z.string(),

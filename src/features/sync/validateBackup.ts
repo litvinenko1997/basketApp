@@ -1,3 +1,4 @@
+import { cashRefund } from '@/entities/orders/cashRefund'
 import { Backup } from '@/types/Backup'
 import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
@@ -44,6 +45,8 @@ export function validateBackup(input: unknown) {
             .filter((x) => x.orderId === r.id && x.resolution === 'Скидка')
             .map((x) => x.credit ?? 0),
         ) !== (r.adjustment ?? 0) ||
+        (r.refunded ?? 0) !== cashRefund(r.id, data.returns) ||
+        (r.refunded ?? 0) > r.total ||
         r.paid > r.total + (r.adjustment ?? 0) + 0.001 ||
         new Set(r.lines.map((l) => l.productId)).size !== r.lines.length
       )

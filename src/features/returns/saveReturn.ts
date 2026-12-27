@@ -1,4 +1,4 @@
-import { outstanding } from '@/entities/orders/outstanding'
+import { reconcileReturn } from './reconcileReturn'
 import { sum } from '@/shared/lib/sum'
 import { ReturnRecord } from '@/types/ReturnRecord'
 import { db } from '@/shared/db/db'
@@ -8,33 +8,19 @@ import { createDocument } from '@/features/pdf/createDocument'
 export async function saveReturn(raw: ReturnRecord) {
   const record = ReturnRecord.parse(raw)
   const doc = await createDocument(record)
-  const original = record.orderId ? await db.orders.get(record.orderId) : undefined
-  const credit = record.credit ?? 0
-  const adjusted =
-    record.resolution === 'Скидка' && original
-      ? {
-          ...original,
-          total: sum([original.total, -credit]),
-          adjustment: sum([original.adjustment ?? 0, credit]),
-        }
-      : undefined
-  if (
-    record.resolution === 'Скидка' &&
-    (!adjusted || credit <= 0 || record.lines.some((l) => l.sourceId !== record.orderId))
-  )
-    throw Error('Для скидки выберите одну накладную и укажите сумму')
-  const corrected = adjusted ? await createDocument(adjusted) : undefined
+  const history = await db.returns.where('clientId').equals(record.clientId).toArray()
+  const changes = await reconcileReturn(record, history)
   await db.transaction('rw', [db.orders, db.returns, db.products, db.invoices], async () => {
     const previous = await db.returns.where('clientId').equals(record.clientId).toArray()
-    if (original && adjusted && corrected) {
-      if (JSON.stringify(await db.orders.get(original.id)) !== JSON.stringify(original))
+    for (const { before, after, invoice } of changes) {
+      if (JSON.stringify(await db.orders.get(before.id)) !== JSON.stringify(before))
         throw Error('Накладная уже изменена')
-      if (credit > sum([outstanding(original, previous), original.paid]))
-        throw Error('Скидка превышает стоимость накладной с учётом возвратов')
-      await db.orders.put(adjusted)
-      await db.invoices.put(corrected)
+      await db.orders.put(after)
+      await db.invoices.put(invoice)
+      const credit = sum([before.total, -after.total])
+      if (!credit) continue
       for (const summary of await db.invoices.where('kind').equals('summary').toArray())
-        if (summary.orderIds.includes(original.id))
+        if (summary.orderIds.includes(before.id))
           await db.invoices.update(summary.id, { pdf: undefined, total: sum([summary.total, -credit]) })
     }
     if (record.resolution === 'Обмен') {

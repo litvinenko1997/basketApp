@@ -13,6 +13,12 @@ export async function createDocument(entry: Order | ReturnRecord) {
     rows: entry.lines,
     comment: [
       entry.comment,
+      'status' in entry && entry.refunded
+        ? 'Денежный возврат: ' +
+          money(entry.refunded) +
+          '. С учётом возврата: ' +
+          money(entry.total - entry.refunded)
+        : '',
       'status' in entry
         ? entry.adjustment
           ? 'Скидка по акту возврата: −' + money(entry.adjustment)

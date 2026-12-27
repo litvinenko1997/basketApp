@@ -64,7 +64,7 @@ export function OrderDetails({ id }: { id: string }) {
               {r.resolution ?? 'Возврат денег'} · Акт № {r.number}
             </a>
           ))}
-        <PdfActions key={o.status + o.paid + o.total} id={id} />
+        <PdfActions key={o.status + o.paid + o.total + (o.refunded ?? 0)} id={id} />
         <div className="row wrap">
           {o.status === 'Черновик' && (
             <>
@@ -122,6 +122,11 @@ export function OrderDetails({ id }: { id: string }) {
       {posted(o) && (
         <section className="panel stack">
           <h2>Оплата</h2>
+          {!!o.refunded && (
+            <small>
+              Денежный возврат {money(o.refunded)} · после возврата {money(paid)}
+            </small>
+          )}
           <div className="row spread">
             <span>Получено {money(o.paid)}</span>
             <b>
@@ -144,7 +149,7 @@ export function OrderDetails({ id }: { id: string }) {
                 type="number"
                 required
                 min="0"
-                max={o.total}
+                max={paid}
                 step="0.01"
                 name="paid"
                 defaultValue={o.paid}

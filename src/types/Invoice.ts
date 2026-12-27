@@ -1,3 +1,5 @@
+import { Party } from './Party'
+import { Settings } from './Settings'
 import { z } from 'zod'
 export const Invoice = z
   .object({
@@ -15,6 +17,9 @@ export const Invoice = z
       .regex(/^JVBERi0[A-Za-z0-9+/=]+$/)
       .optional(),
     period: z.string().optional(),
+    buyer: Party.optional(),
+    seller: Settings.optional(),
+    received: z.number().nonnegative().optional(),
   })
   .strict()
 export type Invoice = z.infer<typeof Invoice>

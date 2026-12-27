@@ -28,20 +28,23 @@ export async function createSummary(
     total: sum(orders.map((o) => o.total)),
     orderIds: orders.map((o) => o.id),
     status: 'Сводная',
+    buyer: toParty(client),
+    seller,
+    received: sum(orders.map((o) => o.paid)),
   }
   doc.total = sum(orders.map((o) => o.total))
   doc.pdf = await buildInvoicePdf({
     title: 'Сводная накладная № ' + doc.number,
     date: doc.date,
-    buyer: toParty(client),
-    seller,
+    buyer: doc.buyer ?? toParty(client),
+    seller: doc.seller ?? seller,
     total: doc.total,
     payment:
       period +
       '   /   Заказов: ' +
       orders.length +
       '   /   Оплачено: ' +
-      money(sum(orders.map((o) => o.paid))),
+      money(doc.received ?? sum(orders.map((o) => o.paid))),
     rows: orders.flatMap((o) =>
       o.lines.map((l) => ({ ...l, name: '№ ' + o.number + ' от ' + shortDate(o.date) + '\n' + l.name })),
     ),
