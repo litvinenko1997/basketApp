@@ -16,7 +16,7 @@ export function TopClients({ sales }: { sales: Order[] }) {
   return (
     <section className="panel topClients">
       <div className="row spread">
-        <h2>Топ клиентов</h2>
+        <h2>Топ по отгрузкам</h2>
         <a href="#/clients" className="link">
           Все <ChevronRight />
         </a>

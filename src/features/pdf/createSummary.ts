@@ -1,3 +1,4 @@
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import type { Order } from '@/types/Order'
 import type { Invoice } from '@/types/Invoice'
 import type { Client } from '@/types/Client'
@@ -32,6 +33,7 @@ export async function createSummary(
     seller,
     received: sum(orders.map((o) => o.paid)),
   }
+  doc.received = sum(orders.map((o) => o.paid))
   doc.total = sum(orders.map((o) => o.total))
   doc.pdf = await buildInvoicePdf({
     title: 'Сводная накладная № ' + doc.number,
@@ -46,7 +48,10 @@ export async function createSummary(
       '   /   Оплачено: ' +
       money(doc.received ?? sum(orders.map((o) => o.paid))),
     rows: orders.flatMap((o) =>
-      o.lines.map((l) => ({ ...l, name: '№ ' + o.number + ' от ' + shortDate(o.date) + '\n' + l.name })),
+      o.lines.map((l) => ({
+        ...l,
+        name: '№ ' + o.number + ' от ' + shortDate(shipmentDay(o) ?? o.date) + '\n' + l.name,
+      })),
     ),
     comment:
       'Скидки по актам: ' +

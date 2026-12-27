@@ -12,5 +12,6 @@ export async function markPaid(o: Order, amount: number) {
       status: amount === payable ? 'Оплачен' : amount > 0 ? 'Частично оплачен' : 'Отгружен',
     },
     o,
+    'payment',
   )
 }

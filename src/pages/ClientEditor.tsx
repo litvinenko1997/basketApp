@@ -1,3 +1,7 @@
+import { paymentTerm } from '@/entities/orders/paymentTerm'
+import { PaymentFields } from '@/shared/ui/PaymentFields'
+import { GpsField } from '@/features/clients/GpsField'
+import { Choice } from '@/shared/ui/Choice'
 import { ContactFields } from '@/features/clients/ContactFields'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
@@ -7,10 +11,11 @@ import { task } from '@/shared/lib/task'
 import { saveClient } from '@/features/clients/saveClient'
 import { Empty } from '@/shared/ui/Empty'
 export function ClientEditor({ id }: { id?: string }) {
-  const { clients } = useData(),
+  const { clients, settings } = useData(),
     c = clients.find((c) => c.id === id)
   const [photo, set] = useState(c?.photo ?? ''),
-    [deferred, setDeferred] = useState(!!c?.days)
+    [term, setTerm] = useState(paymentTerm(c)),
+    [days, setDays] = useState(c?.days ?? 0)
   if (id && !c) return <Empty text="Клиент не найден" />
   return (
     <form
@@ -30,23 +35,24 @@ export function ClientEditor({ id }: { id?: string }) {
           Название точки *
           <input name="outlet" required defaultValue={c?.outlet} placeholder="Магазин у дома" />
         </label>
-        <label>
-          Тип точки *<input name="kind" list="kinds" required defaultValue={c?.kind ?? 'Магазин'} />
-          <datalist id="kinds">
-            {[
-              ...new Set([
-                'Магазин',
-                'Супермаркет',
-                'Кафе',
-                'Ресторан',
-                'Киоск',
-                ...clients.map((c) => c.kind),
-              ]),
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </datalist>
-        </label>
+        <Choice
+          name="kind"
+          label="Тип точки *"
+          required
+          initial={c?.kind ?? 'Магазин'}
+          options={[
+            ...new Set([
+              'Магазин',
+              'Супермаркет',
+              'Кафе',
+              'Ресторан',
+              'Киоск',
+              'Пекарня',
+              'Оптовик',
+              ...clients.map((c) => c.kind),
+            ]),
+          ]}
+        />
         <label>
           ИНН
           <input name="inn" inputMode="numeric" defaultValue={c?.inn} />
@@ -87,47 +93,68 @@ export function ClientEditor({ id }: { id?: string }) {
             </datalist>
           </label>
         ))}
-        <label>
-          Координаты GPS
-          <input name="gps" placeholder="53.1959, 50.1002" defaultValue={c?.gps} />
-        </label>
+        <GpsField initial={c?.gps} />
         <PhotoField label="Фото фасада" value={photo} change={set} />
       </Fields>
-      <Fields title="Контакт и образцы">
-        <ContactFields client={c} />
-      </Fields>
+      {!c && (
+        <Fields title="Контакт и образцы">
+          <ContactFields />
+        </Fields>
+      )}
       <Fields title="Условия работы">
+        <PaymentFields
+          value={term}
+          days={days}
+          change={(t, d) => {
+            setTerm(t)
+            setDays(d)
+          }}
+        />
         <label>
-          Оплата *
-          <select
-            value={deferred ? 'yes' : 'no'}
-            onChange={(e) => setDeferred(e.target.value === 'yes')}
-          >
-            <option value="no">Предоплата</option>
-            <option value="yes">С отсрочкой</option>
-          </select>
+          Свой минимум, ₽
+          <input
+            type="number"
+            step=".01"
+            min="0"
+            name="minimumOrder"
+            defaultValue={c?.minimumOrder}
+            placeholder={'Из профиля · ' + (settings.minimumOrder ?? 0) + ' ₽'}
+          />
         </label>
-        {deferred ? (
-          <label>
-            Отсрочка, дней *
-            <input name="days" type="number" min="1" max="365" required defaultValue={c?.days || 7} />
-          </label>
-        ) : (
-          <input type="hidden" name="days" value="0" />
-        )}
-        <label>
+        <label className="wide">
           График визитов *
           <input
             name="schedule"
             required
-            placeholder="Пн, Ср, Пт или Ежедневно"
+            list="schedule-list"
+            placeholder="Выберите или укажите дни"
             defaultValue={c?.schedule}
           />
+          <datalist id="schedule-list">
+            {[
+              'Ежедневно',
+              'Пн, Ср, Пт',
+              'Вт, Чт',
+              'Пн, Вт, Ср, Чт, Пт',
+              'Пн',
+              'Вт',
+              'Ср',
+              'Чт',
+              'Пт',
+              'Сб',
+              'Вс',
+              'По договорённости',
+            ].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </datalist>
         </label>
-        <label className="wide">
-          Заметки
-          <textarea name="notes" defaultValue={c?.notes} />
-        </label>
+        {!c && (
+          <label className="wide">
+            Заметки
+            <textarea name="notes" />
+          </label>
+        )}
       </Fields>
       <div className="row end">
         <a className="btn" href={id ? '#/clients/' + id : '#/clients'}>

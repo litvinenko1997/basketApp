@@ -1,3 +1,6 @@
+import { SalesControl } from '@/widgets/dashboard/SalesControl'
+import { Forecast } from '@/widgets/dashboard/Forecast'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { Reminders } from '@/widgets/Reminders'
 import { useState } from 'react'
 import {
@@ -50,18 +53,21 @@ export function Dashboard() {
           >
             <CloudUpload />
           </button>
-          <a className="btn" href="#/clients/new">
+          <a className="icon" aria-label="Новый клиент" title="Новый клиент" href="#/clients/new">
             <UserPlus />
-            Новый клиент
           </a>
-          <a className="btn primary" href="#/orders/new">
+          <a className="btn primary" aria-label="Новый заказ" href="#/orders/new">
             <Plus />
-            Новый заказ
+            <span className="wideText">Новый заказ</span>
+            <span className="shortText">Заказ</span>
           </a>
         </div>
       </div>
       {!orders.length && (!settings.company || !products.length || !clients.length) && (
-        <section className="panel welcome">
+        <a
+          className="panel welcome"
+          href={!settings.company ? '#/profile' : !products.length ? '#/catalog/new' : '#/clients/new'}
+        >
           <img src="./sales.svg" alt="" />
           <div className="grow">
             <h2>Подготовка к первому заказу</h2>
@@ -73,22 +79,8 @@ export function Dashboard() {
                   : 'Добавьте покупателя в раздел клиентов'}
             </small>
           </div>
-          {!settings.company && (
-            <a className="btn" href="#/profile">
-              Моя фирма <ChevronRight />
-            </a>
-          )}
-          {!products.length && (
-            <a className="btn" href="#/catalog/new">
-              Новый товар <Plus />
-            </a>
-          )}
-          {!!products.length && !clients.length && (
-            <a className="btn" href="#/clients/new">
-              Добавить клиента <UserPlus />
-            </a>
-          )}
-        </section>
+          <ChevronRight size={17} />
+        </a>
       )}
       <Reminders />
       <div className="metrics">
@@ -99,7 +91,7 @@ export function Dashboard() {
           prev={prev.revenue}
           icon={Wallet}
           color="violet"
-          values={items.map((i) => i.sales)}
+          values={items.map((i) => i.net)}
         />
         <Metric
           name="Заказы"
@@ -112,7 +104,7 @@ export function Dashboard() {
         />
         <Metric
           name="Средний чек"
-          value={money(Math.round(now.avg))}
+          value={money(now.avg)}
           current={now.avg}
           prev={prev.avg}
           icon={ReceiptText}
@@ -130,6 +122,8 @@ export function Dashboard() {
           note={now.refundCount + ' шт.'}
         />
       </div>
+      <Forecast revenue={now.revenue} cash={now.cash} gross={now.gross} />
+      <SalesControl />
       <div className="dashGrid">
         <SalesChart items={items} />
         <TopClients sales={now.sales} />
@@ -142,7 +136,7 @@ export function Dashboard() {
               Все заявки <ChevronRight />
             </a>
           </div>
-          <OrdersList orders={orders.filter((o) => within(o.date, p)).slice(0, 5)} />
+          <OrdersList orders={orders.filter((o) => within(shipmentDay(o) ?? o.date, p)).slice(0, 5)} />
         </section>
         <section className="panel payments stack">
           <h2>Оплата заказов</h2>
@@ -168,6 +162,12 @@ export function Dashboard() {
               </div>
             </div>
           </div>
+          {now.credit > 0 && (
+            <div className="item">
+              <span>Переплата</span>
+              <b>{money(now.credit)}</b>
+            </div>
+          )}
           <div className="item">
             <span>Новые клиенты</span>
             <b>

@@ -1,24 +1,38 @@
 import type { Client } from '@/types/Client'
 import { Navigation, Phone, Plus } from 'lucide-react'
-export function ClientActions({ client: c }: { client: Client }) {
+import { useData } from '@/shared/db/useData'
+import { openRoute } from '@/features/clients/openRoute'
+export function ClientActions({ client: c, order = true }: { client: Client; order?: boolean }) {
+  const { settings } = useData()
   return (
     <div className="row quick">
-      <a
+      <button
         className="icon"
+        type="button"
         aria-label="Маршрут"
-        target="_blank"
-        rel="noreferrer"
-        href={'https://yandex.ru/maps/?rtext=~' + encodeURIComponent(c.gps || c.address) + '&rtt=auto'}
+        title="Маршрут от меня"
+        onClick={() => openRoute(c, settings.mapProvider)}
       >
         <Navigation />
-      </a>
-      <a className="icon" href={'tel:' + c.phone.replace(/[^\d+]/g, '')} aria-label="Позвонить">
+      </button>
+      <a
+        className="icon"
+        title="Позвонить"
+        href={'tel:' + c.phone.replace(/[^\d+]/g, '')}
+        aria-label="Позвонить"
+      >
         <Phone />
       </a>
-      <a className="btn primary" href={'#/orders/new/' + c.id}>
-        <Plus />
-        Заказ
-      </a>
+      {order && (
+        <a
+          className="icon primary"
+          aria-label="Новый заказ"
+          title="Новый заказ"
+          href={'#/orders/new/' + c.id}
+        >
+          <Plus />
+        </a>
+      )}
     </div>
   )
 }

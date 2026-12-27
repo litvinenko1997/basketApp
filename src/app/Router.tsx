@@ -3,6 +3,7 @@ import { Clients } from '@/pages/Clients'
 import { ClientDetails } from '@/pages/ClientDetails'
 import { ClientEditor } from '@/pages/ClientEditor'
 import { Catalog } from '@/pages/Catalog'
+import { ProductDetails } from '@/pages/ProductDetails'
 import { ProductEditor } from '@/pages/ProductEditor'
 import { Orders } from '@/pages/Orders'
 import { OrderDetails } from '@/pages/OrderDetails'
@@ -22,7 +23,13 @@ export function Router({ section, id, param }: { section: string; id?: string; p
         <ClientDetails id={id} />
       )
     case 'catalog':
-      return id ? <ProductEditor id={id === 'new' ? undefined : id} /> : <Catalog />
+      return !id ? (
+        <Catalog />
+      ) : id === 'new' || id === 'edit' ? (
+        <ProductEditor id={param} />
+      ) : (
+        <ProductDetails id={id} />
+      )
     case 'orders':
       return !id ? (
         <Orders />
@@ -34,8 +41,8 @@ export function Router({ section, id, param }: { section: string; id?: string; p
     case 'returns':
       return !id ? (
         <Returns />
-      ) : id === 'new' ? (
-        <ReturnEditor param={param} />
+      ) : id === 'new' || id === 'edit' ? (
+        <ReturnEditor param={param} edit={id === 'edit'} />
       ) : (
         <ReturnDetails id={id} />
       )

@@ -1,64 +1,82 @@
-import { fulfilment } from '@/entities/catalog/fulfilment'
+import { refreshSummaries } from '@/features/pdf/refreshSummaries'
 import { Order } from '@/types/Order'
+import type { OrderAction } from '@/types/OrderAction'
 import { db } from '@/shared/db/db'
 import { posted } from '@/entities/orders/posted'
 import { createDocument } from '@/features/pdf/createDocument'
 import { sum } from '@/shared/lib/sum'
-export async function saveOrder(raw: Order, previous?: Order) {
+import { guardOrderChange } from '@/features/orders/guardOrderChange'
+import { reserveOrder } from '@/features/orders/reserveOrder'
+import { fulfilment } from '@/entities/catalog/fulfilment'
+import { minimumFor } from '@/entities/orders/minimumFor'
+import { settleStatus } from '@/entities/orders/settleStatus'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { repriceLine } from '@/entities/orders/repriceLine'
+import { checkReturnedLines } from '@/features/orders/checkReturnedLines'
+import { money } from '@/shared/lib/money'
+import { profile } from '@/shared/db/profile'
+export async function saveOrder(raw: Order, previous?: Order, action: OrderAction = 'edit') {
+  guardOrderChange(raw, previous, action)
   const order = Order.parse(raw)
   if (
-    order.lines.some((l) => l.qty % l.pack !== 0) ||
-    sum(order.lines.map((l) => l.lineTotal)) !==
-      Math.round((order.total + (order.adjustment ?? 0)) * 100) / 100
+    new Set(order.lines.map((l) => l.productId)).size !== order.lines.length ||
+    order.lines.some(
+      (l) =>
+        l.qty % l.pack ||
+        l.discount !== order.discount ||
+        l.lineTotal !== repriceLine(l, l.qty, l.discount).lineTotal,
+    ) ||
+    sum(order.lines.map((l) => l.lineTotal)) !== sum([order.total, order.adjustment ?? 0])
   )
-    throw Error('Проверьте кратность и сумму позиций')
-  if (order.paid > order.total + (order.adjustment ?? 0) + 0.001)
-    throw Error('Оплата превышает сумму заказа')
-  if (!previous || !posted(previous)) {
+    throw Error('Проверьте состав, кратность и сумму позиций')
+  if (order.total < (order.refunded ?? 0) || order.paid > order.total + (order.adjustment ?? 0) + 0.001)
+    throw Error('Сумма заказа ниже суммы оплат или возвратов')
+  order.shippedOn = action === 'ship' ? raw.shippedOn : previous ? shipmentDay(previous) : null
+  order.status = settleStatus(order)
+  if (['edit', 'confirm', 'ship'].includes(action)) {
     const products = await db.products.bulkGet(order.lines.map((l) => l.productId))
-    order.lines = order.lines.map((l, i) => fulfilment(l, products[i], order.date))
+    order.lines = order.lines.map((l, i) => {
+      const old =
+        previous && posted(previous)
+          ? previous.lines.find((x) => x.productId === l.productId)
+          : undefined
+      const enriched = fulfilment(l, products[i], order.shippedOn ?? order.date)
+      return old ? { ...enriched, tracked: old.tracked } : enriched
+    })
   }
   const invoice = await createDocument(order)
-  await db.transaction('rw', [db.orders, db.products, db.invoices, db.returns, db.clients], async () => {
-    const current = await db.orders.get(order.id)
-    if (JSON.stringify(current) !== JSON.stringify(previous))
-      throw Error('Заказ уже изменён. Обновите страницу.')
-    if (!(await db.clients.get(order.clientId))) throw Error('Выберите клиента')
-    if (previous && posted(previous) && !posted(order)) {
-      if (
-        previous.paid ||
-        (await db.returns.filter((r) => r.lines.some((l) => l.sourceId === order.id)).count())
-      )
-        throw Error('Нельзя отменить заказ с оплатой или возвратом')
-      if (
-        (await db.invoices.where('kind').equals('summary').toArray()).some((d) =>
-          d.orderIds.includes(order.id),
-        )
-      )
-        throw Error('Заказ уже включён в сводную накладную')
-    }
-    if (!previous || !posted(previous)) {
-      for (const l of order.lines) {
-        const p = await db.products.get(l.productId)
-        if (!p?.active) throw Error(l.name + ' недоступен в каталоге')
-        if (posted(order)) {
-          if (p.expires && p.expires < order.date)
-            throw Error(l.name + ' — срок годности истечёт к дате отгрузки')
-          if (p.produced && p.produced > order.date)
-            throw Error(l.name + ' — проверьте дату изготовления')
-          if (p.stockMode !== 'tracked') continue
-          if (l.qty > p.stock) throw Error(l.name + ' — остаток ' + p.stock + ' ' + p.unit)
-          await db.products.update(p.id, { stock: p.stock - l.qty })
+  await db.transaction(
+    'rw',
+    [db.orders, db.products, db.invoices, db.returns, db.clients, db.settings],
+    async () => {
+      const current = await db.orders.get(order.id)
+      if (JSON.stringify(current) !== JSON.stringify(previous))
+        throw Error('Заказ уже изменён. Откройте его заново.')
+      guardOrderChange(raw, current, action)
+      const client = await db.clients.get(order.clientId)
+      if (!client) throw Error('Выберите клиента')
+      if (action !== 'payment') {
+        if (posted(order) && (action === 'edit' || action === 'confirm')) {
+          const settings = await db.settings.get('profile')
+          const minimum = minimumFor(settings?.id === 'profile' ? settings : profile, client)
+          if (order.total < minimum)
+            throw Error(
+              'Минимальный заказ ' +
+                money(minimum) +
+                '. Добавьте ещё на ' +
+                money(sum([minimum, -order.total])),
+            )
         }
+        if (current && posted(current) && (action === 'edit' || action === 'cancel')) {
+          const history = await db.returns.where('clientId').equals(current.clientId).toArray()
+          checkReturnedLines(order, history)
+        }
+        await reserveOrder(order, current)
       }
-    } else if (!posted(order)) {
-      for (const l of previous.lines) {
-        const p = await db.products.get(l.productId)
-        if (p?.stockMode === 'tracked' && l.tracked !== false)
-          await db.products.update(p.id, { stock: p.stock + l.qty })
-      }
-    }
-    await db.orders.put(order)
-    await db.invoices.put(invoice)
-  })
+      if (current && posted(current)) await refreshSummaries(current, order)
+      await db.orders.put(order)
+      await db.invoices.put(invoice)
+      if (!current) await db.settings.delete('workspace')
+    },
+  )
 }

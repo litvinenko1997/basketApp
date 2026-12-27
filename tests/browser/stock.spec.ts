@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { day } from '../../src/shared/lib/day'
-test('Планирование, остатки, фильтры адреса и ограничения сроков', async ({ page }) => {
+test('Планирование, остатки, фильтры адреса и ограничения сроков', async ({ page }, info) => {
   page.on('dialog', (d) => d.accept())
   await page.goto('./')
   await page.getByRole('button', { name: 'Войти' }).click()
@@ -35,8 +35,20 @@ test('Планирование, остатки, фильтры адреса и �
     await page.locator('[name=' + name + ']').fill(value)
   await page.getByLabel('Годен до').fill(day(1))
   await page.getByText('Сохранить товар').click()
+  await page.locator('.productLink').waitFor()
+  await page.getByLabel('Импорт и экспорт').click()
+  for (const kind of ['CSV', 'JSON']) {
+    const dl = page.waitForEvent('download')
+    await page.getByText('Экспорт ' + kind).click()
+    const file = await dl
+    await file.saveAs(info.outputPath(file.suggestedFilename()))
+    await page.locator('.menu input[type=file]').setInputFiles(info.outputPath(file.suggestedFilename()))
+    await expect(page.getByRole('alert')).toHaveText('Каталог обновлён')
+    await expect(page.locator('.productCard')).toHaveCount(1)
+  }
+  await page.getByLabel('Импорт и экспорт').click()
   await page.getByText('В заказ', { exact: true }).click()
-  await page.getByText('Черновик · 1').click()
+  await page.getByLabel('Черновик · 1').click()
   await page.locator('select').first().selectOption({ index: 1 })
   await page.getByLabel('Дата заявки').fill(day(2))
   await page.getByText('Подтвердить заказ').click()
@@ -52,7 +64,7 @@ test('Планирование, остатки, фильтры адреса и �
   await expect(page.locator('.dateSelect input')).toHaveValue(day())
   await page.getByText('Завтра', { exact: true }).click()
   await page.locator('a.orderRow').first().click()
-  await page.getByText('Отменить заказ').click()
+  await page.getByLabel('Отменить заказ').click()
   await expect(page.locator('.tag')).toHaveText('Отменён')
   await page.locator('nav a[href="#/catalog"]').click()
   await expect(page.locator('.productCard')).toContainText('Остаток 12 шт.')

@@ -3,15 +3,10 @@ import { money } from '@/shared/lib/money'
 import { shortDate } from '@/shared/lib/shortDate'
 import { base64 } from '@/shared/lib/base64'
 import { autoTable } from 'jspdf-autotable'
-import { jsPDF } from 'jspdf'
-import fontUrl from 'dejavu-fonts-ttf/ttf/DejaVuSans.ttf?url'
+import type { jsPDF } from 'jspdf'
+import { newPdf } from './newPdf'
 export async function buildInvoicePdf(input: PdfInput) {
-  const font = await fetch(fontUrl)
-  if (!font.ok) throw Error('Шрифт PDF недоступен. Обновите приложение при подключении к сети.')
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true })
-  doc.addFileToVFS('DejaVuSans.ttf', base64(new Uint8Array(await font.arrayBuffer())))
-  doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal')
-  doc.setFont('DejaVu', 'normal')
+  const doc = await newPdf()
   doc.setProperties({ title: input.title })
   doc.setFillColor(91, 66, 225).roundedRect(14, 13, 31, 10, 2, 2, 'F')
   doc.setTextColor(255, 255, 255).setFontSize(15).text('basket', 20.5, 20)

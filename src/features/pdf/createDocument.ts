@@ -3,12 +3,15 @@ import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { money } from '@/shared/lib/money'
 import { shortDate } from '@/shared/lib/shortDate'
-import { shiftDate } from '@/shared/lib/shiftDate'
+import { paymentLabel } from '@/entities/orders/paymentLabel'
+import { dueDate } from '@/entities/orders/dueDate'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 export async function createDocument(entry: Order | ReturnRecord) {
   const { buildInvoicePdf } = await import('./buildInvoicePdf')
   const doc = documentMeta(entry)
   doc.pdf = await buildInvoicePdf({
     ...entry,
+    date: 'status' in entry ? (shipmentDay(entry) ?? entry.date) : entry.date,
     title: ('status' in entry ? 'Накладная № ' : 'Акт возврата № ') + entry.number,
     rows: entry.lines,
     comment: [
@@ -39,7 +42,7 @@ export async function createDocument(entry: Order | ReturnRecord) {
         ? [
             entry.status,
             'Оплачено ' + money(entry.paid),
-            entry.days ? 'Срок оплаты до ' + shortDate(shiftDate(entry.date, entry.days)) : 'Предоплата',
+            entry.days ? 'Срок оплаты до ' + shortDate(dueDate(entry)) : paymentLabel(entry),
           ].join('   /   ')
         : 'Причина: ' + entry.reason,
   })

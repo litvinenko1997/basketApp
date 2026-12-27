@@ -1,25 +1,37 @@
 import type { Line } from '@/types/Line'
 import { money } from '@/shared/lib/money'
+import { useData } from '@/shared/db/useData'
+import { ProductPeek } from '@/entities/catalog/ProductPeek'
+import { shortDate } from '@/shared/lib/shortDate'
 export function LineList({ lines }: { lines: Line[] }) {
+  const { products } = useData()
   return (
-    <div>
-      {lines.map((l, i) => (
-        <div className="item" key={i}>
-          <div>
-            <b>{l.name}</b>
-            <small>
-              {l.sku} · {l.qty} {l.unit} × {money(l.priceAtOrder)} · НДС {l.vat}%{' '}
-              {l.discount > 0 && ' · скидка ' + l.discount + '%'}
+    <div className="lines">
+      {lines.map((l, i) => {
+        const p = products.find((p) => p.id === l.productId)
+        const sub = l.sku + ' · ' + l.qty + ' ' + l.unit + ' × ' + money(l.priceAtOrder)
+        return (
+          <div className="lineItem" key={i}>
+            {p ? (
+              <ProductPeek product={p} title={l.name} subtitle={sub} />
+            ) : (
+              <div>
+                <b>{l.name}</b>
+                <small>{sub}</small>
+              </div>
+            )}
+            <b>{money(l.lineTotal)}</b>
+            <small className="wide">
+              НДС {l.vat}%{l.discount ? ' · скидка ' + l.discount + '%' : ''}
               {l.expires
-                ? ' · годен до ' + l.expires.split('-').reverse().join('.')
+                ? ' · годен до ' + shortDate(l.expires)
                 : l.shelfDays
-                  ? ' · срок ' + l.shelfDays + ' дн.'
+                  ? ' · срок хранения ' + l.shelfDays + ' дн.'
                   : ''}
             </small>
           </div>
-          <b>{money(l.lineTotal)}</b>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

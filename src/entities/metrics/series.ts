@@ -1,3 +1,5 @@
+import { netRevenue } from './netRevenue'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import type { Period } from '@/types/Period'
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
@@ -10,12 +12,16 @@ export function series(period: Period, sales: Order[], returns: ReturnRecord[]) 
   return Array.from({ length: Math.ceil(n / step) }, (_, i) => {
     const from = shiftDate(period.from, step * i),
       to = shiftDate(period.from, Math.min(n - 1, step * (i + 1) - 1))
-    const orders = sales.filter((o) => o.date >= from && o.date <= to)
+    const orders = sales.filter(
+      (o) => (shipmentDay(o) ?? o.date) >= from && (shipmentDay(o) ?? o.date) <= to,
+    )
     const revenue = sum(orders.map((o) => o.total))
+    const refunds = returns.filter((r) => r.date >= from && r.date <= to)
     return {
+      net: netRevenue(revenue, refunds).revenue,
       label: shortDate(from, false) + (from === to ? '' : ' – ' + shortDate(to, false)),
       sales: revenue,
-      returns: sum(returns.filter((r) => r.date >= from && r.date <= to).map((r) => r.total)),
+      returns: sum(refunds.map((r) => r.total)),
       count: orders.length,
       avg: revenue / (orders.length || 1),
     }

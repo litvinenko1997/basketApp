@@ -1,55 +1,86 @@
 import type { Order } from '@/types/Order'
+import { useState } from 'react'
 import { posted } from '@/entities/orders/posted'
+import { isOpen } from '@/entities/orders/isOpen'
 import { shortDate } from '@/shared/lib/shortDate'
 import { download } from '@/shared/lib/download'
 import { Factory, Download } from 'lucide-react'
+import { productionRows } from '@/entities/orders/productionRows'
+import { ProductionActions } from '@/features/pdf/ProductionActions'
 import Papa from 'papaparse'
 export function Production({ date, orders }: { date: string; orders: Order[] }) {
-  const lines = orders
-    .filter((o) => posted(o) && o.date === date)
-    .flatMap((o) => o.lines.filter((l) => l.daily))
-  if (!lines.length) return null
-  const rows = [...new Set(lines.map((l) => l.productId))].map((id) => {
-    const group = lines.filter((l) => l.productId === id)
-    return {
-      Артикул: group[0].sku,
-      Товар: group[0].name,
-      Количество: group.reduce((n, l) => n + l.qty, 0),
-      Единица: group[0].unit,
-      Заказов: group.length,
-    }
-  })
+  const [openOnly, toggle] = useState(false)
+  const all = orders.filter((o) => posted(o) && o.date === date)
+  if (!all.length) return null
+  const selected = openOnly ? all.filter(isOpen) : all,
+    rows = productionRows(selected)
   return (
-    <details className="panel">
-      <summary>
-        <Factory size={18} /> Производство на {shortDate(date)} · {rows.length} поз.
-      </summary>
-      {rows.map((r) => (
-        <div key={r.Артикул} className="item">
+    <section className="panel production stack compact">
+      <div className="row spread wrap">
+        <div className="row">
+          <i className="glyph">
+            <Factory size={19} />
+          </i>
           <div>
-            <b>{r.Товар}</b>
+            <h3>Сводка на {shortDate(date)}</h3>
             <small>
-              {r.Артикул} · заказов {r.Заказов}
+              Заявок {selected.length} · Клиентов {new Set(selected.map((o) => o.clientId)).size} ·
+              Позиций {rows.length}
             </small>
           </div>
-          <b>
-            {r.Количество} {r.Единица}
-          </b>
         </div>
-      ))}
-      <button
-        onClick={() =>
-          download(
-            new Blob(['\uFEFF' + Papa.unparse(rows, { delimiter: ';', escapeFormulae: true })], {
-              type: 'text/csv;charset=utf-8',
-            }),
-            'production-' + date + '.csv',
-          )
-        }
-      >
-        <Download />
-        План в CSV
-      </button>
-    </details>
+        <ProductionActions date={date} orders={selected} openOnly={openOnly} />
+      </div>
+      <div className="row spread wrap">
+        <details className="grow">
+          <summary>Количество по товарам</summary>
+          {rows.map((r, i) => (
+            <div key={i} className="item">
+              <div>
+                <b>{r.name}</b>
+                <small>
+                  {r.sku} · заявок {r.orders}
+                </small>
+              </div>
+              <b>
+                {r.qty} {r.unit}
+              </b>
+            </div>
+          ))}
+          {!!rows.length && (
+            <button
+              onClick={() =>
+                download(
+                  new Blob(
+                    [
+                      '\uFEFF' +
+                        Papa.unparse(
+                          rows.map((r) => ({
+                            Артикул: r.sku,
+                            Товар: r.name,
+                            Количество: r.qty,
+                            Единица: r.unit,
+                            Заявок: r.orders,
+                          })),
+                          { delimiter: ';', escapeFormulae: true },
+                        ),
+                    ],
+                    { type: 'text/csv;charset=utf-8' },
+                  ),
+                  'production-' + date + '.csv',
+                )
+              }
+            >
+              <Download />
+              План в CSV
+            </button>
+          )}
+        </details>
+        <label className="check">
+          <input type="checkbox" checked={openOnly} onChange={(e) => toggle(e.target.checked)} />
+          Только к отгрузке
+        </label>
+      </div>
+    </section>
   )
 }

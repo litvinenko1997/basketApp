@@ -5,6 +5,7 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: process.env.BASKET_URL || 'http://127.0.0.1:4287/',
+    actionTimeout: 10000,
     browserName: 'chromium',
     channel: process.env.BASKET_BROWSER || undefined,
     locale: 'ru-RU',

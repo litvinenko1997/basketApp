@@ -17,6 +17,7 @@ export const ReturnRecord = z
     resolution: z.enum(['Скидка', 'Обмен', 'Возврат денег']).optional(),
     credit: z.number().nonnegative().optional(),
     replacements: z.array(Line).optional(),
+    restock: z.boolean().optional(),
     reason: z.string().trim().min(1),
     comment: z.string(),
     photo: Photo,

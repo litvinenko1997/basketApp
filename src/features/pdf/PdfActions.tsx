@@ -17,12 +17,18 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
   }, [file])
   return (
     <div className="row wrap pdfActions">
-      <button onClick={() => void task(async () => set(pdfFile(await getDocument(id))))}>
+      <button
+        title="Открыть PDF"
+        aria-label="Открыть PDF"
+        onClick={() => void task(async () => set(pdfFile(await getDocument(id))))}
+      >
         <Eye />
-        {compact ? 'PDF' : 'Открыть PDF'}
+        PDF
       </button>
       <button
+        className="icon"
         aria-label="Скачать PDF"
+        title="Скачать PDF"
         onClick={() =>
           void task(async () => {
             const f = pdfFile(await getDocument(id))
@@ -31,11 +37,13 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
         }
       >
         <Download />
-        {!compact && 'Скачать'}
       </button>
       {!compact && (
         <>
           <button
+            className="icon"
+            aria-label="Поделиться"
+            title="Поделиться"
             onClick={() =>
               void task(async () => {
                 const f = pdfFile(await getDocument(id))
@@ -49,7 +57,6 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
             }
           >
             <Share2 />
-            Поделиться
           </button>
           <button
             className="icon"

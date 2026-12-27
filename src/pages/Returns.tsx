@@ -17,8 +17,8 @@ export function Returns() {
   )
   return (
     <div className="stack">
-      <div className="row wrap toolbar">
-        <Search value={q} change={search} placeholder="Клиент, товар, причина" />
+      <div className="row wrap toolbar slimTools">
+        <Search value={q} change={search} placeholder="Поиск" />
         <input
           className="auto"
           aria-label="Дата возврата"
@@ -26,9 +26,14 @@ export function Returns() {
           value={date}
           onChange={(e) => set(e.target.value)}
         />
-        <a className="btn primary" href="#/returns/new">
+        <a
+          className="btn primary shortAction"
+          aria-label="Новый возврат"
+          title="Новый возврат"
+          href="#/returns/new"
+        >
           <Plus />
-          Новый возврат
+          <span>Новый возврат</span>
         </a>
       </div>
       <section className="panel stack">

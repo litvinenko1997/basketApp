@@ -9,7 +9,7 @@ import { exportCatalog } from '@/features/catalog/exportCatalog'
 import { importCatalog } from '@/features/catalog/importCatalog'
 import { Search } from '@/shared/ui/Search'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
-import { Plus, ShoppingBasket, Download, Upload, ChevronDown } from 'lucide-react'
+import { Plus, ShoppingBasket, Download, Upload, ArrowDownUp } from 'lucide-react'
 import { matches } from '@/shared/lib/matches'
 import { money } from '@/shared/lib/money'
 import { shortDate } from '@/shared/lib/shortDate'
@@ -38,11 +38,11 @@ export function Catalog() {
   )
   return (
     <div className="stack">
-      <div className="row toolbar wrap">
-        <Search value={q} change={search} placeholder="Название, артикул или штрихкод" />
+      <div className="row toolbar wrap slimTools">
+        <Search value={q} change={search} placeholder="Поиск товара" />
         <details className="menu">
-          <summary className="btn">
-            Файлы <ChevronDown />
+          <summary className="icon" title="Импорт и экспорт" aria-label="Импорт и экспорт">
+            <ArrowDownUp />
           </summary>
           <div className="panel stack compact">
             <label className="file btn">
@@ -66,13 +66,23 @@ export function Catalog() {
             ))}
           </div>
         </details>
-        <a href="#/orders/new" className="btn">
+        <a
+          href="#/orders/new"
+          className="icon tint"
+          aria-label={'Черновик · ' + (cart?.lines.length ?? 0)}
+          title="Продолжить черновик"
+        >
           <ShoppingBasket />
-          Черновик · {cart?.lines.length ?? 0}
+          {!!cart?.lines.length && <sup>{cart.lines.length}</sup>}
         </a>
-        <a href="#/catalog/new" className="btn primary">
+        <a
+          href="#/catalog/new"
+          className="btn primary shortAction"
+          title="Новый товар"
+          aria-label="Новый товар"
+        >
           <Plus />
-          Новый товар
+          <span>Новый товар</span>
         </a>
       </div>
       <div className="row wrap selectors">
@@ -96,13 +106,13 @@ export function Catalog() {
           const line = cart?.lines.find((l) => l.productId === p.id)
           return (
             <article key={p.id} className="panel productCard stack">
-              <a href={'#/catalog/' + p.id} className="row">
+              <a href={'#/catalog/' + p.id} className="row productLink">
                 <ProductImage product={p} />
                 <div className="grow">
+                  <h3>{p.name}</h3>
                   <small>
                     {p.category} · {p.sku}
                   </small>
-                  <h3>{p.name}</h3>
                 </div>
               </a>
               <div className="row spread wrap">

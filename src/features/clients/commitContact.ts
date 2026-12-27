@@ -17,6 +17,7 @@ export async function commitContact(next: Client, data: FormData) {
         !Number.isInteger(qty) ||
         qty < 1 ||
         (product.stockMode === 'tracked' && qty > product.stock) ||
+        (product.produced && product.produced > day()) ||
         (product.expires && product.expires < day()))
     )
       throw Error('Проверьте количество, остаток и срок годности образца')

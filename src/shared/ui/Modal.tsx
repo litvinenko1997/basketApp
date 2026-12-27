@@ -28,7 +28,7 @@ export function Modal({
       <div className="dialogBody">
         <div className="row spread">
           <h2>{title}</h2>
-          <button className="icon" aria-label="Закрыть" onClick={close}>
+          <button type="button" className="icon" aria-label="Закрыть" onClick={close}>
             <X />
           </button>
         </div>

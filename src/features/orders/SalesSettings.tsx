@@ -1,0 +1,117 @@
+import { useData } from '@/shared/db/useData'
+import { db } from '@/shared/db/db'
+import { task } from '@/shared/lib/task'
+import { Settings } from '@/types/Settings'
+export function SalesSettings() {
+  const { settings } = useData()
+  return (
+    <form
+      key={JSON.stringify([
+        settings.commission,
+        settings.minimumOrder,
+        settings.mapProvider,
+        settings.monthlyGoal,
+        settings.inactivityDays,
+      ])}
+      id="sales"
+      className="panel stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const f = new FormData(e.currentTarget)
+        void task(
+          () =>
+            db.settings.put(
+              Settings.parse({
+                ...settings,
+                minimumOrder: Number(f.get('minimumOrder')),
+                monthlyGoal: Number(f.get('monthlyGoal')),
+                inactivityDays: Number(f.get('inactivityDays')),
+                commission: Number(f.get('commission')),
+                mapProvider: f.get('mapProvider'),
+              }),
+            ),
+          'Условия продаж сохранены',
+        )
+      }}
+    >
+      <h2>Продажи и доход</h2>
+      <div className="fields">
+        <label>
+          Минимальный заказ, ₽
+          <input
+            name="minimumOrder"
+            type="number"
+            step=".01"
+            min="0"
+            max="1000000000"
+            inputMode="decimal"
+            defaultValue={settings.minimumOrder ?? 0}
+            required
+          />
+        </label>
+        <label>
+          Доход представителя, %
+          <input
+            name="commission"
+            type="number"
+            step=".01"
+            min="0"
+            max="100"
+            inputMode="decimal"
+            defaultValue={settings.commission ?? 0}
+            required
+          />
+        </label>
+        <label>
+          План продаж на месяц, ₽
+          <input
+            name="monthlyGoal"
+            type="number"
+            step=".01"
+            min={0}
+            max={1e12}
+            inputMode="decimal"
+            defaultValue={settings.monthlyGoal ?? 0}
+            required
+          />
+        </label>
+        <label>
+          Без заказов, дней
+          <input
+            name="inactivityDays"
+            type="number"
+            list="absenceDays"
+            min={1}
+            max={3650}
+            inputMode="numeric"
+            defaultValue={settings.inactivityDays ?? 30}
+            required
+          />
+          <datalist id="absenceDays">
+            {[7, 14, 21, 30, 60, 90].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </datalist>
+        </label>
+        <label className="wide">
+          Навигатор
+          <select name="mapProvider" defaultValue={settings.mapProvider ?? 'google'}>
+            <option value="google">Google Карты</option>
+            <option value="yandex">Яндекс Карты</option>
+          </select>
+        </label>
+      </div>
+      <small>
+        Нулевой минимум отключает ограничение. Для отдельного клиента можно назначить свой порог. Доход
+        считается от выручки за выбранный период с учётом скидок и денежных возвратов.
+      </small>
+      <small>
+        План применяется к текущему календарному месяцу. В список «Без заказов» попадут клиенты с прошлой
+        отгрузкой и без новых подтверждённых заявок.
+      </small>
+      <div>
+        <button className="primary">Сохранить условия</button>
+      </div>
+    </form>
+  )
+}

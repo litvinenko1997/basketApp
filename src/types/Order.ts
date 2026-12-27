@@ -1,3 +1,4 @@
+import { PaymentTerm } from './PaymentTerm'
 import { z } from 'zod'
 import { Line } from '@/types/Line'
 import { Party } from '@/types/Party'
@@ -8,6 +9,8 @@ export const Order = z
     id: z.string().min(1),
     number: z.string().min(1),
     created: z.string(),
+    createdOn: z.iso.date().optional(),
+    shippedOn: z.iso.date().nullable().optional(),
     date: z.iso.date(),
     clientId: z.string(),
     buyer: Party,
@@ -15,6 +18,7 @@ export const Order = z
     status: Status,
     lines: z.array(Line).nonempty(),
     discount: z.number().min(0).max(100),
+    term: PaymentTerm.optional(),
     days: z.number().int().min(0).max(365),
     total: z.number().nonnegative(),
     refunded: z.number().nonnegative().optional(),

@@ -1,9 +1,11 @@
+import { inactiveSince } from '@/entities/clients/inactiveSince'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { matches } from '@/shared/lib/matches'
-import { posted } from '@/entities/orders/posted'
-import { outstanding } from '@/entities/orders/outstanding'
-import { sum } from '@/shared/lib/sum'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { paymentTerm } from '@/entities/orders/paymentTerm'
+import { PaymentTerm } from '@/types/PaymentTerm'
+import { payments } from '@/entities/metrics/payments'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
 import { Search } from '@/shared/ui/Search'
 import { ClientCard } from '@/entities/clients/ClientCard'
@@ -11,7 +13,9 @@ import { Empty } from '@/shared/ui/Empty'
 import { UserPlus, SlidersHorizontal } from 'lucide-react'
 import { visitsToday } from '@/entities/clients/visitsToday'
 export function Clients() {
-  const { clients, orders, returns, today } = useData()
+  const { clients, orders, returns, today, settings } = useData()
+  const idleDays = settings.inactivityDays ?? 30,
+    absence = inactiveSince(orders, today, idleDays)
   const [q, search] = useState(''),
     [open, toggle] = useState(false),
     [filters, set] = useState<Record<string, string>>({})
@@ -21,27 +25,42 @@ export function Clients() {
       (c) =>
         matches(q, c.name, c.address, c.outlet, c.contact, c.phone, c.inn) &&
         fields.every((f) => !filters[f] || filters[f] === c[f]) &&
+        (!filters.missing || absence.has(c.id)) &&
+        (!filters.first || !orders.some((o) => o.clientId === c.id && shipmentDay(o))) &&
         (!filters.tasks || c.nextDate) &&
-        (!filters.pay || (filters.pay === 'Отсрочка' ? !!c.days : !c.days)) &&
+        (!filters.pay || paymentTerm(c) === filters.pay) &&
         (!filters.visit || visitsToday([c], today).length),
     )
     .map((client) => {
-      const sales = orders.filter((o) => o.clientId === client.id && posted(o))
-      return { client, orders: sales, debt: sum(sales.map((o) => Math.max(0, outstanding(o, returns)))) }
+      const sales = orders
+        .filter((o) => o.clientId === client.id && shipmentDay(o))
+        .sort((a, b) => shipmentDay(b)!.localeCompare(shipmentDay(a)!))
+      return { client, orders: sales, debt: payments(sales, returns, today).debt }
     })
     .filter((r) => !filters.debt || r.debt > 0)
   const count = Object.values(filters).filter(Boolean).length
   return (
     <div className="stack">
-      <div className="row wrap toolbar">
+      <div className="row wrap toolbar slimTools">
         <Search value={q} change={search} placeholder="Клиент, адрес или телефон" />
-        <button onClick={() => toggle(!open)}>
+        <button
+          className={count ? 'icon tint' : 'icon'}
+          aria-label="Фильтры"
+          title="Фильтры"
+          aria-expanded={open}
+          onClick={() => toggle(!open)}
+        >
           <SlidersHorizontal />
-          Фильтры {count || ''}
+          {!!count && <sup>{count}</sup>}
         </button>
-        <a className="btn primary" href="#/clients/new">
+        <a
+          className="btn primary shortAction"
+          title="Новый клиент"
+          aria-label="Новый клиент"
+          href="#/clients/new"
+        >
           <UserPlus />
-          Новый клиент
+          <span>Новый клиент</span>
         </a>
       </div>
       {open && (
@@ -74,7 +93,7 @@ export function Clients() {
           <SelectFilter
             label="Условия оплаты"
             value={filters.pay ?? ''}
-            values={['Предоплата', 'Отсрочка']}
+            values={PaymentTerm.options}
             change={(s) => set({ ...filters, pay: s })}
           />
           <label className="check">
@@ -100,6 +119,22 @@ export function Clients() {
               onChange={(e) => set({ ...filters, tasks: e.target.checked ? '1' : '' })}
             />
             Запланирован контакт
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!filters.missing}
+              onChange={(e) => set({ ...filters, missing: e.target.checked ? '1' : '', first: '' })}
+            />
+            Без заказов от {idleDays} дн.
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!filters.first}
+              onChange={(e) => set({ ...filters, first: e.target.checked ? '1' : '', missing: '' })}
+            />
+            Ещё не покупали
           </label>
           <button onClick={() => set({})}>Сбросить фильтры</button>
         </section>

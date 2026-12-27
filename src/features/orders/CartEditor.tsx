@@ -1,9 +1,8 @@
-import { stockLabel } from '@/entities/catalog/stockLabel'
 import type { Order } from '@/types/Order'
-import { Workspace } from '@/types/Workspace'
 import type { Cart } from '@/types/Cart'
 import { useState, useEffect } from 'react'
 import { useData } from '@/shared/db/useData'
+import { Workspace } from '@/types/Workspace'
 import { db } from '@/shared/db/db'
 import { task } from '@/shared/lib/task'
 import { Search } from '@/shared/ui/Search'
@@ -13,16 +12,41 @@ import { addProduct } from '@/features/orders/addProduct'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { submitCart } from '@/features/orders/submitCart'
-import { ProductImage } from '@/entities/catalog/ProductImage'
 import { Empty } from '@/shared/ui/Empty'
-import { Plus, Minus, Trash2 } from 'lucide-react'
 import { notify } from '@/shared/lib/notify'
-export function CartEditor({ initial, previous }: { initial: Cart; previous?: Order }) {
-  const { clients, products, settings, today } = useData()
-  const [cart, set] = useState(initial),
-    [q, search] = useState('')
+import { CartLine } from '@/features/orders/CartLine'
+import { PickerRow } from '@/features/orders/PickerRow'
+import { OrderContext } from '@/features/orders/OrderContext'
+import { paymentTerm } from '@/entities/orders/paymentTerm'
+import { PaymentFields } from '@/shared/ui/PaymentFields'
+import { minimumFor } from '@/entities/orders/minimumFor'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { posted } from '@/entities/orders/posted'
+import { SelectFilter } from '@/shared/ui/SelectFilter'
+export function CartEditor({ initial, previous: source }: { initial: Cart; previous?: Order }) {
+  const { clients, products, settings, today, orders, returns } = useData()
+  const [previous] = useState(source),
+    [cart, set] = useState(initial),
+    [q, search] = useState(''),
+    [category, choose] = useState(''),
+    [frequent, toggle] = useState(false)
   const client = clients.find((c) => c.id === cart.clientId)
-  const list = products.filter((p) => p.active && matches(q, p.name, p.sku, p.barcode, p.category))
+  const history = orders
+    .filter((o) => o.clientId === cart.clientId && o.id !== previous?.id && shipmentDay(o))
+    .sort((a, b) => shipmentDay(b)!.localeCompare(shipmentDay(a)!))
+  const list = products.filter(
+    (p) =>
+      p.active &&
+      (!category || p.category === category) &&
+      (!frequent || history.some((o) => o.lines.some((l) => l.productId === p.id))) &&
+      matches(q, p.name, p.sku, p.barcode, p.category),
+  )
+  const minimum = minimumFor(settings, client),
+    total = sum([...cart.lines.map((l) => l.lineTotal), -(previous?.adjustment ?? 0)]),
+    missing = sum([minimum, -total])
+  const saved = previous && posted(previous)
+  const locked = previous && returns.some((r) => r.lines.some((l) => l.sourceId === previous.id))
+  const date = (previous && shipmentDay(previous)) || cart.date
   useEffect(() => {
     const valid = Workspace.safeParse({ ...cart, id: 'workspace' })
     if (!previous && valid.success)
@@ -30,7 +54,7 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
   }, [cart, previous])
   return (
     <form
-      className="stack"
+      className="stack orderForm"
       onSubmit={(e) => {
         e.preventDefault()
         const draft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
@@ -42,7 +66,7 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
     >
       {(!settings.company || !settings.agent) && (
         <a className="notice" href="#/profile">
-          Укажите свою фирму и представителя для накладных в профиле →
+          Заполнить реквизиты для накладных →
         </a>
       )}
       <section className="panel fields">
@@ -50,14 +74,13 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
           Клиент *
           <select
             value={cart.clientId}
+            disabled={!!(previous && (shipmentDay(previous) || previous.paid))}
             required
-            onChange={(e) =>
-              set({
-                ...cart,
-                clientId: e.target.value,
-                days: clients.find((c) => c.id === e.target.value)?.days ?? 0,
-              })
-            }
+            onChange={(e) => {
+              const c = clients.find((c) => c.id === e.target.value)
+              toggle(false)
+              set({ ...cart, clientId: e.target.value, days: c?.days ?? 0, term: paymentTerm(c) })
+            }}
           >
             <option value="">Выберите клиента</option>
             {clients.map((c) => (
@@ -76,17 +99,11 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
             onChange={(e) => set({ ...cart, date: e.target.value })}
           />
         </label>
-        <label>
-          Отсрочка, дней
-          <input
-            type="number"
-            min="0"
-            max="365"
-            value={cart.days || ''}
-            placeholder="Предоплата"
-            onChange={(e) => set({ ...cart, days: Number(e.target.value) })}
-          />
-        </label>
+        <PaymentFields
+          value={paymentTerm(cart)}
+          days={cart.days}
+          change={(term, days) => set({ ...cart, term, days })}
+        />
         <label>
           Скидка, %
           <input
@@ -95,7 +112,9 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
             max="100"
             step="0.01"
             value={cart.discount || ''}
+            disabled={locked}
             placeholder="0"
+            inputMode="decimal"
             onChange={(e) => {
               const discount = Number(e.target.value)
               set({ ...cart, discount, lines: cart.lines.map((l) => repriceLine(l, l.qty, discount)) })
@@ -107,41 +126,51 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
             Добавить первого клиента
           </a>
         )}
+        {client && <OrderContext client={client} />}
       </section>
       <div className="columns">
         <section className="panel stack">
-          <h2>Подбор товаров</h2>
+          <div className="row spread">
+            <h2>Подбор товаров</h2>
+            <small>{list.length} поз.</small>
+          </div>
           <Search value={q} change={search} placeholder="Название, артикул, штрихкод" />
+          <div className="row selectors">
+            <SelectFilter
+              label="Все категории"
+              values={products.map((p) => p.category)}
+              value={category}
+              change={choose}
+            />
+            {!!history.length && (
+              <button type="button" className={frequent ? 'tint' : ''} onClick={() => toggle(!frequent)}>
+                Покупали
+              </button>
+            )}
+          </div>
           <div className="picker">
-            {list.map((p) => {
-              const expired = p.expires && p.expires < cart.date
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="item"
-                  disabled={!!expired}
-                  onClick={() => set({ ...cart, lines: addProduct(cart.lines, p, cart.discount) })}
-                >
-                  <ProductImage product={p} />
-                  <div className="grow">
-                    <b>{p.name}</b>
-                    <small>
-                      {money(p.price)} · по {p.pack} {p.unit} · {expired ? 'Истёк срок' : stockLabel(p)}
-                    </small>
-                  </div>
-                  <Plus />
-                </button>
-              )
-            })}
-            {!list.length && (
+            {list.map((p) => (
+              <PickerRow
+                key={p.id}
+                product={p}
+                date={date}
+                history={history}
+                qty={cart.lines.find((l) => l.productId === p.id)?.qty ?? 0}
+                available={
+                  p.stock + (saved ? (previous.lines.find((l) => l.productId === p.id)?.qty ?? 0) : 0)
+                }
+                add={() => set({ ...cart, lines: addProduct(cart.lines, p, cart.discount) })}
+              />
+            ))}
+            {!list.length && <Empty text="Товары не найдены" />}
+            {!products.length && (
               <a className="link" href="#/catalog/new">
                 Добавить товар
               </a>
             )}
           </div>
         </section>
-        <section className="panel stack">
+        <section className="panel stack basketLines">
           <div className="row spread">
             <h2>В заказе · {cart.lines.length}</h2>
             {!!cart.lines.length && (
@@ -156,90 +185,49 @@ export function CartEditor({ initial, previous }: { initial: Cart; previous?: Or
               </button>
             )}
           </div>
-          {cart.lines.map((l) => (
-            <div className="cartLine stack compact" key={l.productId}>
-              <div className="row spread">
-                <b>{l.name}</b>
-                <b>{money(l.lineTotal)}</b>
-              </div>
-              <div className="row wrap spread">
-                <div className="row qty">
-                  <button
-                    type="button"
-                    className="icon"
-                    aria-label="Уменьшить"
-                    disabled={l.qty <= l.pack}
-                    onClick={() =>
-                      set({
-                        ...cart,
-                        lines: cart.lines.map((i) =>
-                          i === l ? repriceLine(i, l.qty - l.pack, cart.discount) : i,
-                        ),
-                      })
-                    }
-                  >
-                    <Minus />
-                  </button>
-                  <input
-                    aria-label={'Количество ' + l.name}
-                    type="number"
-                    required
-                    min={l.pack}
-                    step={l.pack}
-                    value={l.qty || ''}
-                    onChange={(e) =>
-                      set({
-                        ...cart,
-                        lines: cart.lines.map((i) =>
-                          i === l ? repriceLine(i, Number(e.target.value), cart.discount) : i,
-                        ),
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="icon"
-                    aria-label="Увеличить"
-                    onClick={() =>
-                      set({
-                        ...cart,
-                        lines: cart.lines.map((i) =>
-                          i === l ? repriceLine(i, l.qty + l.pack, cart.discount) : i,
-                        ),
-                      })
-                    }
-                  >
-                    <Plus />
-                  </button>
-                </div>
-                <small>
-                  {l.unit} × {money(l.priceAtOrder)}
-                </small>
-                <button
-                  className="icon danger"
-                  type="button"
-                  aria-label="Удалить позицию"
-                  onClick={() => set({ ...cart, lines: cart.lines.filter((i) => i !== l) })}
-                >
-                  <Trash2 />
-                </button>
-              </div>
-            </div>
-          ))}
+          {cart.lines.map((l) => {
+            const p = products.find((x) => x.id === l.productId)
+            return (
+              <CartLine
+                line={l}
+                key={l.productId}
+                limit={
+                  p?.stockMode === 'tracked'
+                    ? p.stock +
+                      (saved ? (previous.lines.find((x) => x.productId === l.productId)?.qty ?? 0) : 0)
+                    : undefined
+                }
+                update={(qty) =>
+                  set({
+                    ...cart,
+                    lines: cart.lines.map((i) => (i === l ? repriceLine(i, qty, cart.discount) : i)),
+                  })
+                }
+                remove={() => set({ ...cart, lines: cart.lines.filter((i) => i !== l) })}
+              />
+            )
+          })}
           {!cart.lines.length && <Empty text="Выберите товары из каталога" />}
           <label>
             Комментарий
             <textarea value={cart.comment} onChange={(e) => set({ ...cart, comment: e.target.value })} />
           </label>
+          {!!previous?.adjustment && <small>Скидка по возврату −{money(previous.adjustment)}</small>}
           <div className="row spread">
             <h2>Итого</h2>
-            <h2>{money(sum(cart.lines.map((l) => l.lineTotal)))}</h2>
+            <h2>{money(total)}</h2>
           </div>
+          {minimum > 0 && (
+            <div className={'minNote ' + (missing > 0 ? 'warn' : '')}>
+              <small>Минимум {money(minimum)}</small>
+              <b>{missing > 0 ? 'Ещё ' + money(missing) : 'Минимум набран'}</b>
+            </div>
+          )}
           {cart.date < today && <small>Вы выбрали прошедшую дату.</small>}
-          <div className="row wrap end">
-            <button value="draft">В черновики</button>
-            <button className="primary" value="confirm">
-              Подтвердить заказ
+          <div className="formActions">
+            {!saved && <button value="draft">В черновики</button>}
+            <button disabled={missing > 0 || !cart.lines.length} className="primary" value="confirm">
+              {saved ? 'Сохранить изменения' : 'Подтвердить заказ'}
             </button>
           </div>
         </section>

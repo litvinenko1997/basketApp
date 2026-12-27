@@ -1,3 +1,4 @@
+import { PaymentTerm } from './PaymentTerm'
 import { z } from 'zod'
 import { Line } from '@/types/Line'
 export const Workspace = z
@@ -6,6 +7,7 @@ export const Workspace = z
     clientId: z.string(),
     date: z.iso.date(),
     comment: z.string(),
+    term: PaymentTerm.optional(),
     days: z.number().min(0).max(365),
     discount: z.number().min(0).max(100),
     lines: z.array(Line),

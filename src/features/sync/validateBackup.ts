@@ -1,3 +1,4 @@
+import { validateReturnLinks } from './validateReturnLinks'
 import { cashRefund } from '@/entities/orders/cashRefund'
 import { Backup } from '@/types/Backup'
 import { sum } from '@/shared/lib/sum'
@@ -25,6 +26,7 @@ export function validateBackup(input: unknown) {
     throw Error('Повторяющиеся артикулы')
   const clients = new Set(data.clients.map((c) => c.id)),
     orders = new Map(data.orders.map((o) => [o.id, o]))
+  validateReturnLinks(data.returns, orders)
   const docs = new Map(data.invoices.map((i) => [i.id, i]))
   for (const r of [...data.orders, ...data.returns]) {
     const invoice = docs.get(r.id)
@@ -39,6 +41,13 @@ export function validateBackup(input: unknown) {
     )
       throw Error('Нарушена связь между документами и клиентами')
     if ('paid' in r) {
+      if (
+        (r.shippedOn && !posted(r)) ||
+        (r.shippedOn === null && r.status === 'Отгружен') ||
+        (r.shippedOn && r.status === 'Подтверждён')
+      )
+        throw Error('Проверьте дату отгрузки')
+
       if (
         sum(
           data.returns
@@ -61,17 +70,7 @@ export function validateBackup(input: unknown) {
         )
           throw Error('Некорректная сумма или количество товара')
       }
-    } else
-      for (const l of r.lines) {
-        const o = orders.get(l.sourceId ?? '')
-        if (
-          !o ||
-          !posted(o) ||
-          o.clientId !== r.clientId ||
-          !o.lines.some((a) => a.productId === l.productId)
-        )
-          throw Error('Не найдена исходная продажа')
-      }
+    }
   }
   for (const doc of data.invoices)
     if (

@@ -38,6 +38,7 @@ export function ContactFields({ client: c }: { client?: Client }) {
             .filter(
               (p) =>
                 p.active &&
+                (!p.produced || p.produced <= today) &&
                 (p.stockMode !== 'tracked' || p.stock > 0) &&
                 (!p.expires || p.expires >= today),
             )

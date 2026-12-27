@@ -1,3 +1,4 @@
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import type { Order } from '@/types/Order'
 import { Tag } from '@/shared/ui/Tag'
 import { Empty } from '@/shared/ui/Empty'
@@ -18,7 +19,7 @@ export function OrdersList({ orders }: { orders: Order[] }) {
         <a href={'#/orders/' + o.id} className="orderRow" key={o.id}>
           <b>№ {o.number}</b>
           <strong>{o.buyer.name}</strong>
-          <span>{shortDate(o.date)}</span>
+          <span>{shortDate(shipmentDay(o) ?? o.date)}</span>
           <Tag value={o.status} />
           <strong>{money(o.total)}</strong>
           <ChevronRight size={17} />

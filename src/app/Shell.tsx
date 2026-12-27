@@ -1,3 +1,4 @@
+import { overdueDelivery } from '@/entities/orders/overdueDelivery'
 import { useContactReminder } from '@/features/clients/useContactReminder'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -15,7 +16,9 @@ import { navigate } from '@/shared/lib/navigate'
 import { inventoryFlag } from '@/features/catalog/inventoryFlag'
 import { outstanding } from '@/entities/orders/outstanding'
 import { visitsToday } from '@/entities/clients/visitsToday'
-import { shiftDate } from '@/shared/lib/shiftDate'
+import { dueDate } from '@/entities/orders/dueDate'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { isOpen } from '@/entities/orders/isOpen'
 export function Shell() {
   const data = useData(),
     { orders, clients, settings, today, online, products, returns } = data
@@ -47,18 +50,19 @@ export function Shell() {
               : id === 'edit'
                 ? 'Редактирование клиента'
                 : 'Карточка клиента',
-          orders: id === 'new' ? 'Новый заказ' : id === 'edit' ? 'Черновик' : 'Карточка заявки',
-          returns: id === 'new' ? 'Новый возврат' : 'Акт возврата',
-          catalog: id === 'new' ? 'Новый товар' : 'Карточка товара',
+          orders: id === 'new' ? 'Новый заказ' : id === 'edit' ? 'Изменить заявку' : 'Карточка заявки',
+          returns: id === 'new' ? 'Новый возврат' : id === 'edit' ? 'Изменить возврат' : 'Акт возврата',
+          catalog: id === 'new' ? 'Новый товар' : id === 'edit' ? 'Изменить товар' : 'Карточка товара',
         } as Record<string, string>
       )[active.key] ?? active.label)
     : active.label
-  const count = orders.filter((o) => o.date === today && o.status !== 'Отменён').length
+  const count = orders.filter((o) => o.date === today && isOpen(o)).length
   const badge =
     clients.some((c) => c.nextDate && c.nextDate <= today) ||
     visitsToday(clients, today).length ||
     products.some((p) => p.active && inventoryFlag(p, today)) ||
-    orders.some((o) => shiftDate(o.date, o.days) < today && outstanding(o, returns) > 0)
+    orders.some((o) => overdueDelivery(o, today)) ||
+    orders.some((o) => shipmentDay(o) && dueDate(o) < today && outstanding(o, returns) > 0)
   const agent = settings.agent || 'Администратор'
   return (
     <div className="shell">
@@ -98,7 +102,11 @@ export function Shell() {
         <header>
           <div className="row headTitle">
             {id && section !== 'profile' ? (
-              <a className="icon" aria-label="Назад" href={'#/' + section}>
+              <a
+                className="icon"
+                aria-label="Назад"
+                href={'#/' + section + (id === 'edit' && param ? '/' + param : '')}
+              >
                 <ChevronLeft />
               </a>
             ) : (

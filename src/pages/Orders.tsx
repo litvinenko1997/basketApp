@@ -1,4 +1,5 @@
 import { Production } from '@/widgets/Production'
+import { Deliveries } from '@/widgets/Deliveries'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -13,29 +14,52 @@ import { Plus, ChevronLeft, ChevronRight, ShoppingBasket } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
+import { isOpen } from '@/entities/orders/isOpen'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 export function Orders() {
   const { orders, today } = useData(),
     cart = useLiveQuery(getCart, [])
   const [q, search] = useState(''),
     [status, filter] = useState(''),
-    [date, set] = useState<string>()
+    [date, set] = useState<string>(),
+    [tab, switchTo] = useState('В работе')
   const d = date ?? today
-  const rows = orders.filter(
+  const active = orders.filter((o) => isOpen(o) && (!d || d === o.date))
+  const completed = orders
+    .filter((o) => shipmentDay(o) && (!d || d === shipmentDay(o)))
+    .sort((a, b) => shipmentDay(b)!.localeCompare(shipmentDay(a)!))
+  const cancelled = orders.filter((o) => o.status === 'Отменён' && (!d || d === o.date))
+  const rows = (tab === 'Выполнены' ? completed : tab === 'Отменены' ? cancelled : active).filter(
     (o) =>
       (!status || o.status === status) &&
-      (!d || d === o.date) &&
-      matches(q, o.buyer.name, o.number, o.buyer.outlet, ...o.lines.map((l) => l.name)),
+      matches(q, o.buyer.name, o.buyer.address, o.number, o.buyer.outlet, ...o.lines.map((l) => l.name)),
   )
   return (
-    <div className="stack">
-      <div className="row wrap toolbar">
-        <Search value={q} change={search} placeholder="Клиент, номер или товар" />
+    <div className="stack ordersPage">
+      <div className="row wrap toolbar slimTools">
+        <Search value={q} change={search} placeholder="Поиск заявок" />
         <div className="auto">
-          <SelectFilter label="Все статусы" values={Status.options} value={status} change={filter} />
+          <SelectFilter
+            label="Все статусы"
+            values={Status.options.filter((s) =>
+              tab === 'В работе'
+                ? !['Отгружен', 'Отменён'].includes(s)
+                : tab === 'Выполнены'
+                  ? ['Отгружен', 'Оплачен', 'Частично оплачен'].includes(s)
+                  : s === 'Отменён',
+            )}
+            value={status}
+            change={filter}
+          />
         </div>
-        <a className="btn primary" href="#/orders/new">
+        <a
+          className="btn primary shortAction"
+          title="Новый заказ"
+          aria-label="Новый заказ"
+          href="#/orders/new"
+        >
           <Plus />
-          Новый заказ
+          <span>Новый заказ</span>
         </a>
       </div>
       {!!cart?.lines.length && (
@@ -44,8 +68,7 @@ export function Orders() {
           Продолжить черновик · {cart.lines.length}
         </a>
       )}
-      {d && <Production date={d} orders={orders} />}
-      <section className="panel stack">
+      <section className="panel stack calendarPanel">
         <div className="row spread wrap">
           <div className="row dateSelect">
             <button
@@ -84,6 +107,29 @@ export function Orders() {
             </button>
           </div>
         </div>
+        <div className="seg orderTabs">
+          {['В работе', 'Выполнены', 'Отменены'].map((t, i) => (
+            <button
+              key={t}
+              className={tab === t ? 'active' : ''}
+              onClick={() => {
+                switchTo(t)
+                filter('')
+              }}
+            >
+              {t} <span>{[active, completed, cancelled][i].length}</span>
+            </button>
+          ))}
+        </div>
+        {tab === 'Выполнены' && <small>Выбрана фактическая дата отгрузки.</small>}
+      </section>
+      {d && tab === 'В работе' && (
+        <>
+          <Production key={d} date={d} orders={orders} />
+          <Deliveries orders={active.filter(posted)} />
+        </>
+      )}
+      <section className="panel stack">
         <div className="row spread">
           <h2>Заявки · {rows.length}</h2>
           <b>{money(sum(rows.filter(posted).map((o) => o.total)))}</b>

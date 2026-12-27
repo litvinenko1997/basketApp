@@ -1,3 +1,4 @@
+import { Choice } from '@/shared/ui/Choice'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { task } from '@/shared/lib/task'
@@ -7,11 +8,12 @@ import { Empty } from '@/shared/ui/Empty'
 import { saveProduct } from '@/features/catalog/saveProduct'
 import { shiftDate } from '@/shared/lib/shiftDate'
 import { Product } from '@/types/Product'
-import { db } from '@/shared/db/db'
+import { deleteProduct } from '@/features/catalog/deleteProduct'
 import { Trash2 } from 'lucide-react'
 export function ProductEditor({ id }: { id?: string }) {
   const { products } = useData(),
     p = products.find((v) => v.id === id)
+  const [previous] = useState(p)
   const [stockMode, account] = useState(p?.stockMode ?? 'tracked')
   const [photo, set] = useState(p?.photo ?? ''),
     [produced, from] = useState(p?.produced ?? ''),
@@ -41,9 +43,10 @@ export function ProductEditor({ id }: { id?: string }) {
                 expires,
                 shelfDays: days,
               }),
+              previous,
             ),
           'Товар сохранён',
-          'catalog',
+          id ? 'catalog/' + id : 'catalog',
         )
       }}
     >
@@ -91,6 +94,7 @@ export function ProductEditor({ id }: { id?: string }) {
           НДС, %
           <input
             name="vat"
+            list="vat-options"
             type="number"
             step="0.01"
             min="0"
@@ -98,10 +102,19 @@ export function ProductEditor({ id }: { id?: string }) {
             required
             defaultValue={p?.vat ?? 0}
           />
+          <datalist id="vat-options">
+            {[0, 5, 7, 10, 20, 22].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </datalist>
         </label>
-        <label>
-          Единица измерения *<input name="unit" required defaultValue={p?.unit ?? 'шт.'} />
-        </label>
+        <Choice
+          name="unit"
+          label="Единица измерения *"
+          required
+          initial={p?.unit ?? 'шт.'}
+          options={['шт.', 'кг', 'г', 'л', 'мл', 'уп.', 'кор.', 'бут.', 'пачка', 'набор']}
+        />
         <label>
           Кратность упаковки *
           <input name="pack" type="number" min="1" defaultValue={p?.pack ?? 1} required />
@@ -194,18 +207,19 @@ export function ProductEditor({ id }: { id?: string }) {
       <div className="row wrap end">
         {p && (
           <button
-            className="danger"
+            className="icon danger"
+            aria-label="Удалить товар"
+            title="Удалить товар"
             type="button"
             onClick={() => {
               if (confirm('Удалить товар из каталога? Состав прошлых заказов останется в истории.'))
-                void task(() => db.products.delete(p.id), 'Товар удалён', 'catalog')
+                void task(() => deleteProduct(p), 'Товар удалён', 'catalog')
             }}
           >
             <Trash2 />
-            Удалить
           </button>
         )}
-        <a className="btn" href="#/catalog">
+        <a className="btn" href={id ? '#/catalog/' + id : '#/catalog'}>
           Отмена
         </a>
         <button className="primary">Сохранить товар</button>

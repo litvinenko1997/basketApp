@@ -4,7 +4,7 @@ import type { Client } from '@/types/Client'
 import type { Settings } from '@/types/Settings'
 import { makeOrder } from '@/features/orders/makeOrder'
 import { saveOrder } from '@/features/orders/saveOrder'
-import { db } from '@/shared/db/db'
+
 import { navigate } from '@/shared/lib/navigate'
 export async function submitCart(
   cart: Cart,
@@ -16,7 +16,7 @@ export async function submitCart(
   if (!client) throw Error('Выберите клиента')
   if (!cart.lines.length) throw Error('Добавьте товары из каталога')
   const order = makeOrder(cart, client, settings, draft ? 'Черновик' : 'Подтверждён', previous)
-  await saveOrder(order, previous)
-  if (!previous) await db.settings.delete('workspace')
+  await saveOrder(order, previous, 'edit')
+
   navigate('orders/' + order.id)
 }

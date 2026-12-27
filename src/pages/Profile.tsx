@@ -5,6 +5,7 @@ import { task } from '@/shared/lib/task'
 import { Settings } from '@/types/Settings'
 import { signOut } from '@/features/auth/signOut'
 import { changePassword } from '@/features/auth/changePassword'
+import { SalesSettings } from '@/features/orders/SalesSettings'
 import { BackupPanel } from '@/features/sync/BackupPanel'
 
 import { clearCache } from '@/features/sync/clearCache'
@@ -20,19 +21,26 @@ export function Profile({ anchor }: { anchor?: string }) {
       <section className="panel stack">
         <div className="row spread">
           <h2>От кого накладная</h2>
-          <button className="danger" onClick={signOut}>
+          <button className="icon danger" title="Выйти" aria-label="Выйти" onClick={signOut}>
             <LogOut />
-            Выйти
           </button>
         </div>
         <form
           className="stack"
-          key={JSON.stringify(settings)}
+          key={JSON.stringify([
+            settings.agent,
+            settings.position,
+            settings.phone,
+            settings.address,
+            settings.company,
+            settings.inn,
+            settings.details,
+          ])}
           onSubmit={(e) => {
             e.preventDefault()
             const f = new FormData(e.currentTarget)
             void task(
-              () => db.settings.put(Settings.parse({ id: 'profile', ...Object.fromEntries(f) })),
+              () => db.settings.put(Settings.parse({ ...settings, ...Object.fromEntries(f) })),
               'Профиль обновлён',
             )
           }}
@@ -64,7 +72,7 @@ export function Profile({ anchor }: { anchor?: string }) {
               ИНН
               <input name="inn" defaultValue={settings.inn} />
             </label>
-            <label>
+            <label className="wide">
               Банк и платёжные реквизиты
               <textarea name="details" defaultValue={settings.details} />
             </label>
@@ -77,6 +85,7 @@ export function Profile({ anchor }: { anchor?: string }) {
           </div>
         </form>
       </section>
+      <SalesSettings />
       <BackupPanel />
       <section className="panel stack">
         <h2>Пароль для входа</h2>

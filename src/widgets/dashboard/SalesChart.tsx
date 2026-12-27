@@ -14,7 +14,7 @@ export function SalesChart({ items }: { items: ReturnType<typeof series> }) {
       <div className="row spread wrap">
         <h2>Динамика продаж</h2>
         <div className="row legend">
-          <span>Продажи</span>
+          <span>Отгрузки</span>
           <span>Возвраты</span>
         </div>
       </div>
@@ -100,7 +100,7 @@ export function SalesChart({ items }: { items: ReturnType<typeof series> }) {
           <div className="guide" style={{ left: x * 100 + '%' }}>
             <div className="tip" style={{ right: x > 0.55 ? 8 : 'auto' }}>
               {selected.label}
-              <b>Продажи · {money(selected.sales)}</b>
+              <b>Отгрузки · {money(selected.sales)}</b>
               <b>Возвраты · {money(selected.returns)}</b>
             </div>
           </div>

@@ -1,16 +1,20 @@
+import { overdueDelivery } from '@/entities/orders/overdueDelivery'
+import { shortDate } from '@/shared/lib/shortDate'
 import { Reminders } from '@/widgets/Reminders'
 import { useData } from '@/shared/db/useData'
 import { inventoryFlag } from '@/features/catalog/inventoryFlag'
 import { outstanding } from '@/entities/orders/outstanding'
-import { shiftDate } from '@/shared/lib/shiftDate'
+import { dueDate } from '@/entities/orders/dueDate'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { money } from '@/shared/lib/money'
 import { visitsToday } from '@/entities/clients/visitsToday'
 import { Modal } from '@/shared/ui/Modal'
 import { Empty } from '@/shared/ui/Empty'
 export function Alerts({ close }: { close: () => void }) {
   const { today, clients, orders, returns, products } = useData()
+  const pending = orders.filter((o) => overdueDelivery(o, today))
   const visits = visitsToday(clients, today),
-    arrears = orders.filter((o) => shiftDate(o.date, o.days) < today && outstanding(o, returns) > 0),
+    arrears = orders.filter((o) => shipmentDay(o) && dueDate(o) < today && outstanding(o, returns) > 0),
     attention = products.filter((p) => p.active && inventoryFlag(p, today))
   return (
     <Modal title="На сегодня" close={close}>
@@ -28,6 +32,22 @@ export function Alerts({ close }: { close: () => void }) {
             <small>{c.address}</small>
           </a>
         ))}
+        {pending.length > 0 && (
+          <>
+            <h3>Пропущенные отгрузки · {pending.length}</h3>
+            {pending.map((o) => (
+              <a className="item" href={'#/orders/' + o.id} key={o.id}>
+                <div>
+                  {o.buyer.name}
+                  <small>
+                    План {shortDate(o.date)} · № {o.number}
+                  </small>
+                </div>
+                <b>{money(o.total)}</b>
+              </a>
+            ))}
+          </>
+        )}
         <h3>Просроченные оплаты · {arrears.length}</h3>
         {arrears.map((o) => (
           <a className="item" href={'#/orders/' + o.id} key={o.id}>
@@ -42,7 +62,11 @@ export function Alerts({ close }: { close: () => void }) {
             <small>{inventoryFlag(p, today)}</small>
           </a>
         ))}
-        {!visits.length && !arrears.length && !attention.length && <Empty text="Всё в порядке" />}
+        {!visits.length &&
+          !arrears.length &&
+          !attention.length &&
+          !pending.length &&
+          !clients.some((c) => c.nextDate && c.nextDate <= today) && <Empty text="Всё в порядке" />}
       </div>
     </Modal>
   )

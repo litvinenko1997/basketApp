@@ -12,18 +12,25 @@ export function PeriodPicker({
   all?: boolean
 }) {
   const { today } = useData()
+  const modes = [...(all ? ['Всё время'] : []), 'Сегодня', '7 дней', '30 дней', 'Месяц', 'Период']
   return (
     <div className="range">
+      <select
+        className="periodSelect"
+        aria-label="Период отчёта"
+        value={value.mode}
+        onChange={(e) => change(makePeriod(e.target.value, today))}
+      >
+        {modes.map((m) => (
+          <option key={m}>{m}</option>
+        ))}
+      </select>
       <div className="seg">
-        {[...(all ? ['Всё время'] : []), 'Сегодня', '7 дней', '30 дней', 'Месяц', 'Период'].map((m) => (
+        {modes.map((m) => (
           <button
             key={m}
             className={value.mode === m ? 'active' : ''}
-            onClick={() =>
-              change(
-                m === 'Период' ? { ...makePeriod('30 дней', today), mode: m } : makePeriod(m, today),
-              )
-            }
+            onClick={() => change(makePeriod(m, today))}
           >
             {m === 'Период' && <CalendarDays />}
             {m}

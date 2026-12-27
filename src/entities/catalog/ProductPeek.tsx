@@ -1,0 +1,51 @@
+import type { Product } from '@/types/Product'
+import { useState } from 'react'
+import { ProductInfo } from '@/entities/catalog/ProductInfo'
+import { ProductImage } from '@/entities/catalog/ProductImage'
+import { Modal } from '@/shared/ui/Modal'
+import { Edit3 } from 'lucide-react'
+export function ProductPeek({
+  product,
+  subtitle,
+  title,
+}: {
+  product: Product
+  subtitle?: string
+  title?: string
+}) {
+  const [visible, show] = useState(false)
+  return (
+    <>
+      <button
+        className="peek"
+        type="button"
+        aria-label={'О товаре · ' + product.name}
+        onClick={() => show(true)}
+      >
+        <ProductImage product={product} />
+        <span>
+          <b>{title ?? product.name}</b>
+          <small>{subtitle ?? product.sku}</small>
+        </span>
+      </button>
+      {visible && (
+        <Modal title="О товаре" close={() => show(false)}>
+          <ProductInfo product={product} />
+          <div className="formActions">
+            <a
+              className="icon"
+              title="Изменить товар"
+              aria-label="Изменить товар"
+              href={'#/catalog/edit/' + product.id}
+            >
+              <Edit3 />
+            </a>
+            <button type="button" className="primary" onClick={() => show(false)}>
+              Вернуться
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

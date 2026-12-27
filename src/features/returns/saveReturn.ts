@@ -1,53 +1,62 @@
-import { reconcileReturn } from './reconcileReturn'
-import { sum } from '@/shared/lib/sum'
-import { ReturnRecord } from '@/types/ReturnRecord'
+import type { ReturnRecord } from '@/types/ReturnRecord'
 import { db } from '@/shared/db/db'
-import { remaining } from '@/entities/orders/remaining'
-import { posted } from '@/entities/orders/posted'
+import { day } from '@/shared/lib/day'
+import { refreshSummaries } from '@/features/pdf/refreshSummaries'
+import { reconcileReturn } from '@/features/returns/reconcileReturn'
 import { createDocument } from '@/features/pdf/createDocument'
-export async function saveReturn(raw: ReturnRecord) {
-  const record = ReturnRecord.parse(raw)
+import { prepareReturn } from '@/features/returns/prepareReturn'
+import { returnStock } from '@/features/returns/returnStock'
+export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
+  if (!previous && raw.date !== day()) throw Error('День изменился. Откройте возврат заново.')
+  const history = await db.returns.where('clientId').equals(raw.clientId).toArray()
+  const old = history.find((r) => r.id === raw.id)
+  if (JSON.stringify(old) !== JSON.stringify(previous))
+    throw Error('Акт уже изменён. Откройте его заново.')
+  const other = history.filter((r) => r.id !== raw.id)
+  const ids = new Set([...raw.lines, ...(previous?.lines ?? [])].map((l) => l.sourceId))
+  const orders = (await db.orders.where('clientId').equals(raw.clientId).toArray()).filter((o) =>
+    ids.has(o.id),
+  )
+  const productIds = [
+    ...new Set(
+      [...raw.lines, ...(previous?.lines ?? []), ...(previous?.replacements ?? [])].map(
+        (l) => l.productId,
+      ),
+    ),
+  ]
+  const products = (await db.products.bulkGet(productIds)).filter((p) => p !== undefined)
+  const record = prepareReturn(raw, other, orders, products, previous)
   const doc = await createDocument(record)
-  const history = await db.returns.where('clientId').equals(record.clientId).toArray()
-  const changes = await reconcileReturn(record, history)
+  const changes = await reconcileReturn(orders, [...other, record])
+  // Генерация PDF идёт вне транзакции. При записи повторно сверяем все задействованные документы.
   await db.transaction('rw', [db.orders, db.returns, db.products, db.invoices], async () => {
-    const previous = await db.returns.where('clientId').equals(record.clientId).toArray()
+    const actual = await db.returns.where('clientId').equals(record.clientId).toArray()
+    if (JSON.stringify(actual) !== JSON.stringify(history))
+      throw Error('У клиента уже изменились возвраты. Откройте акт заново.')
+    for (const id of productIds) {
+      const p = await db.products.get(id)
+      const before = products.find((x) => x.id === id)
+      if (JSON.stringify(p) !== JSON.stringify(before))
+        throw Error('Товар уже изменён. Повторите сохранение.')
+      if (p?.stockMode !== 'tracked') continue
+      const delta = returnStock(record, id) - returnStock(previous, id)
+      const issued =
+        record.replacements?.filter((l) => l.productId === id).reduce((n, l) => n + l.qty, 0) ?? 0
+      const prior =
+        previous?.replacements?.filter((l) => l.productId === id).reduce((n, l) => n + l.qty, 0) ?? 0
+      if (p.stock + delta < 0 || issued > p.stock + prior)
+        throw Error('Не хватает остатка для корректировки товара «' + p.name + '»')
+      if (delta) await db.products.update(id, { stock: p.stock + delta })
+    }
     for (const { before, after, invoice } of changes) {
       if (JSON.stringify(await db.orders.get(before.id)) !== JSON.stringify(before))
-        throw Error('Накладная уже изменена')
+        throw Error('Заказ изменился. Откройте возврат заново.')
       await db.orders.put(after)
       await db.invoices.put(invoice)
-      const credit = sum([before.total, -after.total])
-      if (!credit) continue
-      for (const summary of await db.invoices.where('kind').equals('summary').toArray())
-        if (summary.orderIds.includes(before.id))
-          await db.invoices.update(summary.id, { pdf: undefined, total: sum([summary.total, -credit]) })
+      await refreshSummaries(before, after)
     }
-    if (record.resolution === 'Обмен') {
-      if (!record.replacements?.length) throw Error('Выберите товар взамен')
-      for (const l of record.replacements) {
-        const p = await db.products.get(l.productId)
-        if (
-          !p?.active ||
-          (p.stockMode === 'tracked' && p.stock < l.qty) ||
-          (p.expires && p.expires < record.date)
-        )
-          throw Error('Для обмена нужен доступный товар в достаточном количестве')
-        if (p.stockMode === 'tracked') await db.products.update(p.id, { stock: p.stock - l.qty })
-      }
-    }
-    for (const line of record.lines) {
-      const order = line.sourceId && (await db.orders.get(line.sourceId))
-      if (!order || order.clientId !== record.clientId || !posted(order) || order.date > record.date)
-        throw Error('Недоступная накладная')
-      const source = order.lines.find((l) => l.productId === line.productId)
-      if (!source || line.qty > remaining(order.id, source, previous).qty)
-        throw Error('Количество уже изменилось, проверьте возврат')
-      const product = await db.products.get(line.productId)
-      if (product?.stockMode === 'tracked' && source.tracked !== false)
-        await db.products.update(product.id, { stock: product.stock + line.qty })
-    }
-    await db.returns.add(record)
-    await db.invoices.add(doc)
+    if (previous) await db.returns.put(record)
+    else await db.returns.add(record)
+    await db.invoices.put(doc)
   })
 }

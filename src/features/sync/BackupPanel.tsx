@@ -6,7 +6,7 @@ import { getDevice } from '@/shared/db/getDevice'
 import { updateDevice } from '@/shared/db/updateDevice'
 import { task } from '@/shared/lib/task'
 import { saveGitSettings } from '@/features/sync/saveGitSettings'
-import { checkRepo } from '@/features/sync/checkRepo'
+import { testConnection } from '@/features/sync/testConnection'
 import { uploadBackup } from '@/features/sync/uploadBackup'
 import { downloadBackup } from '@/features/sync/downloadBackup'
 import { exportBackupJson } from '@/features/sync/exportBackupJson'
@@ -19,6 +19,8 @@ import { CloudUpload, CloudDownload, FileUp, Download, ShieldCheck, History, Tra
 export function BackupPanel() {
   const device = useLiveQuery(getDevice, []),
     { syncLogs } = useData()
+  const [dirty, change] = useState(false)
+  const [feedback, report] = useState<{ message: string; error?: boolean }>()
   const [preview, set] = useState<Preview>()
   const restore = useLiveQuery(() => db.settings.get('restore-point'), [])
   if (!device) return null
@@ -28,17 +30,38 @@ export function BackupPanel() {
         <div className="row spread wrap">
           <h2>Бэкап в GitHub</h2>
           <span className={'tag ' + (device.token ? 'green' : '')}>
-            {device.token ? 'Токен сохранён' : 'Нет токена'}
+            {dirty ? 'Не сохранено' : device.token ? 'Токен сохранён' : 'Нет токена'}
           </span>
         </div>
         <form
           key={JSON.stringify(device.github) + device.automatic}
           className="stack"
           autoComplete="off"
+          onChange={() => {
+            change(true)
+            report(undefined)
+          }}
           onSubmit={(e) => {
             e.preventDefault()
             const f = e.currentTarget
-            void task(() => saveGitSettings(f), 'Настройки GitHub сохранены')
+            const test = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'test'
+            void task(async () => {
+              report({ message: test ? 'Проверяем доступ…' : 'Сохраняем…' })
+              try {
+                if (test) {
+                  const result = await testConnection(f, device)
+                  report({
+                    message: result + (dirty ? ' Сохраните настройки, чтобы использовать их.' : ''),
+                  })
+                } else {
+                  await saveGitSettings(f)
+                  change(false)
+                  report({ message: 'Настройки GitHub сохранены на этом устройстве.' })
+                }
+              } catch (err) {
+                report({ error: true, message: err instanceof Error ? err.message : 'Ошибка GitHub' })
+              }
+            })
           }}
         >
           <div className="fields">
@@ -51,6 +74,8 @@ export function BackupPanel() {
             <label className="wide">
               Fine-grained PAT
               <input
+                spellCheck={false}
+                autoCapitalize="none"
                 type="password"
                 autoComplete="new-password"
                 name="token"
@@ -63,8 +88,17 @@ export function BackupPanel() {
             </label>
           </div>
           <small>
-            Выдайте токен только для basketBaza с доступом Contents на чтение и запись. Он хранится в
-            браузере без шифрования. Используйте личное устройство и отдельный профиль браузера.
+            В{' '}
+            <a
+              className="link"
+              href="https://github.com/settings/personal-access-tokens/new?name=basket-backup&target_name=litvinenko1997&contents=write"
+              target="_blank"
+              rel="noreferrer"
+            >
+              настройках GitHub
+            </a>{' '}
+            выберите владельца litvinenko1997, только basketBaza и право Contents → Read and write. Токен
+            хранится в браузере без шифрования. Используйте личное устройство.
           </small>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
@@ -80,15 +114,10 @@ export function BackupPanel() {
           </label>
           <small>Без файлов сохраняются метаданные. PDF создаются заново при открытии из истории.</small>
           <div className="row wrap">
-            <button className="tint">Сохранить настройки</button>
-            <button
-              type="button"
-              onClick={() =>
-                void task(async () => {
-                  await checkRepo(await getDevice())
-                }, 'Приватный репозиторий и ветка доступны')
-              }
-            >
+            <button className="tint" value="save">
+              Сохранить настройки
+            </button>
+            <button type="submit" value="test">
               <ShieldCheck />
               Тест соединения
             </button>
@@ -96,25 +125,40 @@ export function BackupPanel() {
               <button
                 type="button"
                 className="danger"
-                onClick={() =>
-                  void task(() => updateDevice({ token: '', automatic: false }), 'Токен удалён')
-                }
+                onClick={(e) => {
+                  const f = e.currentTarget.form
+                  void task(async () => {
+                    await updateDevice({ token: '', automatic: false })
+                    f?.reset()
+                    change(false)
+                    report(undefined)
+                  }, 'Токен удалён')
+                }}
               >
                 <Trash2 />
                 Удалить токен
               </button>
             )}
           </div>
+          {feedback && (
+            <div role="status" className={'notice connectionStatus ' + (feedback.error ? 'danger' : '')}>
+              {feedback.message}
+            </div>
+          )}
+          {dirty && !feedback && (
+            <small>Тест проверит введённые данные. Для работы с копиями сохраните настройки.</small>
+          )}
         </form>
         <div className="row wrap">
           <button
             className="primary"
+            disabled={dirty}
             onClick={() => void task(() => uploadBackup(), 'Бэкап отправлен в GitHub')}
           >
             <CloudUpload />
             Выгрузить бэкап
           </button>
-          <button onClick={() => void task(async () => set(await downloadBackup()))}>
+          <button disabled={dirty} onClick={() => void task(async () => set(await downloadBackup()))}>
             <CloudDownload />
             Загрузить из репозитория
           </button>

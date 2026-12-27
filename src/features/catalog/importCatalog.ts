@@ -1,3 +1,4 @@
+import { checkReservedProduct } from './checkReservedProduct'
 import { Product } from '@/types/Product'
 import { db } from '@/shared/db/db'
 import Papa from 'papaparse'
@@ -43,5 +44,11 @@ export async function importCatalog(file: File) {
     )
   )
     throw Error('Импорт отменён')
-  await db.transaction('rw', db.products, () => db.products.bulkPut(rows))
+  await db.transaction('rw', [db.products, db.orders], async () => {
+    for (const p of rows) {
+      const old = current.find((v) => v.id === p.id)
+      if (old) await checkReservedProduct(old, p)
+    }
+    await db.products.bulkPut(rows)
+  })
 }

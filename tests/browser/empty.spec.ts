@@ -22,7 +22,7 @@ test('Чистая база, пароль, выход и повторный вх
   await page.locator('input[name=repeat]').fill('example-123')
   await page.getByText('Сменить пароль', { exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('Пароль изменён')
-  await page.getByText('Выйти', { exact: true }).click()
+  await page.getByLabel('Выйти', { exact: true }).click()
   await page.locator('input[name=password]').fill('admin')
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('alert')).toContainText('Неверный')

@@ -1,10 +1,14 @@
+import { paymentLabel } from '@/entities/orders/paymentLabel'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { minimumFor } from '@/entities/orders/minimumFor'
+import { ZoomImage } from '@/shared/ui/ZoomImage'
 import { ContactHistory } from '@/features/clients/ContactHistory'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
 import { Empty } from '@/shared/ui/Empty'
-import { Edit3, FileText, Check, Undo2 } from 'lucide-react'
+import { Save, Edit3, FileText, Undo2, ChevronRight } from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
 import { makePeriod } from '@/shared/lib/makePeriod'
@@ -18,10 +22,10 @@ import { PdfActions } from '@/features/pdf/PdfActions'
 import { task } from '@/shared/lib/task'
 import { LineList } from '@/entities/orders/LineList'
 import { ReturnsList } from '@/widgets/ReturnsList'
-import { markPaid } from '@/features/orders/markPaid'
+
 import { posted } from '@/entities/orders/posted'
 import { Tag } from '@/shared/ui/Tag'
-import { sum } from '@/shared/lib/sum'
+import { payments } from '@/entities/metrics/payments'
 export function ClientDetails({ id }: { id: string }) {
   const { clients, orders, returns, today, settings } = useData(),
     c = clients.find((v) => v.id === id)
@@ -41,50 +45,78 @@ export function ClientDetails({ id }: { id: string }) {
   const sales = orders.filter((o) => o.clientId === id),
     refunds = returns.filter((o) => o.clientId === id)
   const m = metrics(sales, refunds, [], p, today)
-  const balance = sum(sales.map((o) => outstanding(o, returns)))
+  const { debt, credit } = payments(sales, refunds, today)
   const list = sales.filter(
     (o) =>
-      within(o.date, p) &&
+      within(shipmentDay(o) ?? o.date, p) &&
       (pay === 'Все' ||
         (posted(o) &&
           (pay === 'Оплаченные' ? outstanding(o, returns) <= 0 : outstanding(o, returns) > 0))),
   )
   return (
-    <div className="stack">
-      <section className="panel stack">
+    <div className="stack editor clientPage">
+      <section className="panel stack docCard">
         <div className="row spread wrap">
           <h2>{c.name}</h2>
-          <div className="row wrap">
+          <div className="row wrap clientActions">
             <ClientActions client={c} />
             <a aria-label="Изменить клиента" className="icon" href={'#/clients/edit/' + id}>
               <Edit3 />
             </a>
           </div>
         </div>
-        <div className="row wrap">
-          {c.photo && <img className="facade" alt="Фасад" src={c.photo} />}
-          <div className="grow stack compact">
-            <b>
-              {c.kind} · {c.outlet}
-            </b>
-            <span>
-              {c.address} {c.district && ' · ' + c.district}
-            </span>
-            <span>
-              {c.contact} ·{' '}
-              <a className="link" href={'tel:' + c.phone}>
-                {c.phone}
-              </a>
-            </span>
-            <small>
-              {c.inn && 'ИНН ' + c.inn + ' · '}
-              {c.days ? 'Отсрочка ' + c.days + ' дн.' : 'Предоплата'} · Визиты: {c.schedule}{' '}
-              {c.gps && ' · ' + c.gps}
-            </small>
-          </div>
+        <div className="customerInfo">
+          {c.photo && <ZoomImage src={c.photo} alt="Фасад" className="facade" />}
+          <dl className="facts">
+            <div>
+              <dt>Точка</dt>
+              <dd>
+                {c.kind} · {c.outlet}
+              </dd>
+            </div>
+            <div>
+              <dt>Адрес</dt>
+              <dd>
+                {c.address} {c.district && ' · ' + c.district}
+              </dd>
+            </div>
+            <div>
+              <dt>Контакт</dt>
+              <dd>
+                {c.contact} ·{' '}
+                <a className="link" href={'tel:' + c.phone}>
+                  {c.phone}
+                </a>
+              </dd>
+            </div>
+            {c.inn && (
+              <div>
+                <dt>ИНН</dt>
+                <dd>{c.inn}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Оплата</dt>
+              <dd>{paymentLabel(c)}</dd>
+            </div>
+            <div>
+              <dt>Минимум</dt>
+              <dd>{minimumFor(settings, c) ? money(minimumFor(settings, c)) : 'Не задан'}</dd>
+            </div>
+            <div>
+              <dt>Визиты</dt>
+              <dd>{c.schedule}</dd>
+            </div>
+            {c.gps && (
+              <div>
+                <dt>GPS</dt>
+                <dd>{c.gps}</dd>
+              </div>
+            )}
+          </dl>
         </div>
         <form
-          className="row wrap"
+          className="noteForm"
           onSubmit={(e) => {
             e.preventDefault()
             const notes = String(new FormData(e.currentTarget).get('notes'))
@@ -92,11 +124,13 @@ export function ClientDetails({ id }: { id: string }) {
           }}
         >
           <input className="grow" name="notes" placeholder="Заметка о клиенте" defaultValue={c.notes} />
-          <button>Сохранить заметку</button>
+          <button className="icon tint" aria-label="Сохранить заметку" title="Сохранить заметку">
+            <Save />
+          </button>
         </form>
       </section>
       <ContactHistory client={c} />
-      <div className="row spread wrap">
+      <div className="row spread wrap clientPeriod">
         <PeriodPicker value={p} change={set} all />
         <button
           className="primary"
@@ -120,10 +154,11 @@ export function ClientDetails({ id }: { id: string }) {
       </div>
       <section className="panel stats">
         {[
-          ['Заказы · ' + m.count, m.revenue],
+          ['Выручка · отгрузок ' + m.count, m.revenue],
           ['Возвраты · ' + m.refundCount, m.returned],
           ['Поступило', m.paid],
-          [balance < 0 ? 'Переплата за всё время' : 'Баланс к оплате за всё время', Math.abs(balance)],
+          ['Долг за всё время', debt],
+          ...(credit ? [['Переплата за всё время', credit]] : []),
         ].map(([label, n]) => (
           <div key={label}>
             <small>{label}</small>
@@ -163,7 +198,7 @@ export function ClientDetails({ id }: { id: string }) {
           <div key={o.id} className="history">
             <div className="row spread wrap">
               <a className="link" href={'#/orders/' + o.id}>
-                № {o.number} · {shortDate(o.date)}
+                № {o.number} · {shortDate(shipmentDay(o) ?? o.date)}
               </a>
               <Tag value={o.status} />
               <b>{money(o.total)}</b>
@@ -171,18 +206,10 @@ export function ClientDetails({ id }: { id: string }) {
             <div className="row wrap">
               <PdfActions id={o.id} compact />
               {outstanding(o, returns) > 0 && (
-                <button
-                  onClick={() => {
-                    if (confirm('Отметить оплату остатка ' + money(outstanding(o, returns)) + '?'))
-                      void task(
-                        () => markPaid(o, sum([o.paid, outstanding(o, returns)])),
-                        'Оплата учтена',
-                      )
-                  }}
-                >
-                  <Check />
-                  Оплатить остаток
-                </button>
+                <a href={'#/orders/' + o.id} className="link">
+                  К оплате {money(outstanding(o, returns))}
+                  <ChevronRight />
+                </a>
               )}
             </div>
             <details>

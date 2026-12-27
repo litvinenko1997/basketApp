@@ -10,7 +10,7 @@ export function Toast() {
       (e) => {
         set((e as CustomEvent).detail)
         clearTimeout(timer)
-        timer = window.setTimeout(() => set(undefined), 5200)
+        timer = window.setTimeout(() => set(undefined), (e as CustomEvent).detail.error ? 4700 : 2100)
       },
       { signal: abort.signal },
     )

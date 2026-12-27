@@ -13,14 +13,18 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
     'д. ' + String(v.house).trim(),
   ].join(', ')
   const client = Client.parse({
+    ...previous,
     ...v,
     id: previous?.id ?? crypto.randomUUID(),
     photo,
     created: previous?.created ?? day(),
     days: Number(v.days),
+    minimumOrder: v.minimumOrder ? Number(v.minimumOrder) : undefined,
     address,
   })
   if (client.gps) {
+    if (client.gps.split(',').some((s) => !s.trim()))
+      throw Error('Введите широту и долготу через запятую')
     const [lat, lon, ...rest] = client.gps.split(',').map(Number)
     if (
       !Number.isFinite(lat) ||

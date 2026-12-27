@@ -1,3 +1,6 @@
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { shortDate } from '@/shared/lib/shortDate'
+import { paymentLabel } from '@/entities/orders/paymentLabel'
 import type { Client } from '@/types/Client'
 import type { Order } from '@/types/Order'
 import { Avatar } from '@/shared/ui/Avatar'
@@ -36,6 +39,11 @@ export function ClientCard({
               <Clock3 aria-label="Последняя заявка не оплачена" className="warning" />
             ))}
         </div>
+        {orders[0] && (
+          <small>
+            Покупка {shortDate(shipmentDay(orders[0])!)} · {money(orders[0].total)}
+          </small>
+        )}
         {c.nextDate && (
           <small>
             {c.stage} · {c.nextDate.split('-').reverse().join('.')} {c.nextTime}
@@ -46,8 +54,8 @@ export function ClientCard({
           {c.address}
         </div>
         <div className="row spread">
-          <span className="tag">{c.days ? 'Отсрочка ' + c.days + ' дн.' : 'Предоплата'}</span>
-          {debt > 0 && <b className="danger">{money(debt)}</b>}
+          <span className="tag">{paymentLabel(c)}</span>
+          {debt > 0 && <b className="danger">Долг {money(debt)}</b>}
         </div>
       </a>
       <ClientActions client={c} />
