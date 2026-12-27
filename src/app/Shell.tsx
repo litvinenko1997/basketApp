@@ -1,0 +1,139 @@
+import { useContactReminder } from '@/features/clients/useContactReminder'
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { CloudUpload, WifiOff, Wifi, Bell, ChevronDown, ChevronLeft } from 'lucide-react'
+import { useData } from '@/shared/db/useData'
+import { navigation } from '@/app/navigation'
+import { Brand } from '@/shared/ui/Brand'
+import { Avatar } from '@/shared/ui/Avatar'
+import { Alerts } from '@/widgets/Alerts'
+import { Router } from '@/app/Router'
+import { getDevice } from '@/shared/db/getDevice'
+import { task } from '@/shared/lib/task'
+import { uploadBackup } from '@/features/sync/uploadBackup'
+import { navigate } from '@/shared/lib/navigate'
+import { inventoryFlag } from '@/features/catalog/inventoryFlag'
+import { outstanding } from '@/entities/orders/outstanding'
+import { visitsToday } from '@/entities/clients/visitsToday'
+import { shiftDate } from '@/shared/lib/shiftDate'
+export function Shell() {
+  const data = useData(),
+    { orders, clients, settings, today, online, products, returns } = data
+  useContactReminder(clients)
+  const [hash, setHash] = useState(location.hash)
+  const [alerts, setAlerts] = useState(false)
+  const device = useLiveQuery(getDevice, [])
+  useEffect(() => {
+    const abort = new AbortController()
+    window.addEventListener(
+      'hashchange',
+      () => {
+        setHash(location.hash)
+        window.scrollTo(0, 0)
+        setAlerts(false)
+      },
+      { signal: abort.signal },
+    )
+    return () => abort.abort()
+  }, [])
+  const [section, id, param] = hash.replace(/^#\/?/, '').split('/')
+  const active = navigation.find((n) => n.key === section) ?? navigation[0]
+  const title = id
+    ? ((
+        {
+          clients:
+            id === 'new'
+              ? 'Новый клиент'
+              : id === 'edit'
+                ? 'Редактирование клиента'
+                : 'Карточка клиента',
+          orders: id === 'new' ? 'Новый заказ' : id === 'edit' ? 'Черновик' : 'Карточка заявки',
+          returns: id === 'new' ? 'Новый возврат' : 'Акт возврата',
+          catalog: id === 'new' ? 'Новый товар' : 'Карточка товара',
+        } as Record<string, string>
+      )[active.key] ?? active.label)
+    : active.label
+  const count = orders.filter((o) => o.date === today && o.status !== 'Отменён').length
+  const badge =
+    clients.some((c) => c.nextDate && c.nextDate <= today) ||
+    visitsToday(clients, today).length ||
+    products.some((p) => p.active && inventoryFlag(p, today)) ||
+    orders.some((o) => shiftDate(o.date, o.days) < today && outstanding(o, returns) > 0)
+  const agent = settings.agent || 'Администратор'
+  return (
+    <div className="shell">
+      <aside>
+        <Brand />
+        <nav>
+          {navigation.map((n) => (
+            <a key={n.key} className={active.key === n.key ? 'active' : ''} href={'#/' + n.key}>
+              <n.icon />
+              <span>{n.label}</span>
+              {n.key === 'orders' && count > 0 && <em>{count}</em>}
+            </a>
+          ))}
+        </nav>
+        <div className="sideBottom stack">
+          <button
+            className="backupBtn"
+            onClick={() =>
+              device?.token
+                ? void task(() => uploadBackup(), 'Бэкап отправлен в GitHub')
+                : navigate('profile/backup')
+            }
+          >
+            <CloudUpload />
+            Бэкап в GitHub
+          </button>
+          <div className="connection">
+            {online ? <Wifi /> : <WifiOff />}
+            <span>
+              {online ? 'В сети' : 'Офлайн'}
+              <small>Данные на устройстве</small>
+            </span>
+          </div>
+        </div>
+      </aside>
+      <main className="main">
+        <header>
+          <div className="row headTitle">
+            {id && section !== 'profile' ? (
+              <a className="icon" aria-label="Назад" href={'#/' + section}>
+                <ChevronLeft />
+              </a>
+            ) : (
+              <img src="./basket.svg" alt="" />
+            )}
+            <h1>{title}</h1>
+          </div>
+          <div className="row profileLink">
+            <span className="date">
+              {new Date(today + 'T12:00:00').toLocaleDateString('ru-RU', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+            </span>
+            {!online && <WifiOff className="offline" />}
+            <button className="bell icon" aria-label="Уведомления" onClick={() => setAlerts(true)}>
+              <Bell />
+              {!!badge && <i />}
+            </button>
+            <a href="#/profile" className="row">
+              <Avatar name={agent} />
+              <div>
+                <b>{agent}</b>
+                <small>Торговый представитель</small>
+              </div>
+              <ChevronDown size={16} />
+            </a>
+          </div>
+        </header>
+        <div className="content">
+          <Router key={hash} section={active.key} id={id} param={param} />
+        </div>
+      </main>
+      {alerts && <Alerts close={() => setAlerts(false)} />}
+    </div>
+  )
+}

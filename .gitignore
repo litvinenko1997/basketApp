@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env*
+*.local
+*.log
+.vite/
+.idea/
+.vscode/
+.DS_Store
+playwright-report/
+test-results/
+backups/
+**/latest.json
+**/basket-backup-*.json
+*.pem
+*.key

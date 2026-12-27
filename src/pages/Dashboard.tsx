@@ -1,0 +1,182 @@
+import { Reminders } from '@/widgets/Reminders'
+import { useState } from 'react'
+import {
+  ShoppingBag,
+  Wallet,
+  ReceiptText,
+  Undo2,
+  Plus,
+  UserPlus,
+  ChevronRight,
+  CloudUpload,
+} from 'lucide-react'
+import { useData } from '@/shared/db/useData'
+import { makePeriod } from '@/shared/lib/makePeriod'
+import { previousPeriod } from '@/entities/metrics/previousPeriod'
+import { metrics } from '@/entities/metrics/metrics'
+import { series } from '@/entities/metrics/series'
+import { money } from '@/shared/lib/money'
+import { changePercent } from '@/entities/metrics/changePercent'
+import { Metric } from '@/widgets/dashboard/Metric'
+import { SalesChart } from '@/widgets/dashboard/SalesChart'
+import { TopClients } from '@/widgets/dashboard/TopClients'
+import { PeriodPicker } from '@/shared/ui/PeriodPicker'
+import { OrdersList } from '@/widgets/OrdersList'
+import { within } from '@/shared/lib/within'
+import { getDevice } from '@/shared/db/getDevice'
+import { task } from '@/shared/lib/task'
+import { uploadBackup } from '@/features/sync/uploadBackup'
+import { navigate } from '@/shared/lib/navigate'
+export function Dashboard() {
+  const { today, orders, clients, returns, products, settings } = useData()
+  const [filter, set] = useState(makePeriod('7 дней', today))
+  const p = filter.mode === 'Период' ? filter : makePeriod(filter.mode, today)
+  const now = metrics(orders, returns, clients, p, today),
+    prev = metrics(orders, returns, clients, previousPeriod(p), today)
+  const items = series(p, now.sales, now.refunds)
+  const growth = changePercent(now.growth, prev.growth)
+  return (
+    <div className="dashboard stack">
+      <div className="toolbar row spread wrap">
+        <PeriodPicker value={p} change={set} />
+        <div className="row actions">
+          <button
+            className="icon mobileBackup"
+            aria-label="Бэкап в GitHub"
+            onClick={async () => {
+              if ((await getDevice()).token) void task(() => uploadBackup(), 'Бэкап отправлен')
+              else navigate('profile/backup')
+            }}
+          >
+            <CloudUpload />
+          </button>
+          <a className="btn" href="#/clients/new">
+            <UserPlus />
+            Новый клиент
+          </a>
+          <a className="btn primary" href="#/orders/new">
+            <Plus />
+            Новый заказ
+          </a>
+        </div>
+      </div>
+      {!orders.length && (!settings.company || !products.length || !clients.length) && (
+        <section className="panel welcome">
+          <img src="./sales.svg" alt="" />
+          <div className="grow">
+            <h2>Подготовка к первому заказу</h2>
+            <small>
+              {!settings.company
+                ? 'Заполните реквизиты для накладных'
+                : !products.length
+                  ? 'Добавьте первый товар в каталог'
+                  : 'Добавьте покупателя в раздел клиентов'}
+            </small>
+          </div>
+          {!settings.company && (
+            <a className="btn" href="#/profile">
+              Моя фирма <ChevronRight />
+            </a>
+          )}
+          {!products.length && (
+            <a className="btn" href="#/catalog/new">
+              Новый товар <Plus />
+            </a>
+          )}
+          {!!products.length && !clients.length && (
+            <a className="btn" href="#/clients/new">
+              Добавить клиента <UserPlus />
+            </a>
+          )}
+        </section>
+      )}
+      <Reminders />
+      <div className="metrics">
+        <Metric
+          name="Выручка"
+          value={money(now.revenue)}
+          current={now.revenue}
+          prev={prev.revenue}
+          icon={Wallet}
+          color="violet"
+          values={items.map((i) => i.sales)}
+        />
+        <Metric
+          name="Заказы"
+          value={String(now.count)}
+          current={now.count}
+          prev={prev.count}
+          icon={ShoppingBag}
+          color="sky"
+          values={items.map((i) => i.count)}
+        />
+        <Metric
+          name="Средний чек"
+          value={money(Math.round(now.avg))}
+          current={now.avg}
+          prev={prev.avg}
+          icon={ReceiptText}
+          color="mint"
+          values={items.map((i) => i.avg)}
+        />
+        <Metric
+          name="Возвраты"
+          value={money(now.returned)}
+          current={now.returned}
+          prev={prev.returned}
+          icon={Undo2}
+          color="coral"
+          values={items.map((i) => i.returns)}
+          note={now.refundCount + ' шт.'}
+        />
+      </div>
+      <div className="dashGrid">
+        <SalesChart items={items} />
+        <TopClients sales={now.sales} />
+      </div>
+      <div className="dashGrid">
+        <section className="panel recent">
+          <div className="row spread">
+            <h2>Последние заявки</h2>
+            <a href="#/orders" className="link">
+              Все заявки <ChevronRight />
+            </a>
+          </div>
+          <OrdersList orders={orders.filter((o) => within(o.date, p)).slice(0, 5)} />
+        </section>
+        <section className="panel payments stack">
+          <h2>Оплата заказов</h2>
+          <div className="row">
+            <div
+              className="donut"
+              style={{ background: 'conic-gradient(#7655f4 ' + now.share + '%,#eeeafa 0)' }}
+            >
+              <b>{now.share}%</b>
+            </div>
+            <div className="stack grow">
+              <div className="row spread">
+                <small>Оплачено</small>
+                <b>{money(now.paid)}</b>
+              </div>
+              <div className="row spread">
+                <small>Остаток</small>
+                <b>{money(now.debt)}</b>
+              </div>
+              <div className="row spread">
+                <small>Просрочено</small>
+                <b className="danger">{money(now.overdue)}</b>
+              </div>
+            </div>
+          </div>
+          <div className="item">
+            <span>Новые клиенты</span>
+            <b>
+              +{now.growth} · {growth === null ? 'новые' : growth + '%'}
+            </b>
+          </div>
+          <small>Изменения рассчитаны к предыдущему периоду той же длины.</small>
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,41 @@
+import { documentMeta } from '@/features/pdf/documentMeta'
+import type { Order } from '@/types/Order'
+import type { ReturnRecord } from '@/types/ReturnRecord'
+import { money } from '@/shared/lib/money'
+import { shortDate } from '@/shared/lib/shortDate'
+import { shiftDate } from '@/shared/lib/shiftDate'
+export async function createDocument(entry: Order | ReturnRecord) {
+  const { buildInvoicePdf } = await import('./buildInvoicePdf')
+  const doc = documentMeta(entry)
+  doc.pdf = await buildInvoicePdf({
+    ...entry,
+    title: ('status' in entry ? 'Накладная № ' : 'Акт возврата № ') + entry.number,
+    rows: entry.lines,
+    comment: [
+      entry.comment,
+      'status' in entry
+        ? entry.adjustment
+          ? 'Скидка по акту возврата: −' + money(entry.adjustment)
+          : ''
+        : entry.resolution === 'Скидка'
+          ? 'Скидка на накладную: ' + money(entry.credit ?? 0)
+          : entry.resolution === 'Обмен'
+            ? 'Выдано взамен: ' +
+              entry.replacements
+                ?.map((l) => l.name + ' (' + l.sku + ') × ' + l.qty + ' ' + l.unit)
+                .join(', ')
+            : 'Возврат денег',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    payment:
+      'status' in entry
+        ? [
+            entry.status,
+            'Оплачено ' + money(entry.paid),
+            entry.days ? 'Срок оплаты до ' + shortDate(shiftDate(entry.date, entry.days)) : 'Предоплата',
+          ].join('   /   ')
+        : 'Причина: ' + entry.reason,
+  })
+  return doc
+}

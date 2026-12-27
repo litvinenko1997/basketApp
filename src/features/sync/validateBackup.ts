@@ -1,0 +1,80 @@
+import { Backup } from '@/types/Backup'
+import { sum } from '@/shared/lib/sum'
+import { posted } from '@/entities/orders/posted'
+import { remaining } from '@/entities/orders/remaining'
+import { repriceLine } from '@/entities/orders/repriceLine'
+export function validateBackup(input: unknown) {
+  const parsed = Backup.safeParse(input)
+  if (!parsed.success)
+    throw Error(
+      'Неверный формат копии. Проверьте раздел ' + (parsed.error.issues[0]?.path.join('.') || 'basket'),
+    )
+  const data = parsed.data
+  for (const table of [
+    data.clients,
+    data.orders,
+    data.products,
+    data.returns,
+    data.invoices,
+    data.syncLogs,
+  ])
+    if (new Set(table.map((x) => x.id)).size !== table.length)
+      throw Error('Повторяющиеся идентификаторы')
+  if (new Set(data.products.map((p) => p.sku)).size !== data.products.length)
+    throw Error('Повторяющиеся артикулы')
+  const clients = new Set(data.clients.map((c) => c.id)),
+    orders = new Map(data.orders.map((o) => [o.id, o]))
+  const docs = new Map(data.invoices.map((i) => [i.id, i]))
+  for (const r of [...data.orders, ...data.returns]) {
+    const invoice = docs.get(r.id)
+    if (
+      !clients.has(r.clientId) ||
+      !invoice ||
+      invoice.clientId !== r.clientId ||
+      invoice.total !== r.total ||
+      invoice.kind !== ('paid' in r ? 'order' : 'return') ||
+      sum(r.lines.map((l) => l.lineTotal)) !==
+        Math.round((r.total + ('paid' in r ? (r.adjustment ?? 0) : 0)) * 100) / 100
+    )
+      throw Error('Нарушена связь между документами и клиентами')
+    if ('paid' in r) {
+      if (
+        sum(
+          data.returns
+            .filter((x) => x.orderId === r.id && x.resolution === 'Скидка')
+            .map((x) => x.credit ?? 0),
+        ) !== (r.adjustment ?? 0) ||
+        r.paid > r.total + (r.adjustment ?? 0) + 0.001 ||
+        new Set(r.lines.map((l) => l.productId)).size !== r.lines.length
+      )
+        throw Error('Проверьте состав заказа')
+      for (const l of r.lines) {
+        const left = remaining(r.id, l, data.returns)
+        if (
+          l.qty % l.pack ||
+          repriceLine(l, l.qty, l.discount).lineTotal !== l.lineTotal ||
+          left.qty < 0 ||
+          left.amount < 0
+        )
+          throw Error('Некорректная сумма или количество товара')
+      }
+    } else
+      for (const l of r.lines) {
+        const o = orders.get(l.sourceId ?? '')
+        if (
+          !o ||
+          !posted(o) ||
+          o.clientId !== r.clientId ||
+          !o.lines.some((a) => a.productId === l.productId)
+        )
+          throw Error('Не найдена исходная продажа')
+      }
+  }
+  for (const doc of data.invoices)
+    if (
+      !clients.has(doc.clientId) ||
+      doc.orderIds.some((id) => orders.get(id)?.clientId !== doc.clientId)
+    )
+      throw Error('Не найден заказ в накладной')
+  return data
+}

@@ -1,0 +1,14 @@
+import { z } from 'zod'
+import { Line } from '@/types/Line'
+export const Workspace = z
+  .object({
+    id: z.literal('workspace'),
+    clientId: z.string(),
+    date: z.iso.date(),
+    comment: z.string(),
+    days: z.number().min(0).max(365),
+    discount: z.number().min(0).max(100),
+    lines: z.array(Line),
+  })
+  .strict()
+export type Workspace = z.infer<typeof Workspace>

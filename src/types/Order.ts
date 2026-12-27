@@ -1,0 +1,25 @@
+import { z } from 'zod'
+import { Line } from '@/types/Line'
+import { Party } from '@/types/Party'
+import { Settings } from '@/types/Settings'
+import { Status } from '@/types/Status'
+export const Order = z
+  .object({
+    id: z.string().min(1),
+    number: z.string().min(1),
+    created: z.string(),
+    date: z.iso.date(),
+    clientId: z.string(),
+    buyer: Party,
+    seller: Settings,
+    status: Status,
+    lines: z.array(Line).nonempty(),
+    discount: z.number().min(0).max(100),
+    days: z.number().int().min(0).max(365),
+    total: z.number().nonnegative(),
+    adjustment: z.number().nonnegative().optional(),
+    paid: z.number().nonnegative(),
+    comment: z.string(),
+  })
+  .strict()
+export type Order = z.infer<typeof Order>
