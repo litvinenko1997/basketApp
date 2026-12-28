@@ -1,8 +1,8 @@
 import type { Client } from '@/types/Client'
 import type { Order } from '@/types/Order'
 import { Modal } from '@/shared/ui/Modal'
-import { useState, useEffect } from 'react'
-import { MessageSquareText, Share2, Copy } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { MessageSquareText, Share2, Copy, ChevronDown } from 'lucide-react'
 import { invoiceText } from './invoiceText'
 import { smsUrl } from './smsUrl'
 import { balance } from '@/entities/orders/balance'
@@ -11,12 +11,20 @@ import { posted } from '@/entities/orders/posted'
 import { sharePdf } from '@/features/pdf/sharePdf'
 import { getDocument } from '@/features/pdf/getDocument'
 import { pdfFile } from '@/features/pdf/pdfFile'
+import { useData } from '@/shared/db/useData'
+import { db } from '@/shared/db/db'
+import { Settings, invoiceShareTargets, type InvoiceShareTarget } from '@/types/Settings'
+import { invoiceMessengerUrl, invoiceShareTargetLabels } from './invoiceMessengerUrl'
+import { download } from '@/shared/lib/download'
 export function InvoiceMessage({ order: o, client: c }: { order: Order; client?: Client }) {
+  const { settings } = useData()
   const [open, show] = useState(false),
     [index, set] = useState(0),
     [receipt, mode] = useState(false),
     [file, load] = useState<File>(),
-    [feedback, note] = useState('')
+    [feedback, note] = useState(''),
+    [shareTarget, setShareTarget] = useState<InvoiceShareTarget>(settings.invoiceShareTarget ?? 'share')
+  const shareMenu = useRef<HTMLDetailsElement>(null)
   const choices = [
     {
       name: c?.contact ?? o.buyer.contact ?? o.buyer.name,
@@ -29,6 +37,9 @@ export function InvoiceMessage({ order: o, client: c }: { order: Order; client?:
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
   const paid = balance(o) <= 0
   const text = open ? invoiceText(o, receipt && paid) : ''
+  useEffect(() => {
+    setShareTarget(settings.invoiceShareTarget ?? 'share')
+  }, [settings.invoiceShareTarget])
   useEffect(() => {
     if (!open) return
     let active = true
@@ -88,7 +99,7 @@ export function InvoiceMessage({ order: o, client: c }: { order: Order; client?:
           <div className="stack">
             {choices.length ? (
               <label>
-                Получатель SMS
+                Получатель
                 <select value={index} onChange={(e) => set(Number(e.target.value))}>
                   {choices.map((p, i) => (
                     <option value={i} key={i}>
@@ -99,7 +110,7 @@ export function InvoiceMessage({ order: o, client: c }: { order: Order; client?:
               </label>
             ) : (
               <div className="notice">
-                Для SMS{' '}
+                Для отправки в мессенджер{' '}
                 <a className="link" href={'#/clients/edit/' + o.clientId}>
                   добавьте телефон
                 </a>
@@ -123,17 +134,21 @@ export function InvoiceMessage({ order: o, client: c }: { order: Order; client?:
               value={text}
               rows={Math.min(14, text.split('\n').length + 2)}
             />
-            <small>
-              SMS передаёт текст. Проверьте его и подтвердите отправку в приложении сообщений. Для PDF
-              выберите получателя в меню телефона. Длинный текст может разделиться на несколько SMS.
-            </small>
-            <div className="row wrap">
+            <div className="invoiceMessageActions">
               {!!choices.length && (
-                <a className="btn primary" href={smsUrl(to.phone, text)}>
-                  <MessageSquareText /> SMS
+                <a
+                  className="icon primary"
+                  href={smsUrl(to.phone, text)}
+                  aria-label="Отправить SMS"
+                  title="Отправить SMS"
+                >
+                  <MessageSquareText />
                 </a>
               )}
               <button
+                className="icon"
+                aria-label="Скопировать текст"
+                title="Скопировать текст"
                 onClick={() =>
                   void navigator.clipboard
                     .writeText(text)
@@ -141,11 +156,133 @@ export function InvoiceMessage({ order: o, client: c }: { order: Order; client?:
                     .catch(() => note('Выделите текст и скопируйте вручную'))
                 }
               >
-                <Copy /> Копировать
+                <Copy />
               </button>
-              <button disabled={!file} onClick={() => file && void task(() => sharePdf(file, text))}>
-                <Share2 /> PDF и текст
-              </button>
+              <div className="invoiceShareControl">
+                {shareTarget === 'share' ? (
+                  <button
+                    className="icon primary"
+                    aria-label="Поделиться PDF и текстом"
+                    title="Поделиться PDF и текстом"
+                    disabled={!file}
+                    onClick={() => file && void task(() => sharePdf(file, text))}
+                  >
+                    <Share2 />
+                  </button>
+                ) : to?.phone ? (
+                  <a
+                    className="icon primary"
+                    href={invoiceMessengerUrl(shareTarget, to.phone, text)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Открыть ${invoiceShareTargetLabels[shareTarget]}`}
+                    title={`Открыть ${invoiceShareTargetLabels[shareTarget]}`}
+                    onClick={() => {
+                      if (file) download(file, file.name)
+                      if (shareTarget === 'max') {
+                        const clipboard = navigator.clipboard?.writeText(text)
+                        if (clipboard)
+                          void clipboard.then(
+                            () =>
+                              note(
+                                file
+                                  ? 'Текст скопирован. PDF скачан; прикрепите его в чате MAX.'
+                                  : 'Текст скопирован. Прикрепите PDF в чате MAX.',
+                              ),
+                            () => note('Чат MAX открыт. Вставьте текст и прикрепите PDF.'),
+                          )
+                        else note('Чат MAX открыт. Вставьте текст и прикрепите PDF.')
+                      } else {
+                        note(
+                          file
+                            ? 'Чат открыт с текстом. PDF скачан; прикрепите его вручную.'
+                            : 'Чат открыт с текстом.',
+                        )
+                      }
+                    }}
+                  >
+                    <Share2 />
+                  </a>
+                ) : (
+                  <button
+                    className="icon primary"
+                    aria-label="Добавьте телефон клиента"
+                    title="Добавьте телефон клиента"
+                    onClick={() => note('Добавьте телефон клиента, чтобы открыть чат в мессенджере.')}
+                  >
+                    <Share2 />
+                  </button>
+                )}
+                <details className="menu invoiceShareMenu" ref={shareMenu}>
+                  <summary className="icon invoiceShareArrow" aria-label="Изменить способ отправки">
+                    <ChevronDown />
+                  </summary>
+                  <div className="panel stack">
+                    {invoiceShareTargets.map((target) =>
+                      target !== 'share' && to?.phone ? (
+                        <a
+                          key={target}
+                          className={`btn${shareTarget === target ? ' active' : ''}`}
+                          href={invoiceMessengerUrl(target, to.phone, text)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            shareMenu.current?.removeAttribute('open')
+                            if (target !== shareTarget) {
+                              void task(async () => {
+                                await db.settings.put(
+                                  Settings.parse({ ...settings, invoiceShareTarget: target }),
+                                )
+                                setShareTarget(target)
+                              }, 'Способ отправки сохранён')
+                            }
+                            if (file) download(file, file.name)
+                            if (target === 'max') {
+                              const clipboard = navigator.clipboard?.writeText(text)
+                              if (clipboard)
+                                void clipboard.then(
+                                  () =>
+                                    note(
+                                      file
+                                        ? 'Текст скопирован. PDF скачан; прикрепите его в чате MAX.'
+                                        : 'Текст скопирован. Прикрепите PDF в чате MAX.',
+                                    ),
+                                  () => note('Чат MAX открыт. Вставьте текст и прикрепите PDF.'),
+                                )
+                              else note('Чат MAX открыт. Вставьте текст и прикрепите PDF.')
+                            } else {
+                              note(
+                                file
+                                  ? 'Чат открыт с текстом. PDF скачан; прикрепите его вручную.'
+                                  : 'Чат открыт с текстом.',
+                              )
+                            }
+                          }}
+                        >
+                          {invoiceShareTargetLabels[target]}
+                        </a>
+                      ) : (
+                        <button
+                          key={target}
+                          className={shareTarget === target ? 'active' : ''}
+                          onClick={() => {
+                            shareMenu.current?.removeAttribute('open')
+                            if (target === shareTarget) return
+                            void task(async () => {
+                              await db.settings.put(
+                                Settings.parse({ ...settings, invoiceShareTarget: target }),
+                              )
+                              setShareTarget(target)
+                            }, 'Способ отправки сохранён')
+                          }}
+                        >
+                          {invoiceShareTargetLabels[target]}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </details>
+              </div>
             </div>
             {feedback && <small>{feedback}</small>}
           </div>

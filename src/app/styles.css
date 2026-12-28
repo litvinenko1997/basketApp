@@ -1190,6 +1190,45 @@ button.item {
   padding: 12px;
   box-shadow: 0 5px 24px #32304a15;
 }
+.invoiceShareMenu .panel {
+  top: auto;
+  bottom: calc(100% + 6px);
+  min-width: 165px;
+  max-height: min(60dvh, 300px);
+  overflow-y: auto;
+  gap: 6px;
+}
+.invoiceShareMenu .panel :is(button, .btn) {
+  width: 100%;
+  justify-content: flex-start;
+}
+.invoiceShareMenu .panel :is(button, .btn).active {
+  color: #5036ca;
+  background: #eeeaff;
+}
+.invoiceMessageActions,
+.invoiceShareControl {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.invoiceShareControl {
+  gap: 4px;
+}
+.invoiceMessageActions > .icon,
+.invoiceShareControl > .icon,
+.invoiceShareControl > a.icon {
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+}
+.invoiceShareArrow {
+  list-style: none;
+}
+.invoiceShareArrow::-webkit-details-marker {
+  display: none;
+}
 summary {
   cursor: pointer;
   font-size: 14px;
