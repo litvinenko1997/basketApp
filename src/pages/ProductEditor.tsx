@@ -8,8 +8,7 @@ import { Empty } from '@/shared/ui/Empty'
 import { saveProduct } from '@/features/catalog/saveProduct'
 import { shiftDate } from '@/shared/lib/shiftDate'
 import { Product } from '@/types/Product'
-import { deleteProduct } from '@/features/catalog/deleteProduct'
-import { Trash2 } from 'lucide-react'
+import { RemoveButton } from '@/features/removal/RemoveButton'
 export function ProductEditor({ id }: { id?: string }) {
   const { products } = useData(),
     p = products.find((v) => v.id === id)
@@ -39,6 +38,7 @@ export function ProductEditor({ id }: { id?: string }) {
                 minimum: Number(f.get('minimum')),
                 vat: Number(f.get('vat')),
                 active: f.has('active'),
+                exchange: f.has('exchange'),
                 produced,
                 expires,
                 shelfDays: days,
@@ -79,6 +79,10 @@ export function ProductEditor({ id }: { id?: string }) {
         <label className="check">
           <input name="active" type="checkbox" defaultChecked={p?.active ?? true} />
           Активен для заказов
+        </label>
+        <label className="check">
+          <input type="checkbox" name="exchange" defaultChecked={p?.exchange ?? true} />
+          Разрешён обмен
         </label>
         <label className="wide">
           Описание
@@ -205,20 +209,7 @@ export function ProductEditor({ id }: { id?: string }) {
         </small>
       </Fields>
       <div className="row wrap end">
-        {p && (
-          <button
-            className="icon danger"
-            aria-label="Удалить товар"
-            title="Удалить товар"
-            type="button"
-            onClick={() => {
-              if (confirm('Удалить товар из каталога? Состав прошлых заказов останется в истории.'))
-                void task(() => deleteProduct(p), 'Товар удалён', 'catalog')
-            }}
-          >
-            <Trash2 />
-          </button>
-        )}
+        {p && <RemoveButton kind="product" id={p.id} />}
         <a className="btn" href={id ? '#/catalog/' + id : '#/catalog'}>
           Отмена
         </a>

@@ -1,0 +1,217 @@
+.shell .content select.stageSelect {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 24px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #5147bd;
+  background-color: #eeedff;
+  cursor: pointer;
+}
+.shell .content select.stageSelect.working {
+  background-color: #e3f7ef;
+  color: #116842;
+}
+.shell .content select.stageSelect.dormant {
+  background-color: #f0f2f6;
+  color: #53617a;
+}
+.shell .content .clientCard .cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.shell .content .clientCard .cardFoot .quick {
+  padding: 0;
+  margin: 0 0 0 auto;
+  border: 0;
+  gap: 5px;
+}
+.shell .content .clientCard .cardFoot select {
+  flex: 1;
+  min-width: 105px;
+  max-width: 150px;
+}
+.shell .clientCount select {
+  max-width: min(204px, 57%);
+  font-weight: 550;
+}
+.shell .clientCount small {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.shell .clientCard .grow,
+.shell .clientCard small,
+.shell .clientCard h3,
+.sourceDetails dd {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sourceDetails dd {
+  white-space: pre-line;
+}
+.shell .visitLine a.grow {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.shell .visitLine .planDue {
+  color: #4d40c0;
+  font-weight: 600;
+}
+.shell .visitLine form {
+  align-items: flex-end;
+}
+.shell .visitLine form label {
+  flex: 1 1 152px;
+  min-width: 0;
+}
+.shell .visitLine form input.auto {
+  flex: 0 0 auto;
+  height: var(--control, 38px);
+  width: 100%;
+  min-width: 0;
+}
+.reconcile .item > div:last-child {
+  text-align: right;
+}
+.reconcile .item small {
+  display: block;
+}
+.reconcile .item {
+  overflow-wrap: anywhere;
+  gap: 12px;
+}
+.reconcile .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.reconcile .range,
+.reconcile .range > div {
+  max-width: 100%;
+}
+.shell .moreClients {
+  align-self: center;
+  justify-self: center;
+}
+.clientImport,
+.sourceDetails {
+  overflow-wrap: anywhere;
+}
+.clientImport .importConfirm {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: white;
+  z-index: 2;
+  border-top: 1px solid var(--line);
+}
+.clientImport .importChoices,
+.clientImport .importHead,
+.clientImport .columnGrid,
+.clientImport .importStats,
+.clientImport .exampleClients article {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 10px;
+}
+.clientImport .importHead small {
+  display: block;
+  margin-top: 5px;
+}
+.clientImport input[type='file'] {
+  padding: 6px 8px;
+  max-width: 100%;
+  line-height: 20px;
+}
+.clientImport .columnGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  padding-top: 12px;
+  align-items: start;
+}
+.clientImport .columnGrid small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.clientImport .importStats {
+  background: #f4f6fd;
+  border-radius: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 14px;
+  align-items: start;
+}
+.clientImport .importStats strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  margin-top: 4px;
+}
+.clientImport .exampleClients article {
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  grid-template-columns: 1fr 2fr 1fr;
+  padding: 9px 0;
+}
+.clientImport .rowIssues {
+  max-height: 160px;
+  overflow: auto;
+  font-size: 12px;
+}
+.clientImport .exampleClients h3 {
+  margin: 0;
+}
+.clientImport label,
+.clientImport select,
+.clientImport .importHead div {
+  min-width: 0;
+}
+@media (max-width: 680px) {
+  .shell .visitLine > .row > a.grow {
+    flex: 1 0 100%;
+    width: 100%;
+  }
+  .shell .visitLine > .row > .row {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .shell .visitLine > .row > .row a:first-child {
+    margin-right: auto;
+  }
+  .clientImport .importChoices,
+  .clientImport .importHead,
+  .clientImport .exampleClients article {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .clientImport .importStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 10px;
+    gap: 9px;
+  }
+  .clientImport .importStats strong {
+    font-size: 15px;
+  }
+  .clientImport .importStats small {
+    font-size: 11px;
+  }
+  .shell .content .clientCard .cardFoot select {
+    font-size: 11px;
+    padding-left: 7px;
+  }
+}

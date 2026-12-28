@@ -17,7 +17,7 @@ export function githubError(res: Response, device: Device, resource: string, met
   if (res.status === 403)
     return (
       code +
-      (method === 'PUT'
+      (method !== 'GET'
         ? 'Отказ в записи. Проверьте также ограничения ветки. '
         : 'Нет доступа к чтению. ') +
       rights
@@ -28,7 +28,7 @@ export function githubError(res: Response, device: Device, resource: string, met
       return code + 'Ветка «' + branch + '» недоступна. Проверьте её название и право Contents.'
     return (
       code +
-      (method === 'PUT'
+      (method !== 'GET'
         ? 'Нет доступа к записи. ' + rights
         : 'Файл копии не найден. Проверьте папку в профиле.')
     )

@@ -13,7 +13,6 @@ test('Планирование, остатки, фильтры адреса и �
     locality: 'Locality',
     street: 'Street',
     house: '1',
-    schedule: 'Пн',
   }))
     await page.locator('[name=' + name + ']').fill(value)
   await page.getByText('Сохранить клиента').click()

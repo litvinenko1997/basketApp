@@ -10,6 +10,8 @@ import { Fields } from '@/shared/ui/Fields'
 import { task } from '@/shared/lib/task'
 import { saveClient } from '@/features/clients/saveClient'
 import { Empty } from '@/shared/ui/Empty'
+import { VisitFields } from '@/features/clients/VisitFields'
+import { ClientPhones } from '@/features/clients/ClientPhones'
 export function ClientEditor({ id }: { id?: string }) {
   const { clients, settings } = useData(),
     c = clients.find((c) => c.id === id)
@@ -57,35 +59,57 @@ export function ClientEditor({ id }: { id?: string }) {
           ИНН
           <input name="inn" inputMode="numeric" defaultValue={c?.inn} />
         </label>
-        <label>
-          Контактное лицо *<input name="contact" required defaultValue={c?.contact} />
+        <label className="check">
+          Обмен товара
+          <input type="checkbox" name="exchange" defaultChecked={c?.exchange ?? true} />
         </label>
-        <label>
-          Телефон *
-          <input
-            type="tel"
-            required
-            name="phone"
-            defaultValue={c?.phone}
-            placeholder="+7 000 000-00-00"
-          />
-        </label>
+        <ClientPhones client={c} />
       </Fields>
       <Fields title="Адрес и маршрут">
         <label>
+          Рейс
+          <input name="route" defaultValue={c?.route} list="routes" />
+          <datalist id="routes">
+            {[...new Set(clients.map((v) => v.route).filter(Boolean))].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </datalist>
+        </label>
+        <label>
+          № остановки
+          <input name="stop" inputMode="numeric" defaultValue={c?.stop} />
+        </label>
+        <label>
           Тип населённого пункта *
           <select name="localityType" defaultValue={c?.localityType}>
-            {['Город', 'Село', 'Посёлок', 'Деревня', 'Станица', 'Хутор', 'ПГТ', 'Аул', 'Другое'].map(
-              (x) => (
-                <option key={x}>{x}</option>
-              ),
-            )}
+            {[
+              ...new Set([
+                'Город',
+                'Село',
+                'Посёлок',
+                'Деревня',
+                'Станица',
+                'Хутор',
+                'ПГТ',
+                'Аул',
+                'Другое',
+                ...(c?.localityType ? [c.localityType] : []),
+              ]),
+            ].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
           </select>
         </label>
         {(['locality', 'street', 'house', 'district'] as const).map((field, i) => (
           <label key={field}>
-            {['Населённый пункт *', 'Улица *', 'Дом, корпус *', 'Район'][i]}
-            <input name={field} required={i !== 3} list={'list-' + field} defaultValue={c?.[field]} />
+            {['Населённый пункт', 'Улица', 'Дом, корпус', 'Район'][i]}
+            {i !== 3 && !c?.source && ' *'}
+            <input
+              name={field}
+              required={i !== 3 && !c?.source}
+              list={'list-' + field}
+              defaultValue={c?.[field]}
+            />
             <datalist id={'list-' + field}>
               {[...new Set(clients.map((v) => v[field]))].map((s) => (
                 <option key={s}>{s}</option>
@@ -94,6 +118,12 @@ export function ClientEditor({ id }: { id?: string }) {
           </label>
         ))}
         <GpsField initial={c?.gps} />
+        {c?.gps && (
+          <small className="wide">
+            Навигатор использует координаты. Если точка переехала, обновите GPS или очистите поле для
+            маршрута по адресу.
+          </small>
+        )}
         <PhotoField label="Фото фасада" value={photo} change={set} />
       </Fields>
       {!c && (
@@ -121,34 +151,13 @@ export function ClientEditor({ id }: { id?: string }) {
             placeholder={'Из профиля · ' + (settings.minimumOrder ?? 0) + ' ₽'}
           />
         </label>
-        <label className="wide">
-          График визитов *
-          <input
-            name="schedule"
-            required
-            list="schedule-list"
-            placeholder="Выберите или укажите дни"
-            defaultValue={c?.schedule}
-          />
-          <datalist id="schedule-list">
-            {[
-              'Ежедневно',
-              'Пн, Ср, Пт',
-              'Вт, Чт',
-              'Пн, Вт, Ср, Чт, Пт',
-              'Пн',
-              'Вт',
-              'Ср',
-              'Чт',
-              'Пт',
-              'Сб',
-              'Вс',
-              'По договорённости',
-            ].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </datalist>
-        </label>
+        {c ? (
+          <a className="link" href={'#/clients/' + c.id + '/visits'}>
+            Часы работы и график в разделе «Визиты»
+          </a>
+        ) : (
+          <VisitFields />
+        )}
         {!c && (
           <label className="wide">
             Заметки

@@ -3,11 +3,11 @@ import { githubRequest } from '@/features/sync/githubRequest'
 import { validateBackup } from '@/features/sync/validateBackup'
 import { partHash } from '@/features/sync/partHash'
 import { z } from 'zod'
-export async function readSnapshot(device: Device) {
+export async function readSnapshot(device: Device, file = 'latest.json', used?: Set<string>) {
   const path = '/contents/' + device.github.path + '/',
     ref = '?ref=' + encodeURIComponent(device.github.branch)
   const json: unknown = await (
-    await githubRequest(device, path + 'latest.json' + ref, 'GET', undefined, true)
+    await githubRequest(device, path + file + ref, 'GET', undefined, true)
   ).json()
   if (!json || typeof json !== 'object' || !('format' in json) || json.format !== 'basket-parts')
     return validateBackup(json)
@@ -27,6 +27,7 @@ export async function readSnapshot(device: Device) {
   const content: string[] = []
   let length = 0
   for (const hash of manifest.parts) {
+    used?.add(hash)
     const res = await githubRequest(
       device,
       path + 'parts/' + hash + '.bin' + ref,

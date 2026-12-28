@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Client } from '@/types/Client'
 import { useData } from '@/shared/db/useData'
 import { shiftDate } from '@/shared/lib/shiftDate'
+import { clientStages } from '@/entities/clients/clientStages'
 export function ContactFields({ client: c }: { client?: Client }) {
   const { products, today } = useData()
   const [stage, stageSet] = useState(c?.stage ?? 'Знакомство'),
@@ -11,14 +12,22 @@ export function ContactFields({ client: c }: { client?: Client }) {
     [action, plan] = useState(c?.nextAction ?? '')
   return (
     <div className="fields wide">
-      <label>
-        Этап работы
-        <select name="stage" value={stage} onChange={(e) => stageSet(e.target.value)}>
-          {['Знакомство', 'Выдан образец', 'Переговоры', 'Работает', 'Пауза', 'Отказ'].map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-      </label>
+      {c ? (
+        <input
+          type="hidden"
+          name="stage"
+          value={sample && c.stage !== 'Работает' ? 'Выдан образец' : c.stage}
+        />
+      ) : (
+        <label>
+          Статус клиента
+          <select name="stage" value={stage} onChange={(e) => stageSet(e.target.value)}>
+            {clientStages.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         Выдать бесплатный образец
         <select
@@ -26,6 +35,7 @@ export function ContactFields({ client: c }: { client?: Client }) {
           value={sample}
           onChange={(e) => {
             choose(e.target.value)
+            if (!e.target.value && stage === 'Выдан образец') stageSet(c?.stage ?? 'Знакомство')
             if (e.target.value) {
               stageSet('Выдан образец')
               dateSet(date || shiftDate(today, 3))

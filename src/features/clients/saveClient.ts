@@ -1,20 +1,48 @@
 import { Client } from '@/types/Client'
 import { commitContact } from './commitContact'
 import { day } from '@/shared/lib/day'
+import { visitValues } from './visitValues'
 export async function saveClient(form: HTMLFormElement, photo: string, previous?: Client) {
   const data = new FormData(form)
   const v = Object.fromEntries(data)
+  const phones = data.getAll('extraPhone').map((phone, i) => ({
+    phone,
+    name: data.getAll('extraName')[i],
+    position: data.getAll('extraPosition')[i],
+  }))
+  const numbers = [v.phone, ...phones.map((p) => p.phone)].map((n) =>
+    String(n)
+      .replace(/\D/g, '')
+      .replace(/^8(?=\d{10}$)/, '7'),
+  )
+  if (new Set(numbers).size !== numbers.length) throw Error('Телефон указан дважды')
+  for (const key of ['weekday', 'extraPhone', 'extraName', 'extraPosition']) delete v[key]
   delete v.sample
   delete v.sampleQty
   delete v.result
-  const address = [
-    v.localityType + ' ' + String(v.locality).trim(),
-    'ул. ' + String(v.street).trim(),
-    'д. ' + String(v.house).trim(),
-  ].join(', ')
+  const unchanged =
+    previous &&
+    ['locality', 'localityType', 'house', 'street'].every((k) => v[k] === previous[k as keyof Client])
+  const address = unchanged
+    ? previous.address
+    : [
+        [v.localityType === 'Не указан' ? '' : v.localityType, v.locality].filter(Boolean).join(' '),
+        v.street &&
+        !/^(?:ул\.? |улица |пер\.? |переулок |просп|пл\.|ш\.|проезд|бул\.|наб\.|шоссе|тер\.)|(?:проезд|переулок|бульвар|шоссе)$/i.test(
+          String(v.street),
+        )
+          ? 'ул. ' + v.street
+          : v.street,
+        v.house ? 'д. ' + v.house : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
   const client = Client.parse({
     ...previous,
     ...v,
+    phones,
+    ...(previous ? {} : visitValues(data)),
+    exchange: data.has('exchange'),
     id: previous?.id ?? crypto.randomUUID(),
     photo,
     created: previous?.created ?? day(),

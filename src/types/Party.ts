@@ -6,6 +6,7 @@ export const Party = z
     inn: z.string(),
     outlet: z.string(),
     phone: z.string(),
+    contact: z.string().optional(),
   })
   .strict()
 export type Party = z.infer<typeof Party>

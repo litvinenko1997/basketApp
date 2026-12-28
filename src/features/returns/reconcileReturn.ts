@@ -22,5 +22,5 @@ export async function reconcileReturn(
       if (total < refunded) throw Error('Скидки и денежные возвраты выше стоимости накладной')
       return { ...before, shippedOn: shipmentDay(before), adjustment, total, refunded }
     })
-  return prepareDocuments(orders, revised)
+  return prepareDocuments(orders, revised, records)
 }

@@ -17,8 +17,9 @@ import { linkedReturn } from '@/entities/orders/linkedReturn'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { Choice } from '@/shared/ui/Choice'
 import { Minus, Plus, ChevronRight } from 'lucide-react'
+import { clientTitle } from '@/entities/clients/clientTitle'
 export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }) {
-  const { clients, orders, returns, settings, today } = useData()
+  const { clients, orders, returns, settings, today, products } = useData()
   const [previous] = useState(edit ? returns.find((r) => r.id === param) : undefined)
   const source = !edit ? orders.find((o) => o.id === param) : undefined
   const originals = [...new Set(previous?.lines.map((l) => l.sourceId))]
@@ -59,6 +60,9 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
   const lines = options
     .filter((x) => !x.other && qty[x.key] > 0 && Number.isInteger(qty[x.key]) && qty[x.key] <= x.max)
     .map((x) => returnLine(x.o.id, x.l, qty[x.key], history))
+  const restricted =
+    c?.exchange === false ||
+    lines.some((l) => products.find((p) => p.id === l.productId)?.exchange === false)
   const total = sum(lines.map((l) => l.lineTotal))
   const initial = sum([
     selected?.total ?? 0,
@@ -120,7 +124,7 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
               <option value="">Выберите клиента</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} · {c.outlet}
+                  {clientTitle(c)}
                 </option>
               ))}
             </select>
@@ -227,7 +231,9 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
               {['Возврат денег', 'Скидка', 'Обмен']
                 .filter((v) => !multi || v !== 'Скидка')
                 .map((r) => (
-                  <option key={r}>{r}</option>
+                  <option key={r} disabled={r === 'Обмен' && restricted}>
+                    {r}
+                  </option>
                 ))}
             </select>
           </label>
@@ -247,6 +253,11 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
             ]}
           />
         </div>
+        {restricted && (
+          <small className="warning">
+            Для клиента или выбранного товара обмен отключён. Доступны скидка и возврат денег.
+          </small>
+        )}
         {resolution === 'Скидка' && (
           <div className="stack">
             <div className="fields">
@@ -307,7 +318,7 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
         <PhotoField value={photo} change={picture} />
         <div className="row spread wrap">
           <h2>Стоимость возврата {money(total)}</h2>
-          <button className="primary" disabled={!lines.length}>
+          <button className="primary" disabled={!lines.length || (resolution === 'Обмен' && restricted)}>
             {previous ? 'Сохранить изменения' : 'Оформить возврат'}
           </button>
         </div>

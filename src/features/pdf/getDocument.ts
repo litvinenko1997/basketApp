@@ -2,9 +2,11 @@ import { db } from '@/shared/db/db'
 import { createDocument } from '@/features/pdf/createDocument'
 import { createSummary } from '@/features/pdf/createSummary'
 import { profile } from '@/shared/db/profile'
+import { saveStatement } from './saveStatement'
 export async function getDocument(id: string, rebuild = false) {
   const doc = await db.invoices.get(id)
   if (doc?.pdf && !rebuild) return doc
+  if (doc?.kind === 'statement' && doc.range) return saveStatement(doc.clientId, doc.range, doc)
   if (doc?.kind === 'summary') {
     const client = await db.clients.get(doc.clientId)
     const seller = await db.settings.get('profile')

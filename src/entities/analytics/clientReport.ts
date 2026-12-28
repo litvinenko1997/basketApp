@@ -10,7 +10,8 @@ import { round } from '@/shared/lib/round'
 
 import { within } from '@/shared/lib/within'
 import { outstanding } from '@/entities/orders/outstanding'
-import { netRevenue } from '@/entities/metrics/netRevenue'
+import { income } from '@/entities/metrics/income'
+import { money } from '@/shared/lib/money'
 export function clientReport(s: AnalyticsScope, mode: string): Report {
   const detailed = mode === 'По клиентам'
   const idle = inactiveSince(s.orders, s.today, s.settings.inactivityDays ?? 30)
@@ -44,10 +45,14 @@ export function clientReport(s: AnalyticsScope, mode: string): Report {
         .at(-1) ?? ''
     const debt = sum(all.map((o) => Math.max(0, outstanding(o, s.returns))))
     const gross = sum(sales.map((o) => o.total)),
-      { revenue } = netRevenue(gross, returns)
+      events = clients.flatMap((c) => s.revenueByClient.get(c.id) ?? []),
+      revenue = sum(events.map((e) => e.amount))
     const active = new Set(sales.map((o) => o.clientId)).size
     const links = [
       ...sales.map((o) => docLink(o)),
+      ...events
+        .filter((e) => !sales.includes(e.order))
+        .map((e) => docLink(e.order, money(e.amount), e.reason)),
       ...returns.map((r) => docLink(r)),
       ...(!detailed
         ? clients.map((v) => ({
@@ -88,7 +93,7 @@ export function clientReport(s: AnalyticsScope, mode: string): Report {
         sales.length ? round(gross / sales.length) : 0,
         last,
         active,
-        round((revenue * (s.settings.commission ?? 0)) / 100),
+        income(revenue, s.settings.commission),
       ],
       bar: s.current.gross ? gross / s.current.gross : 0,
     }

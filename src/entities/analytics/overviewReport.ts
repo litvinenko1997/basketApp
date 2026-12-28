@@ -4,9 +4,8 @@ import type { ReportRow } from '@/types/ReportRow'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { periodBins } from '@/entities/analytics/periodBins'
 import { sum } from '@/shared/lib/sum'
-import { round } from '@/shared/lib/round'
 import { money } from '@/shared/lib/money'
-import { netRevenue } from '@/entities/metrics/netRevenue'
+import { income } from '@/entities/metrics/income'
 import { orderDiscount } from '@/entities/analytics/orderDiscount'
 import { docLink } from '@/entities/analytics/docLink'
 import { trendChange } from '@/entities/analytics/trendChange'
@@ -21,7 +20,10 @@ export function overviewReport(s: AnalyticsScope): Report {
       acts = refunds.filter((r) => within(r.date, range)),
       received = payments.filter((p) => within(p.date, range))
     const gross = sum(delivered.map((o) => o.total)),
-      { cash, revenue } = netRevenue(gross, acts)
+      cash = sum(
+        acts.filter((a) => (a.resolution ?? 'Возврат денег') === 'Возврат денег').map((a) => a.total),
+      ),
+      revenue = sum(m.entries.filter((e) => within(e.date, range)).map((e) => e.amount))
     const links = [
       ...delivered.map((o) => docLink(o)),
       ...acts.map((r) => docLink(r, money(r.total), r.resolution ?? 'Возврат денег')),
@@ -43,7 +45,7 @@ export function overviewReport(s: AnalyticsScope): Report {
         sum(delivered.map(orderDiscount)),
         cash,
         sum(acts.map((r) => r.total)),
-        round((revenue * rate) / 100),
+        income(revenue, rate),
       ],
       links,
     }
@@ -57,8 +59,7 @@ export function overviewReport(s: AnalyticsScope): Report {
   return {
     title: 'Динамика · ' + kind.toLowerCase(),
     first: 'Период',
-    explanation:
-      'Выручка = фактические отгрузки после всех скидок минус денежные возвраты по дате акта. Обмен не вычитается. Доход рассчитан по текущей ставке. Поступления учитывают предоплаты и корректировки с известной датой.',
+    explanation: `Выручка учитывает только оплату отгруженного товара. Аванс попадает в расчёт в день отгрузки, погашение долга — в день оплаты. Возвраты ${settings.deductReturns ? 'учтены в пределах оплаченного, с переносом зачётов' : 'не вычитаются'}. В поступления входят все платежи с известной датой, включая авансы.`,
     columns: [
       ['Выручка', 'rub'],
       ['Отгружено', 'rub'],
@@ -93,7 +94,7 @@ export function overviewReport(s: AnalyticsScope): Report {
       },
       {
         label: 'Доход торгового',
-        value: money(round((m.revenue * rate) / 100)),
+        value: money(income(m.revenue, rate)),
         hint: rate ? rate.toLocaleString('ru-RU') + '% от выручки' : 'Задайте % в профиле',
       },
       {

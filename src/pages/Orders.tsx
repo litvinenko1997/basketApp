@@ -1,5 +1,4 @@
 import { Production } from '@/widgets/Production'
-import { Deliveries } from '@/widgets/Deliveries'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -136,7 +135,6 @@ export function Orders() {
       {d && tab === 'В работе' && (
         <>
           <Production key={d} date={d} orders={orders} />
-          <Deliveries orders={active.filter(posted)} />
         </>
       )}
       <section className="panel stack">

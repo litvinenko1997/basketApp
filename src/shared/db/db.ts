@@ -1,3 +1,4 @@
+import { upgradeClientStages } from './upgradeClientStages'
 import { Dexie } from 'dexie'
 import type { Database } from '@/types/Database'
 export const db = new Dexie('basket-sales-v1') as Dexie & Database
@@ -10,3 +11,4 @@ db.version(1).stores({
   settings: 'id',
   syncLogs: 'id,time',
 })
+db.version(2).upgrade(upgradeClientStages)

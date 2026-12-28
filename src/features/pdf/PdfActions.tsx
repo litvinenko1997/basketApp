@@ -91,7 +91,10 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
               Поделиться
             </button>
           </div>
-          <iframe title="Накладная PDF" src={url} />
+          <iframe
+            title={file.name.startsWith('Акт-сверки') ? 'Акт сверки PDF' : 'Накладная PDF'}
+            src={url}
+          />
         </Modal>
       )}
     </div>

@@ -25,7 +25,7 @@ export async function repeatOrder(order: Order) {
       (p.stockMode === 'tracked' && p.stock < l.qty)
     )
       return []
-    return [snapshotLine(p, l.qty)]
+    return [snapshotLine(p, l.qty, order.discount)]
   })
   if (!lines.length)
     throw Error('Позиции недоступны на завтра. Проверьте остатки, упаковку и сроки годности.')
@@ -51,7 +51,7 @@ export async function repeatOrder(order: Order) {
     days: client.days,
     term: paymentTerm(client),
     lines,
-    discount: 0,
+    discount: order.discount,
   })
   navigate('orders/new')
   notify('Цены обновлены. Проверьте состав и скидку.')

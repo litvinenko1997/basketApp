@@ -9,6 +9,7 @@ import { CircleCheck, Clock3, MapPin } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { outstanding } from '@/entities/orders/outstanding'
 import { useData } from '@/shared/db/useData'
+import { StagePicker } from '@/features/clients/StagePicker'
 export function ClientCard({
   client: c,
   orders,
@@ -29,7 +30,14 @@ export function ClientCard({
           <div className="grow">
             <h3>{c.name}</h3>
             <small>
-              {c.kind} · {c.outlet}
+              {[
+                c.kind,
+                c.outlet !== c.name ? c.outlet : '',
+                c.route ? 'Рейс ' + c.route : '',
+                c.stop ? '№ ' + c.stop : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </small>
           </div>
           {orders[0] &&
@@ -46,19 +54,26 @@ export function ClientCard({
         )}
         {c.nextDate && (
           <small>
-            {c.stage} · {c.nextDate.split('-').reverse().join('.')} {c.nextTime}
+            Контакт · {c.nextDate.split('-').reverse().join('.')} {c.nextTime}
           </small>
         )}
         <div className="row muted">
           <MapPin size={17} />
-          {c.address}
+          {c.address || c.gps || 'Уточнить адрес'}
         </div>
         <div className="row spread">
-          <span className="tag">{paymentLabel(c)}</span>
+          <div className="row wrap smallGap">
+            <span className="tag">{paymentLabel(c)}</span>
+            <span className="tag blue">{c.exchange === false ? 'Без обмена' : 'Обмен'}</span>
+            {!c.phone && <span className="tag">Нет телефона</span>}
+          </div>
           {debt > 0 && <b className="danger">Долг {money(debt)}</b>}
         </div>
       </a>
-      <ClientActions client={c} />
+      <div className="cardFoot">
+        <StagePicker client={c} />
+        <ClientActions client={c} />
+      </div>
     </article>
   )
 }

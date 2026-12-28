@@ -63,6 +63,7 @@ export function prepareReturn(
       if (
         !p ||
         !p.active ||
+        p.exchange === false ||
         p.unit !== line.unit ||
         (p.produced && p.produced > record.date) ||
         (p.expires && p.expires < record.date)

@@ -8,11 +8,11 @@ import { FileText, Share2, Download } from 'lucide-react'
 export function ProductionActions({
   date,
   orders,
-  openOnly,
+  blocked,
 }: {
   date: string
   orders: Order[]
-  openOnly: boolean
+  blocked: boolean
 }) {
   const [file, set] = useState<File>(),
     [url, show] = useState('')
@@ -26,18 +26,18 @@ export function ProductionActions({
     <>
       <button
         className="primary"
-        disabled={!orders.length}
+        disabled={blocked || !orders.length}
         onClick={() =>
           void task(async () => {
             const { buildProductionPdf } = await import('./buildProductionPdf')
-            set(await buildProductionPdf(date, orders, openOnly))
+            set(await buildProductionPdf(date, orders))
           })
         }
       >
         <FileText />
         План в PDF
       </button>
-      {file && url && (
+      {!blocked && file && url && (
         <Modal
           title={file.name}
           close={() => {

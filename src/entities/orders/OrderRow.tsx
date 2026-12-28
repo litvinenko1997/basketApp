@@ -8,6 +8,7 @@ import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { posted } from '@/entities/orders/posted'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { SettlementAction } from '@/features/orders/SettlementAction'
+import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const date = shipmentDay(o),
     due = balance(o)
@@ -35,6 +36,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
       </a>
       <div className="row smallGap saleActions">
         {client && <ClientActions client={client} order={false} />}
+        <InvoiceMessage client={client} order={o} />
         {posted(o) && <SettlementAction order={o} compact />}
       </div>
     </article>

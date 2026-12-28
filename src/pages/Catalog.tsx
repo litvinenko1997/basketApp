@@ -110,6 +110,7 @@ export function Catalog() {
                 <ProductImage product={p} />
                 <div className="grow">
                   <h3>{p.name}</h3>
+                  <span className="tag blue">{p.exchange === false ? 'Без обмена' : 'Обмен'}</span>
                   <small>
                     {p.category} · {p.sku}
                   </small>

@@ -30,13 +30,15 @@ import { getDevice } from '@/shared/db/getDevice'
 import { task } from '@/shared/lib/task'
 import { uploadBackup } from '@/features/sync/uploadBackup'
 import { navigate } from '@/shared/lib/navigate'
+import { MetricDetails } from '@/widgets/dashboard/MetricDetails'
 export function Dashboard() {
   const { today, orders, clients, returns, products, settings } = useData()
-  const [filter, set] = useState(makePeriod('7 дней', today))
+  const [detail, open] = useState('')
+  const [filter, set] = useState(makePeriod('Сегодня', today))
   const p = filter.mode === 'Период' ? filter : makePeriod(filter.mode, today)
-  const now = metrics(orders, returns, clients, p, today),
-    prev = metrics(orders, returns, clients, previousPeriod(p), today)
-  const items = series(p, now.sales, now.refunds)
+  const now = metrics(orders, returns, clients, p, today, settings.deductReturns),
+    prev = metrics(orders, returns, clients, previousPeriod(p), today, settings.deductReturns)
+  const items = series(p, now.sales, now.refunds, now.entries)
   const growth = changePercent(now.growth, prev.growth)
   return (
     <div className="dashboard stack">
@@ -85,6 +87,7 @@ export function Dashboard() {
       <Reminders />
       <div className="metrics">
         <Metric
+          open={open}
           name="Выручка"
           value={money(now.revenue)}
           current={now.revenue}
@@ -94,6 +97,7 @@ export function Dashboard() {
           values={items.map((i) => i.net)}
         />
         <Metric
+          open={open}
           name="Заказы"
           value={String(now.count)}
           current={now.count}
@@ -103,6 +107,7 @@ export function Dashboard() {
           values={items.map((i) => i.count)}
         />
         <Metric
+          open={open}
           name="Средний чек"
           value={money(now.avg)}
           current={now.avg}
@@ -112,6 +117,7 @@ export function Dashboard() {
           values={items.map((i) => i.avg)}
         />
         <Metric
+          open={open}
           name="Возвраты"
           value={money(now.returned)}
           current={now.returned}
@@ -122,6 +128,7 @@ export function Dashboard() {
           note={now.refundCount + ' шт.'}
         />
       </div>
+      {detail && <MetricDetails data={now} name={detail} close={() => open('')} period={p} />}
       <Forecast revenue={now.revenue} cash={now.cash} gross={now.gross} />
       <SalesControl />
       <div className="dashGrid">
@@ -169,10 +176,14 @@ export function Dashboard() {
             </div>
           )}
           <div className="item">
-            <span>Новые клиенты</span>
+            <span>Добавлено карточек</span>
             <b>
               +{now.growth} · {growth === null ? 'новые' : growth + '%'}
             </b>
+          </div>
+          <div className="item">
+            <span>Клиенты с первой отгрузкой</span>
+            <b>{now.newBuyers}</b>
           </div>
           <small>Изменения рассчитаны к предыдущему периоду той же длины.</small>
         </section>

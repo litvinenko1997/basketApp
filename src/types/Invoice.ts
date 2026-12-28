@@ -1,6 +1,7 @@
 import { Party } from './Party'
 import { Settings } from './Settings'
 import { z } from 'zod'
+import { StatementRange } from './StatementRange'
 export const Invoice = z
   .object({
     id: z.string().min(1),
@@ -10,7 +11,8 @@ export const Invoice = z
     customer: z.string(),
     total: z.number().nonnegative(),
     status: z.string(),
-    kind: z.enum(['order', 'return', 'summary']),
+    kind: z.enum(['order', 'return', 'summary', 'statement']),
+    range: StatementRange.optional(),
     orderIds: z.array(z.string()),
     pdf: z
       .string()
@@ -22,4 +24,5 @@ export const Invoice = z
     received: z.number().nonnegative().optional(),
   })
   .strict()
+  .refine((i) => i.kind !== 'statement' || !!i.range)
 export type Invoice = z.infer<typeof Invoice>

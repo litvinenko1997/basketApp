@@ -1,23 +1,37 @@
+import { ClientPhone } from './ClientPhone'
 import { Activity } from './Activity'
 import { PaymentTerm } from './PaymentTerm'
 import { z } from 'zod'
 import { Photo } from '@/types/Photo'
+import { ClientSource } from './ClientSource'
 export const Client = z
   .object({
     id: z.string().min(1),
     name: z.string().trim().min(1),
     localityType: z.string().min(1),
-    locality: z.string().trim().min(1),
-    street: z.string().trim().min(1),
-    house: z.string().trim().min(1),
-    address: z.string().trim().min(1),
-    contact: z.string().trim().min(1),
-    phone: z.string().regex(/^[+\d ()-]{5,30}$/),
+    locality: z.string().trim(),
+    street: z.string().trim(),
+    house: z.string().trim(),
+    address: z.string().trim(),
+    contact: z.string().trim(),
+    phone: z.union([z.literal(''), z.string().regex(/^[+\d ()-]{5,30}$/)]),
+    source: ClientSource.optional(),
+    route: z.string().optional(),
+    stop: z.string().optional(),
     outlet: z.string().trim().min(1),
     kind: z.string().min(1),
     district: z.string(),
     term: PaymentTerm.optional(),
     days: z.number().int().min(0).max(365),
+    hours: z.string().optional(),
+    phones: z.array(ClientPhone).optional(),
+    position: z.string().optional(),
+    exchange: z.boolean().optional(),
+    visitType: z.string().optional(),
+    visitStart: z.iso.date().optional(),
+    visitLead: z.number().int().min(0).max(1).optional(),
+    weekdays: z.array(z.string()).optional(),
+    visitInterval: z.number().int().min(1).max(365).optional(),
     schedule: z.string().trim().min(1),
     gps: z.string(),
     photo: Photo,
@@ -32,4 +46,8 @@ export const Client = z
     minimumOrder: z.number().nonnegative().optional(),
   })
   .strict()
+  .refine(
+    (c) => !!c.source || !!(c.locality && c.street && c.house && c.address && c.contact && c.phone),
+    'Заполните адрес и контактные данные',
+  )
 export type Client = z.infer<typeof Client>

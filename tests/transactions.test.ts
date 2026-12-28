@@ -129,11 +129,11 @@ test('Дата создания блокирует изменения незав
     makePeriod('Сегодня', day()),
     day(),
   )
-  expect([m.revenue, m.debt, m.count]).toEqual([300, 300, 1])
+  expect([m.revenue, m.debt, m.count]).toEqual([0, 300, 1])
   expect(
     metrics([order], [{ ...record, resolution: 'Обмен' }], [], makePeriod('Сегодня', day()), day())
       .revenue,
-  ).toBe(400)
+  ).toBe(0)
 })
 test('План и давность покупок на границе месяца, просрочка и старые отгрузки', () => {
   const today = '2026-03-30'
@@ -152,7 +152,7 @@ test('План и давность покупок на границе месяц
   expect(inactiveSince([last], today, 9).size).toBe(0)
   const act = { ...record, date: '2026-03-27' }
   const monthly = monthProgress([last, booked, next, past], [act], today, 1000)
-  expect(monthly).toEqual({ revenue: 300, left: 700, scheduled: 400, forecast: 700, percent: 30 })
+  expect(monthly).toEqual({ revenue: 0, left: 1000, scheduled: 400, forecast: 400, percent: 0 })
   expect(payments([last, booked], [act], today)).toMatchObject({ debt: 300, overdue: 300 })
   expect(payments([{ ...last, paid: 400 }], [act], today)).toMatchObject({
     debt: 0,
@@ -309,7 +309,14 @@ test('Оплаченная поставка, зачёт в следующих н
   expect(() => validateBackup(copy)).toThrow(/зачёт/)
   const data = { ...(await readData()), today: day(), online: true }
   const scope = analyticsScope(data, makePeriod('Сегодня', day()), { ...emptyFilters, clientId: '2' })
-  expect(scope.current.revenue).toBe(700)
+  expect(scope.current.revenue).toBe(730)
+  expect(
+    analyticsScope(
+      { ...data, settings: { ...data.settings, deductReturns: true } },
+      makePeriod('Сегодня', day()),
+      { ...emptyFilters, clientId: '2' },
+    ).current.revenue,
+  ).toBe(700)
   expect(scope.current.gross).toBe(800)
   expect(scope.current.debt).toBe(0)
   expect(scope.current.credit).toBe(30)

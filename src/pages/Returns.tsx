@@ -6,14 +6,22 @@ import { ReturnsList } from '@/widgets/ReturnsList'
 import { Plus } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
+import { makePeriod } from '@/shared/lib/makePeriod'
+import { within } from '@/shared/lib/within'
+import { PeriodPicker } from '@/shared/ui/PeriodPicker'
+import { clientTitle } from '@/entities/clients/clientTitle'
 export function Returns() {
-  const { returns, clients } = useData()
+  const { returns, clients, today } = useData()
   const buyers = new Map(clients.map((c) => [c.id, c]))
   const [q, search] = useState(''),
-    [date, set] = useState('')
+    [p, set] = useState(makePeriod('Всё время', today)),
+    [id, choose] = useState(''),
+    [type, kind] = useState('')
   const records = returns.filter(
     (r) =>
-      (!date || r.date === date) &&
+      within(r.date, p.mode === 'Период' ? p : makePeriod(p.mode, today)) &&
+      (!id || r.clientId === id) &&
+      (!type || (r.resolution ?? 'Возврат денег') === type) &&
       matches(
         q,
         r.buyer.name,
@@ -27,16 +35,33 @@ export function Returns() {
       ),
   )
   return (
-    <div className="stack">
+    <div className="stack returnsPage">
       <div className="row wrap toolbar slimTools">
         <Search value={q} change={search} placeholder="Поиск" />
-        <input
+        <select
           className="auto"
-          aria-label="Дата возврата"
-          type="date"
-          value={date}
-          onChange={(e) => set(e.target.value)}
-        />
+          aria-label="Клиент возврата"
+          value={id}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Все клиенты</option>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>
+              {clientTitle(c)}
+            </option>
+          ))}
+        </select>
+        <select
+          className="auto"
+          aria-label="Тип возврата"
+          value={type}
+          onChange={(e) => kind(e.target.value)}
+        >
+          <option value="">Все решения</option>
+          {['Обмен', 'Скидка', 'Возврат денег'].map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
         <a
           className="btn primary shortAction"
           aria-label="Новый возврат"
@@ -47,6 +72,7 @@ export function Returns() {
           <span>Новый возврат</span>
         </a>
       </div>
+      <PeriodPicker all value={p} change={set} />
       <section className="panel stack">
         <div className="row spread">
           <h2>Акты · {records.length}</h2>

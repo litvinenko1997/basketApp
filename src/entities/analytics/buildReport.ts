@@ -9,10 +9,13 @@ import { paymentReport } from '@/entities/analytics/paymentReport'
 import { returnsReport } from '@/entities/analytics/returnsReport'
 import { stockReport } from '@/entities/analytics/stockReport'
 import { contactsReport } from '@/entities/analytics/contactsReport'
+import { salesReport } from './salesReport'
 export function buildReport(tab: AnalyticsTab, mode: string, s: AnalyticsScope): Report {
   switch (tab) {
     case 'Обзор':
       return overviewReport(s)
+    case 'Продажи':
+      return salesReport(s, mode)
     case 'Клиенты':
       return clientReport(s, mode)
     case 'Товары':

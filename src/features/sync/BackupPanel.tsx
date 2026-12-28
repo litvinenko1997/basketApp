@@ -27,6 +27,12 @@ export function BackupPanel() {
   return (
     <>
       <section className="panel stack" id="backup">
+        {!!device.pending?.length && (
+          <div className="notice">
+            Есть удаления без синхронизации · {device.pending.length}. Проверьте подключение и выгрузите
+            копию для обновления GitHub.
+          </div>
+        )}
         <div className="row spread wrap">
           <h2>Бэкап в GitHub</h2>
           <span className={'tag ' + (device.token ? 'green' : '')}>

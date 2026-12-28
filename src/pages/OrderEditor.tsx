@@ -7,7 +7,15 @@ import { CartEditor } from '@/features/orders/CartEditor'
 import { Empty } from '@/shared/ui/Empty'
 import { editable } from '@/entities/orders/editable'
 import { paymentTerm } from '@/entities/orders/paymentTerm'
-export function OrderEditor({ edit, param }: { edit: boolean; param?: string }) {
+export function OrderEditor({
+  edit,
+  param,
+  delivery,
+}: {
+  edit: boolean
+  param?: string
+  delivery?: string
+}) {
   const { clients, orders, today } = useData()
   const [cart, load] = useState<Workspace>(),
     [failed, fail] = useState(false)
@@ -66,6 +74,7 @@ export function OrderEditor({ edit, param }: { edit: boolean; param?: string }) 
       ? {
           ...(reset ? newWorkspace() : cart),
           clientId: client.id,
+          ...(delivery && /^\d{4}-\d{2}-\d{2}$/.test(delivery) ? { date: delivery } : {}),
           days: client.days,
           term: paymentTerm(client),
         }

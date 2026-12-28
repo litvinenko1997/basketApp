@@ -3,4 +3,6 @@ export interface AnalyticsFilters {
   locality: string
   district: string
   kind: string
+  stage?: string
+  route?: string
 }

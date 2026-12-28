@@ -1,14 +1,17 @@
-import type { Line } from '@/types/Line'
+import type { Order } from '@/types/Order'
 import type { Party } from '@/types/Party'
 import type { Settings } from '@/types/Settings'
-export interface PdfInput {
+import type { ReturnRecord } from '@/types/ReturnRecord'
+export type PdfInput = {
   title: string
+  number: string
   date: string
-  buyer: Party
   seller: Settings
-  rows: Line[]
-  comment: string
-  payable?: number
+  buyer: Party
   total: number
-  payment: string
-}
+  acts?: ReadonlyMap<string, string[]>
+} & (
+  | { kind: 'order'; order: Order }
+  | { kind: 'summary'; orders: Order[]; period: string }
+  | { kind: 'return'; record: ReturnRecord; sources: Order[] }
+)

@@ -33,7 +33,10 @@ export async function commitContact(next: Client, data: FormData) {
           : next.nextDate
             ? 'Запланировано: ' + next.nextAction
             : 'Контакт сохранён'),
-      sample: product ? snapshotLine(product, qty) : undefined,
+      visitDate: current && result ? day() : undefined,
+      sample: product
+        ? { ...snapshotLine(product, qty), tracked: product.stockMode === 'tracked' }
+        : undefined,
     }
     const activities = [...(current?.activities ?? [])]
     if (

@@ -1,5 +1,7 @@
 import type { GitSettings } from '@/types/GitSettings'
+import type { Removal } from './Removal'
 export interface Device {
+  pending?: Removal[]
   id: 'device'
   github: GitSettings
   token: string

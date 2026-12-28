@@ -12,6 +12,7 @@ test('Завтра, сводка двух клиентов, минимум, пр
   await page.goto('./')
   await page.getByRole('button', { name: 'Войти' }).click()
   await page.locator('nav a[href="#/profile"]').click()
+  await page.getByRole('button', { name: 'Продажи', exact: true }).click()
   await page.locator('#sales [name=minimumOrder]').fill('200')
   await page.locator('#sales [name=commission]').fill('7.5')
   await page.locator('[name=monthlyGoal]').fill('1000')
@@ -51,7 +52,6 @@ test('Завтра, сводка двух клиентов, минимум, пр
       locality: 'Калуга',
       street: 'Лесная',
       house: '1',
-      schedule: 'Пн',
     }))
       await page.locator('[name=' + k + ']').fill(v)
     await page.locator('[name=term]').selectOption('Предоплата')
@@ -139,7 +139,7 @@ test('Завтра, сводка двух клиентов, минимум, пр
   await page.getByText('В работе', { exact: false }).first().click()
   await page.getByText('Завтра', { exact: true }).click()
   await expect(page.locator('a.orderRow')).toHaveCount(1)
-  await page.getByLabel('Только к отгрузке').check()
+  await expect(page.getByLabel('Только к отгрузке')).toHaveCount(0)
   await page.getByText('Количество по товарам').click()
   await expect(page.locator('.production details')).toContainText('1 шт.')
   await page.clock.setFixedTime(new Date(2026, 6, 10, 12))

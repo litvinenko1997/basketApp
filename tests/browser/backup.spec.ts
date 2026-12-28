@@ -33,6 +33,7 @@ test('GitHub · проверка введённого ключа, ошибки �
   await page.goto('./')
   await page.getByRole('button', { name: 'Войти' }).click()
   await page.locator('nav a[href="#/profile"]').click()
+  await page.getByRole('button', { name: 'Копии', exact: true }).click()
   const token = page.locator('input[name=token]')
   const probe = page.getByText('Тест соединения')
   const status = page.locator('#backup .connectionStatus')

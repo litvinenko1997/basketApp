@@ -1,21 +1,19 @@
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { makePeriod } from '@/shared/lib/makePeriod'
-import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { posted } from '@/entities/orders/posted'
 import { isOpen } from '@/entities/orders/isOpen'
-import { within } from '@/shared/lib/within'
 import { netRevenue } from '@/entities/metrics/netRevenue'
 import { sum } from '@/shared/lib/sum'
-export function monthProgress(orders: Order[], returns: ReturnRecord[], today: string, goal: number) {
+export function monthProgress(
+  orders: Order[],
+  returns: ReturnRecord[],
+  today: string,
+  goal: number,
+  deduct = false,
+) {
   const period = makePeriod('Месяц', today)
-  const gross = sum(
-    orders.filter((o) => shipmentDay(o) && within(shipmentDay(o)!, period)).map((o) => o.total),
-  )
-  const { revenue } = netRevenue(
-    gross,
-    returns.filter((r) => within(r.date, period)),
-  )
+  const { revenue } = netRevenue(orders, returns, period, deduct)
   const scheduled = sum(
     orders
       .filter(

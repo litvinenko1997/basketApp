@@ -5,7 +5,13 @@ import { Target, ChevronRight } from 'lucide-react'
 export function MonthlyPlan() {
   const { today, settings, orders, returns } = useData()
   const goal = settings.monthlyGoal ?? 0
-  const { revenue, forecast, left, percent } = monthProgress(orders, returns, today, goal)
+  const { revenue, forecast, left, percent } = monthProgress(
+    orders,
+    returns,
+    today,
+    goal,
+    settings.deductReturns,
+  )
   const label = new Date(today + 'T12:00:00').toLocaleDateString('ru-RU', { month: 'long' })
   return (
     <div className="goal">

@@ -6,7 +6,11 @@ let retryAt = 0
 export async function nightlyBackup() {
   if (!navigator.onLine || retryAt > Date.now()) return
   const device = await getDevice()
-  if (!device.token || !device.automatic || !device.lastDay || device.lastDay >= day()) return
+  if (
+    !device.token ||
+    (!device.pending?.length && (!device.automatic || !device.lastDay || device.lastDay >= day()))
+  )
+    return
   retryAt = Date.now() + 900000
   try {
     if (navigator.locks)

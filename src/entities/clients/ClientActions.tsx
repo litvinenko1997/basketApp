@@ -6,24 +6,28 @@ export function ClientActions({ client: c, order = true }: { client: Client; ord
   const { settings } = useData()
   return (
     <div className="row quick">
-      <a
-        className="icon"
-        aria-label="Маршрут"
-        title="Маршрут от меня"
-        href={routeUrl(c, settings.mapProvider)}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <Navigation />
-      </a>
-      <a
-        className="icon"
-        title="Позвонить"
-        href={'tel:' + c.phone.replace(/[^\d+]/g, '')}
-        aria-label="Позвонить"
-      >
-        <Phone />
-      </a>
+      {(c.address || c.gps) && (
+        <a
+          className="icon"
+          aria-label="Маршрут"
+          title="Маршрут от меня"
+          href={routeUrl(c, settings.mapProvider)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Navigation />
+        </a>
+      )}
+      {c.phone && (
+        <a
+          className="icon"
+          title="Позвонить"
+          href={'tel:' + c.phone.replace(/[^\d+]/g, '')}
+          aria-label="Позвонить"
+        >
+          <Phone />
+        </a>
+      )}
       {order && (
         <a
           className="icon primary"

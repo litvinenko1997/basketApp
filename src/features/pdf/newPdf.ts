@@ -1,12 +1,20 @@
-import { base64 } from '@/shared/lib/base64'
 import { jsPDF } from 'jspdf'
-import fontUrl from 'dejavu-fonts-ttf/ttf/DejaVuSans.ttf?url'
-export async function newPdf() {
-  const font = await fetch(fontUrl)
-  if (!font.ok) throw Error('Шрифт PDF недоступен. Обновите приложение при подключении к сети.')
+import { loadPdfFont } from '@/features/pdf/loadPdfFont'
+import regularUrl from 'dejavu-fonts-ttf/ttf/DejaVuSans.ttf?url'
+import boldUrl from 'dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf?url'
+export async function newPdf(withBold = false) {
+  const [regular, bold] = await Promise.all([
+    loadPdfFont(regularUrl),
+    withBold ? loadPdfFont(boldUrl) : undefined,
+  ])
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true })
-  doc.addFileToVFS('DejaVuSans.ttf', base64(new Uint8Array(await font.arrayBuffer())))
+  doc.addFileToVFS('DejaVuSans.ttf', regular)
   doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal')
+  if (bold) {
+    doc.addFileToVFS('DejaVuSans-Bold.ttf', bold)
+    doc.addFont('DejaVuSans-Bold.ttf', 'DejaVu', 'bold')
+  }
   doc.setFont('DejaVu', 'normal')
+  doc.setLanguage('ru')
   return doc
 }

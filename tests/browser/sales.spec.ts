@@ -41,7 +41,6 @@ test('Заказ без остатка, образец, скидка, обмен
     locality: 'Лесное',
     street: 'Зелёная',
     house: '3А',
-    schedule: 'Пн, Ср, Пт',
   }))
     await page.locator('[name=' + name + ']').fill(value)
   await page.locator('input[accept="image/*"]').setInputFiles('public/icon-192.png')
@@ -108,22 +107,56 @@ test('Заказ без остатка, образец, скидка, обмен
   await page.getByRole('link', { name: 'ИП Иванов' }).click()
   await page.getByText('Сводная накладная', { exact: true }).click()
   await expect(page.getByText('Сводные документы')).toBeVisible()
+  await page.getByText('Сводная накладная', { exact: true }).click()
+  await expect(page.getByText(/Сводная накладная №/)).toHaveCount(1)
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Акт сверки', exact: true }).click()
+    const modal = page.getByRole('dialog')
+    await modal.getByRole('button', { name: 'Сегодня', exact: true }).click()
+    await expect(modal).toContainText('Расчёты закрыты')
+    await expect(modal).toContainText('Отгрузка')
+    await expect(modal).toContainText('Возврат денег')
+    await expect(modal).toContainText('540 ₽')
+    await modal.getByText('Сохранить акт в PDF').click()
+    await expect(modal).toHaveCount(0)
+    await expect(page.getByText(/Акт сверки №/)).toHaveCount(1)
+  }
+  const actDownload = page.waitForEvent('download')
+  await page.locator('.item').filter({ hasText: 'Акт сверки №' }).getByLabel('Скачать PDF').click()
+  await (await actDownload).saveAs(info.outputPath('statement.pdf'))
+  expect(readFileSync(info.outputPath('statement.pdf')).slice(0, 5).toString()).toBe('%PDF-')
   await page.locator('nav a[href="#/profile"]').click()
   const backup = page.waitForEvent('download')
+  await page.getByText('Копии', { exact: true }).click()
   await page.getByText('Экспорт JSON').click()
   const path = await (await backup).path()
   const raw = JSON.parse(readFileSync(path, 'utf8'))
   for (const entry of [raw.products[0], raw.clients[0], raw.returns[0]])
     expect(entry.photo).toMatch(/^data:image\/jpeg;base64,/)
+  expect(raw.orders[0].buyer.contact).toBe('Виктор Иванов')
   for (const invoice of raw.invoices) expect(invoice.pdf).toMatch(/^JVBERi0/)
   expect(raw.orders[0].paymentChanges.map((e: { after: number }) => e.after)).toEqual([100, 405])
   await backup.then((d) => d.saveAs(info.outputPath('isolated.json')))
   expect(raw.orders[0].total).toBe(540)
   expect(raw.orders[0].lines[0].expires).toBeTruthy()
   expect(raw.orders[0].paid).toBe(405)
-  expect(raw.invoices).toHaveLength(3)
+  expect(raw.invoices).toHaveLength(4)
+  expect(raw.invoices.map((i: { kind: string }) => i.kind).sort()).toEqual([
+    'order',
+    'return',
+    'statement',
+    'summary',
+  ])
+  expect(raw.invoices.find((i: { kind: string }) => i.kind === 'statement')).toMatchObject({
+    total: 0,
+    status: 'Расчёты закрыты',
+  })
   expect(raw.returns).toHaveLength(1)
-  expect(raw.clients[0].activities[0].sample.qty).toBe(1)
+  expect(raw.clients[0].stage).toBe('Работает')
+  expect(raw.clients[0].activities[0].result).toContain('Принята заявка')
+  expect(
+    raw.clients[0].activities.find((entry: { sample?: { qty: number } }) => entry.sample).sample.qty,
+  ).toBe(1)
   await page.locator('input[type=file]').setInputFiles(path)
   await page.getByText('Заменить данные').click()
   await expect(page.locator('h1')).toHaveText('Дашборд')

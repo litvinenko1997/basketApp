@@ -16,6 +16,7 @@ export async function importCatalog(file: File) {
       stock: Number(p.stock || 0),
       shelfDays: Number(p.shelfDays || 0),
       minimum: Number(p.minimum || 0),
+      exchange: p.exchange ? !['false', '0', 'нет'].includes(p.exchange.toLowerCase()) : undefined,
       active: !['false', '0', 'нет'].includes(p.active?.toLowerCase()),
       photo: p.photo ?? '',
     }))
@@ -26,7 +27,7 @@ export async function importCatalog(file: File) {
     if (!v || typeof v !== 'object') throw Error('Проверьте строки каталога')
     const p = Product.parse({ ...v, id: crypto.randomUUID() })
     const prev = current.find((i) => i.sku.toLowerCase() === p.sku.toLowerCase())
-    return { ...p, id: prev?.id ?? p.id }
+    return { ...p, exchange: p.exchange ?? prev?.exchange ?? true, id: prev?.id ?? p.id }
   })
   const codes = rows.map((p) => p.sku.toLowerCase())
   const barcodes = [...current.filter((c) => !codes.includes(c.sku.toLowerCase())), ...rows]

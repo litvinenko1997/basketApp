@@ -4,14 +4,14 @@ import { ContactFields } from '@/features/clients/ContactFields'
 import { commitContact } from '@/features/clients/commitContact'
 import { task } from '@/shared/lib/task'
 import { shortDate } from '@/shared/lib/shortDate'
-import { CalendarPlus, Check } from 'lucide-react'
+import { CalendarPlus } from 'lucide-react'
+import { reopenVisit } from './reopenVisit'
 export function ContactHistory({ client: c }: { client: Client }) {
   const [edit, toggle] = useState(false)
   return (
     <section className="panel stack">
       <div className="row spread wrap">
         <h2>Работа с клиентом</h2>
-        <span className="tag blue">{c.stage}</span>
       </div>
       {c.nextDate && (
         <div className="notice">
@@ -26,21 +26,6 @@ export function ContactHistory({ client: c }: { client: Client }) {
           <CalendarPlus />
           {edit ? 'Свернуть' : 'Контакт или образец'}
         </button>
-        {c.nextDate && (
-          <button
-            onClick={() =>
-              void task(async () => {
-                const f = new FormData()
-                f.set('result', 'Выполнено: ' + c.nextAction)
-                await commitContact({ ...c, nextDate: '', nextAction: '' }, f)
-                toggle(false)
-              }, 'Задача выполнена')
-            }
-          >
-            <Check />
-            Выполнено
-          </button>
-        )}
       </div>
       {edit && (
         <form
@@ -63,7 +48,7 @@ export function ContactHistory({ client: c }: { client: Client }) {
             }, 'Контакт сохранён')
           }}
         >
-          <ContactFields client={c} />
+          <ContactFields key={c.stage} client={c} />
           <button className="primary">Сохранить контакт</button>
         </form>
       )}
@@ -73,6 +58,17 @@ export function ContactHistory({ client: c }: { client: Client }) {
           <div key={a.at} className="item">
             <div>
               <b>{a.result}</b>
+              {a.deliveryDate && !a.postponedTo && (
+                <div>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => void task(() => reopenVisit(c.id, a.at), 'Пропуск отменён')}
+                  >
+                    Отменить пропуск
+                  </button>
+                </div>
+              )}
               {a.sample && (
                 <p>
                   Образец · {a.sample.name} × {a.sample.qty} {a.sample.unit}

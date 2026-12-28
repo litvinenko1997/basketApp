@@ -12,10 +12,14 @@ import { productGroupId } from './productGroupId'
 export function productReport(s: AnalyticsScope, mode: string): Report {
   const category = mode === 'По категориям'
   const items = s.sales.flatMap(productShares)
+  const collected = groupRows(
+    s.current.entries.flatMap((e) => productShares({ ...e.order, total: e.amount })),
+    (x) => productGroupId(x.line, s, category),
+  )
   const acts = s.refunds.flatMap((record) => record.lines.map((line) => ({ record, line })))
   const sales = groupRows(items, (x) => productGroupId(x.line, s, category)),
     returns = groupRows(acts, (x) => productGroupId(x.line, s, category))
-  const groups = [...new Set([...sales.keys(), ...returns.keys()])]
+  const groups = [...new Set([...sales.keys(), ...returns.keys(), ...collected.keys()])]
     .map((id) => {
       const income = sales.get(id) ?? [],
         out = returns.get(id) ?? []
@@ -24,7 +28,7 @@ export function productReport(s: AnalyticsScope, mode: string): Report {
     .sort((a, b) => b.gross - a.gross)
   let before = 0
   const rows: ReportRow[] = groups.map(({ id, income, out, gross }) => {
-    const l = income[0]?.line ?? out[0].line
+    const l = income[0]?.line ?? out[0]?.line ?? collected.get(id)![0].line
     const group = abcClass(before, gross, s.current.gross),
       share = s.current.gross ? gross / s.current.gross : 0
     before = sum([before, gross])
@@ -36,6 +40,9 @@ export function productReport(s: AnalyticsScope, mode: string): Report {
       ),
     )
     const links = [
+      ...(collected.get(id) ?? [])
+        .filter((x) => !income.some((i) => i.order.id === x.order.id))
+        .map((x) => docLink(x.order, money(x.amount), 'Оплата · ' + x.line.name)),
       ...income.map((x) => docLink(x.order, money(x.amount), x.line.name + ' × ' + x.line.qty)),
       ...out.map((x) =>
         docLink(
@@ -54,7 +61,7 @@ export function productReport(s: AnalyticsScope, mode: string): Report {
       group,
       bar: share,
       values: [
-        sum([gross, -cash]),
+        sum((collected.get(id) ?? []).map((e) => e.amount)),
         gross,
         round(share * 100),
         group,
@@ -81,7 +88,7 @@ export function productReport(s: AnalyticsScope, mode: string): Report {
     ],
     sumColumns: [0, 1, 7],
     explanation:
-      'ABC по сумме отгрузок после скидок. Группа A набирает первые 80%, B — до 95%, C — остаток. Денежные возвраты вычитаются из выручки по дате акта. Количество указано в единицах товара.',
+      'ABC по сумме отгрузок после скидок. Группа A набирает первые 80%, B — до 95%, C — остаток. Выручка распределена по позициям пропорционально их стоимости с точностью до копейки. Количество указано в единицах товара.',
     stats: [
       {
         label: 'Продано товаров',

@@ -32,12 +32,20 @@ export function ReportFilters({
             </option>
           ))}
         </select>
-        {(['locality', 'district', 'kind'] as const).map((field, i) => (
+        {(['locality', 'district', 'kind', 'route', 'stage'] as const).map((field, i) => (
           <SelectFilter
             key={field}
-            label={['Все населённые пункты', 'Все районы', 'Все типы точек'][i]}
-            values={clients.map((c) => c[field])}
-            value={filters[field]}
+            label={
+              [
+                'Все населённые пункты',
+                'Все районы',
+                'Все типы точек',
+                'Все рейсы',
+                'Все статусы клиентов',
+              ][i]
+            }
+            values={clients.map((c) => c[field] ?? '')}
+            value={filters[field] ?? ''}
             change={(value) => change({ ...filters, [field]: value })}
           />
         ))}

@@ -13,6 +13,7 @@ export const Product = z
     stockMode: z.enum(['tracked', 'free', 'daily']).default('tracked'),
     stock: z.number().nonnegative(),
     active: z.boolean(),
+    exchange: z.boolean().optional(),
     photo: Photo,
     barcode: z.string().default(''),
     manufacturer: z.string().default(''),

@@ -12,6 +12,7 @@ export function Metric({
   values,
   color,
   note,
+  open,
 }: {
   name: string
   value: string
@@ -21,6 +22,7 @@ export function Metric({
   values: number[]
   color: string
   note?: string
+  open: (s: string) => void
 }) {
   const id = useId(),
     pct = changePercent(current, prev)
@@ -28,6 +30,12 @@ export function Metric({
   const path = curve(values, 100, 30, Math.max(...values), Math.min(...values) * 0.85)
   return (
     <article className={'panel metric ' + color}>
+      <button
+        type="button"
+        className="openMetric"
+        aria-label={'Подробнее · ' + name}
+        onClick={() => open(name)}
+      />
       <div className="row">
         <i>
           <Icon />

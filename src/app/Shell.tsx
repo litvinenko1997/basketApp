@@ -23,7 +23,7 @@ import { uploadBackup } from '@/features/sync/uploadBackup'
 import { navigate } from '@/shared/lib/navigate'
 import { inventoryFlag } from '@/features/catalog/inventoryFlag'
 import { outstanding } from '@/entities/orders/outstanding'
-import { visitsToday } from '@/entities/clients/visitsToday'
+import { visitQueue } from '@/entities/clients/visitQueue'
 import { dueDate } from '@/entities/orders/dueDate'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { isOpen } from '@/entities/orders/isOpen'
@@ -47,7 +47,7 @@ export function Shell() {
     )
     return () => abort.abort()
   }, [])
-  const [section, id, param] = hash.replace(/^#\/?/, '').split('/')
+  const [section, id, param, delivery] = hash.replace(/^#\/?/, '').split('/')
   const active = navigation.find((n) => n.key === section) ?? navigation[0]
   const title = id
     ? ((
@@ -66,8 +66,7 @@ export function Shell() {
     : active.label
   const count = orders.filter((o) => o.date === today && isOpen(o)).length
   const badge =
-    clients.some((c) => c.nextDate && c.nextDate <= today) ||
-    visitsToday(clients, today).length ||
+    visitQueue(clients, orders, today).length ||
     products.some((p) => p.active && inventoryFlag(p, today)) ||
     orders.some((o) => overdueDelivery(o, today)) ||
     orders.some((o) => shipmentDay(o) && dueDate(o) < today && outstanding(o, returns) > 0)
@@ -164,7 +163,7 @@ export function Shell() {
           </div>
         </header>
         <div className="content">
-          <Router key={hash} section={active.key} id={id} param={param} />
+          <Router key={hash} section={active.key} id={id} param={param} delivery={delivery} />
         </div>
       </main>
       {alerts && <Alerts close={() => setAlerts(false)} />}

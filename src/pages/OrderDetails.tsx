@@ -23,6 +23,8 @@ import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { dueDate } from '@/entities/orders/dueDate'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { linkedReturn } from '@/entities/orders/linkedReturn'
+import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
+import { RemoveButton } from '@/features/removal/RemoveButton'
 export function OrderDetails({ id }: { id: string }) {
   const { clients, orders, returns, today } = useData(),
     o = orders.find((v) => v.id === id)
@@ -71,7 +73,7 @@ export function OrderDetails({ id }: { id: string }) {
             <dt>Условия оплаты</dt>
             <dd>
               {paymentLabel(o)}
-              {o.days > 0 ? ' · до ' + shortDate(dueDate(o)) : ''}
+              {o.days > 0 && shipped ? ' · до ' + shortDate(dueDate(o)) : ''}
             </dd>
           </div>
         </dl>
@@ -81,6 +83,8 @@ export function OrderDetails({ id }: { id: string }) {
           </small>
         )}
         <div className="docActions">
+          <InvoiceMessage order={o} client={client} />
+          <RemoveButton kind="order" id={id} />
           {o.status === 'Черновик' && (
             <button
               className="primary"

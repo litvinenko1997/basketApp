@@ -27,7 +27,9 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
   const doc = await createDocument(record)
   const changes = await reconcileReturn(orders, [...other, record], ids)
   // Генерация PDF идёт вне транзакции. При записи повторно сверяем все задействованные документы.
-  await db.transaction('rw', [db.orders, db.returns, db.products, db.invoices], async () => {
+  await db.transaction('rw', [db.orders, db.returns, db.products, db.invoices, db.clients], async () => {
+    if (record.resolution === 'Обмен' && (await db.clients.get(record.clientId))?.exchange === false)
+      throw Error('У клиента отключён обмен')
     const actual = await db.returns.where('clientId').equals(record.clientId).toArray()
     if (JSON.stringify(actual) !== JSON.stringify(history))
       throw Error('У клиента уже изменились возвраты. Откройте акт заново.')

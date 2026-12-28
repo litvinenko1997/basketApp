@@ -18,6 +18,7 @@ import { repriceLine } from '@/entities/orders/repriceLine'
 import { checkReturnedLines } from '@/features/orders/checkReturnedLines'
 import { money } from '@/shared/lib/money'
 import { profile } from '@/shared/db/profile'
+import { applyVisit } from '@/features/clients/applyVisit'
 export async function saveOrder(raw: Order, previous?: Order, action: OrderAction = 'edit') {
   guardOrderChange(raw, previous, action)
   const order = Order.parse({ ...raw, paymentChanges: recordPayment(previous, raw.paid) })
@@ -84,6 +85,8 @@ export async function saveOrder(raw: Order, previous?: Order, action: OrderActio
         await reserveOrder(order, current)
       }
       await commitDocuments(ids, originals, changes)
+      if (!current || current.clientId !== order.clientId || action === 'confirm' || action === 'ship')
+        await applyVisit(order)
       if (!current) await db.settings.delete('workspace')
     },
   )

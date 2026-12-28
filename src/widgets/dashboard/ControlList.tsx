@@ -58,7 +58,7 @@ export function ControlList({
               {row.amount && <b>{row.amount}</b>}
               <ChevronRight size={14} />
             </a>
-            {row.client && (
+            {row.client?.phone && (
               <a
                 href={'tel:' + row.client.phone.replace(/[^\d+]/g, '')}
                 className="icon"

@@ -13,7 +13,17 @@ import { Returns } from '@/pages/Returns'
 import { ReturnEditor } from '@/pages/ReturnEditor'
 import { ReturnDetails } from '@/pages/ReturnDetails'
 import { Profile } from '@/pages/Profile'
-export function Router({ section, id, param }: { section: string; id?: string; param?: string }) {
+export function Router({
+  section,
+  id,
+  param,
+  delivery,
+}: {
+  section: string
+  id?: string
+  param?: string
+  delivery?: string
+}) {
   switch (section) {
     case 'clients':
       return !id ? (
@@ -21,7 +31,7 @@ export function Router({ section, id, param }: { section: string; id?: string; p
       ) : id === 'new' || id === 'edit' ? (
         <ClientEditor id={param} />
       ) : (
-        <ClientDetails id={id} />
+        <ClientDetails id={id} section={param} />
       )
     case 'catalog':
       return !id ? (
@@ -35,7 +45,7 @@ export function Router({ section, id, param }: { section: string; id?: string; p
       return !id ? (
         <Orders />
       ) : id === 'new' || id === 'edit' ? (
-        <OrderEditor edit={id === 'edit'} param={param} />
+        <OrderEditor delivery={delivery} edit={id === 'edit'} param={param} />
       ) : (
         <OrderDetails id={id} />
       )

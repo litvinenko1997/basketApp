@@ -3,7 +3,7 @@ import { githubError } from '@/features/sync/githubError'
 export async function githubRequest(
   device: Device,
   resource = '',
-  method: 'GET' | 'PUT' = 'GET',
+  method: 'GET' | 'PUT' | 'DELETE' = 'GET',
   body?: string,
   raw = false,
 ) {

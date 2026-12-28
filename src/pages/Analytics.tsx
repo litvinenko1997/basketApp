@@ -28,12 +28,16 @@ import {
   Warehouse,
   CalendarCheck2,
 } from 'lucide-react'
+import { ShoppingBag } from 'lucide-react'
+import { download } from '@/shared/lib/download'
+import { task } from '@/shared/lib/task'
+import { FileText } from 'lucide-react'
 export function Analytics() {
   const data = useData()
   const restored: ReportState | undefined = window.history.state?.report
   const [tab, go] = useState<AnalyticsTab>(restored?.tab ?? 'Обзор'),
     [view, setView] = useState(restored?.view ?? ''),
-    [filter, setPeriod] = useState<Period>(restored?.filter ?? makePeriod('30 дней', data.today)),
+    [filter, setPeriod] = useState<Period>(restored?.filter ?? makePeriod('Сегодня', data.today)),
     [filters, change] = useState<AnalyticsFilters>(restored?.filters ?? emptyFilters),
     [selected, select] = useState<ReportRow>()
   useReportHistory({ tab, view, filter, filters })
@@ -50,6 +54,7 @@ export function Analytics() {
         {(Object.keys(reportViews) as AnalyticsTab[]).map((label, i) => {
           const Icon = [
             ChartNoAxesCombined,
+            ShoppingBag,
             UsersRound,
             Package,
             ClipboardList,
@@ -130,6 +135,25 @@ export function Analytics() {
         </div>
         {tab !== 'Склад' && <ReportFilters clients={data.clients} filters={filters} change={change} />}
       </div>
+      {tab === 'Продажи' && (
+        <div className="row wrap spread">
+          <small>PDF за период с учётом фильтров клиентов</small>
+          <button
+            className="tint"
+            disabled={!scope.sales.length}
+            onClick={() =>
+              void task(async () => {
+                const { buildSalesPdf } = await import('@/features/pdf/buildSalesPdf')
+                const file = await buildSalesPdf(scope)
+                download(file, file.name)
+              })
+            }
+          >
+            <FileText />
+            Продажи в PDF
+          </button>
+        </div>
+      )}
       <ReportStats stats={report.stats} />
       {report.trend && <ReportTrend key={'chart' + key} report={report} open={select} />}
       <small className="reportDescription">

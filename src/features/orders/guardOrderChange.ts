@@ -28,6 +28,7 @@ export function guardOrderChange(order: Order, previous: Order | undefined, acti
     throw Error('Состав и дату заявки можно менять только в день создания')
   if (action === 'edit') {
     if (
+      (!!shipmentDay(previous) && order.date !== previous.date) ||
       order.paid !== previous.paid ||
       shipmentDay(previous) !== shipmentDay(order) ||
       (posted(previous) && !posted(order)) ||

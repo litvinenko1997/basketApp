@@ -1,19 +1,19 @@
 import { overdueDelivery } from '@/entities/orders/overdueDelivery'
 import { shortDate } from '@/shared/lib/shortDate'
-import { Reminders } from '@/widgets/Reminders'
+import { VisitQueue } from '@/widgets/VisitQueue'
 import { useData } from '@/shared/db/useData'
 import { inventoryFlag } from '@/features/catalog/inventoryFlag'
 import { outstanding } from '@/entities/orders/outstanding'
 import { dueDate } from '@/entities/orders/dueDate'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { money } from '@/shared/lib/money'
-import { visitsToday } from '@/entities/clients/visitsToday'
+import { visitQueue } from '@/entities/clients/visitQueue'
 import { Modal } from '@/shared/ui/Modal'
 import { Empty } from '@/shared/ui/Empty'
 export function Alerts({ close }: { close: () => void }) {
   const { today, clients, orders, returns, products } = useData()
   const pending = orders.filter((o) => overdueDelivery(o, today))
-  const visits = visitsToday(clients, today),
+  const visits = visitQueue(clients, orders, today),
     arrears = orders.filter((o) => shipmentDay(o) && dueDate(o) < today && outstanding(o, returns) > 0),
     attention = products.filter((p) => p.active && inventoryFlag(p, today))
   return (
@@ -24,14 +24,7 @@ export function Alerts({ close }: { close: () => void }) {
           if ((e.target as Element).closest('a')) close()
         }}
       >
-        <Reminders />
-        <h3>Визиты · {visits.length}</h3>
-        {visits.map((c) => (
-          <a className="item" href={'#/clients/' + c.id} key={c.id}>
-            {c.name}
-            <small>{c.address}</small>
-          </a>
-        ))}
+        <VisitQueue rows={visits} />
         {pending.length > 0 && (
           <>
             <h3>Пропущенные отгрузки · {pending.length}</h3>

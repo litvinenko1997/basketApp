@@ -15,19 +15,23 @@ export function analyticsScope(data: Data, period: Period, filters: AnalyticsFil
     (c) =>
       (!filters.clientId || c.id === filters.clientId) &&
       (!filters.locality || filters.locality === c.locality) &&
+      (!filters.route || filters.route === c.route) &&
+      (!filters.stage || filters.stage === c.stage) &&
       (!filters.kind || filters.kind === c.kind) &&
       (!filters.district || filters.district === c.district),
   )
   const buyers = new Map(clients.map((c) => [c.id, c]))
   const orders = data.orders.filter((o) => buyers.has(o.clientId))
   const returns = data.returns.filter((r) => buyers.has(r.clientId))
-  const current = metrics(orders, returns, clients, period, today)
+  const current = metrics(orders, returns, clients, period, today, settings.deductReturns)
   const previous =
     period.mode !== 'Всё время' &&
     calendarDays('0001-01-01', period.from) > calendarDays(period.from, period.to)
       ? previousPeriod(period)
       : undefined
-  const prior = previous ? metrics(orders, returns, clients, previous, today) : undefined
+  const prior = previous
+    ? metrics(orders, returns, clients, previous, today, settings.deductReturns)
+    : undefined
   const sales = current.sales,
     refunds = current.refunds
   const changes = orders.flatMap((o) =>
@@ -35,7 +39,11 @@ export function analyticsScope(data: Data, period: Period, filters: AnalyticsFil
   )
   const payments = changes.filter((p) => within(p.date, period))
   const activities = clients
-    .flatMap((c) => (c.activities ?? []).map((a) => ({ ...a, client: c, date: day(0, new Date(a.at)) })))
+    .flatMap((c) =>
+      (c.activities ?? [])
+        .filter((a) => !a.event)
+        .map((a) => ({ ...a, client: c, date: day(0, new Date(a.at)) })),
+    )
     .filter((a) => within(a.date, period))
   return {
     clients,
@@ -57,6 +65,7 @@ export function analyticsScope(data: Data, period: Period, filters: AnalyticsFil
     productById: new Map(products.map((p) => [p.id, p])),
     orderById: new Map(orders.map((o) => [o.id, o])),
     shippedByClient: groupRows(orders.filter(shipmentDay), (o) => o.clientId),
+    revenueByClient: groupRows(current.entries, (e) => e.order.clientId),
     salesByClient: groupRows(sales, (o) => o.clientId),
     returnsByClient: groupRows(refunds, (r) => r.clientId),
   }

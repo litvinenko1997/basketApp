@@ -1,6 +1,4 @@
-import { balance } from '@/entities/orders/balance'
-import { transferred } from '@/entities/orders/transferred'
-import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { relatedActs } from './invoice/relatedActs'
 import type { Order } from '@/types/Order'
 import type { Invoice } from '@/types/Invoice'
 import type { Client } from '@/types/Client'
@@ -8,9 +6,9 @@ import type { Settings } from '@/types/Settings'
 import { toParty } from '@/shared/lib/toParty'
 import { sum } from '@/shared/lib/sum'
 import { day } from '@/shared/lib/day'
-import { shortDate } from '@/shared/lib/shortDate'
-import { money } from '@/shared/lib/money'
 import { db } from '@/shared/db/db'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { findPeriodDocument } from './findPeriodDocument'
 export async function createSummary(
   orders: Order[],
   client: Client,
@@ -19,54 +17,52 @@ export async function createSummary(
   prev?: Invoice,
 ) {
   if (!orders.length) throw Error('За выбранный период нет проведённых заказов')
+  if (orders.some((o) => o.clientId !== client.id || !shipmentDay(o)))
+    throw Error('Проверьте клиента и отгрузки сводной накладной')
   const { buildInvoicePdf } = await import('./buildInvoicePdf')
-  const doc: Invoice = prev ?? {
-    id: crypto.randomUUID(),
-    date: day(),
-    number: 'С-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+  const ordered = [...orders].sort(
+    (a, b) => shipmentDay(a)!.localeCompare(shipmentDay(b)!) || a.number.localeCompare(b.number, 'ru'),
+  )
+  const total = sum(ordered.map((o) => o.total)),
+    received = sum(ordered.map((o) => o.paid))
+  const existing = prev ?? (await findPeriodDocument(client.id, 'summary', period))
+  const buyer = prev?.buyer ?? toParty(client),
+    issuer = prev?.seller ?? seller
+  const doc: Invoice = {
+    id: existing?.id ?? crypto.randomUUID(),
+    date: prev?.date ?? day(),
+    number: existing?.number ?? 'С-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
     kind: 'summary',
     period,
     clientId: client.id,
-    customer: client.name,
-    total: sum(orders.map((o) => o.total)),
-    orderIds: orders.map((o) => o.id),
+    customer: buyer.name,
+    total,
+    orderIds: ordered.map((o) => o.id),
     status: 'Сводная',
-    buyer: toParty(client),
-    seller,
-    received: sum(orders.map((o) => o.paid)),
+    buyer,
+    seller: issuer,
+    received,
   }
-  doc.received = sum(orders.map((o) => o.paid))
-  doc.total = sum(orders.map((o) => o.total))
   doc.pdf = await buildInvoicePdf({
-    title: 'Сводная накладная № ' + doc.number,
+    kind: 'summary',
+    orders: ordered,
+    acts: await relatedActs(ordered),
+    period,
+    title: 'Сводная накладная',
+    number: doc.number,
     date: doc.date,
-    buyer: doc.buyer ?? toParty(client),
-    seller: doc.seller ?? seller,
-    total: doc.total,
-    payable: sum(orders.map((o) => Math.max(0, balance(o)))),
-    payment:
-      period +
-      '   /   Заказов: ' +
-      orders.length +
-      '   /   Оплачено: ' +
-      money(doc.received ?? sum(orders.map((o) => o.paid))),
-    rows: orders.flatMap((o) =>
-      o.lines.map((l) => ({
-        ...l,
-        name: '№ ' + o.number + ' от ' + shortDate(shipmentDay(o) ?? o.date) + '\n' + l.name,
-      })),
-    ),
-    comment:
-      'Скидки по актам: ' +
-      money(sum(orders.map((o) => o.adjustment ?? 0))) +
-      '. Денежные возвраты: ' +
-      money(sum(orders.map((o) => o.refunded ?? 0))) +
-      '. Зачтено с других накладных: ' +
-      money(sum(orders.map((o) => Math.max(0, transferred(o))))) +
-      '. Перенесено: ' +
-      money(sum(orders.map((o) => Math.max(0, -transferred(o))))) +
-      '.',
+    buyer,
+    seller: issuer,
+    total,
   })
-  await db.invoices.put(doc)
+  await db.transaction('rw', [db.invoices, db.orders], async () => {
+    const fresh = await db.orders.bulkGet(doc.orderIds)
+    if (JSON.stringify(fresh) !== JSON.stringify(ordered))
+      throw Error('Накладные изменились. Сформируйте сводную ещё раз.')
+    if (!prev && (await findPeriodDocument(client.id, 'summary', period))?.id !== existing?.id)
+      throw Error('Сводный документ изменился. Обновите список.')
+    if (prev && !(await db.invoices.get(prev.id))) throw Error('Документ удалён')
+    await db.invoices.put(doc)
+  })
   return doc
 }

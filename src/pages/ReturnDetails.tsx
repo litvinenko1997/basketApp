@@ -8,6 +8,7 @@ import { Empty } from '@/shared/ui/Empty'
 import { PdfActions } from '@/features/pdf/PdfActions'
 import { ZoomImage } from '@/shared/ui/ZoomImage'
 import { Edit3, ChevronRight } from 'lucide-react'
+import { RemoveButton } from '@/features/removal/RemoveButton'
 export function ReturnDetails({ id }: { id: string }) {
   const { returns, orders } = useData(),
     r = returns.find((v) => v.id === id)
@@ -89,6 +90,7 @@ export function ReturnDetails({ id }: { id: string }) {
           </>
         )}
         <PdfActions id={id} />
+        <RemoveButton kind="return" id={id} />
       </section>
     </div>
   )

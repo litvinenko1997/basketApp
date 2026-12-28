@@ -3,7 +3,7 @@ import { productionRows } from '@/entities/orders/productionRows'
 import { newPdf } from '@/features/pdf/newPdf'
 import { shortDate } from '@/shared/lib/shortDate'
 import { autoTable } from 'jspdf-autotable'
-export async function buildProductionPdf(date: string, orders: Order[], openOnly: boolean) {
+export async function buildProductionPdf(date: string, orders: Order[]) {
   const rows = productionRows(orders)
   if (!rows.length) throw Error('Нет заказов для сводки')
   const doc = await newPdf()
@@ -11,10 +11,7 @@ export async function buildProductionPdf(date: string, orders: Order[], openOnly
   doc.setProperties({ title })
   doc.setFillColor(100, 71, 235).roundedRect(14, 13, 31, 10, 2, 2, 'F')
   doc.setTextColor(255, 255, 255).setFontSize(15).text('basket', 20.5, 20)
-  doc
-    .setTextColor(99, 99, 130)
-    .setFontSize(10)
-    .text(openOnly ? 'Осталось отгрузить' : 'Все заказы на дату', 196, 20, { align: 'right' })
+  doc.setTextColor(99, 99, 130).setFontSize(10).text('К отгрузке', 196, 20, { align: 'right' })
   doc.setTextColor(29, 32, 55).setFontSize(17).text(title, 14, 35)
   doc
     .setFontSize(10)
@@ -74,7 +71,7 @@ export async function buildProductionPdf(date: string, orders: Order[], openOnly
       .text('basket   /   ' + title, 14, 286)
       .text(i + ' / ' + pages, 196, 286, { align: 'right' })
   }
-  return new File([doc.output('arraybuffer')], 'План-' + date + (openOnly ? '-остаток' : '') + '.pdf', {
+  return new File([doc.output('arraybuffer')], 'План-' + date + '-остаток' + '.pdf', {
     type: 'application/pdf',
   })
 }

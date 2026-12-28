@@ -19,6 +19,7 @@ export function ProductInfo({ product: p }: { product: Product }) {
           <Tag value={p.active ? 'Активен' : 'Архив'} />
         </div>
         <h2>{p.name}</h2>
+        <span className="tag blue">{p.exchange === false ? 'Без обмена' : 'Обмен'}</span>
         <strong className="price">
           {money(p.price)} <small>за {p.unit}</small>
         </strong>

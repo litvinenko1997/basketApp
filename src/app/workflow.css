@@ -1,0 +1,356 @@
+.scopeFilters:not([open]) .scopeGrid {
+  display: none;
+}
+.sectionSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: #f0f2f9;
+  border: 1px solid #e6e9f4;
+  border-radius: 12px;
+}
+.shell .content .sectionSwitch button {
+  flex: 1 1 92px;
+  border: 0;
+  border-radius: 8px;
+  min-height: 34px;
+  background: transparent;
+  color: #626986;
+  padding-inline: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.shell .content .sectionSwitch button[aria-pressed='true'] {
+  color: var(--deep);
+  background: white;
+  box-shadow: 0 1px 5px #26385b16;
+}
+.shell .content .metric .openMetric {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  min-height: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  border-radius: inherit;
+}
+.shell .content .metric .openMetric:hover {
+  box-shadow: inset 0 0 0 1px #8772ea65;
+}
+.metric {
+  position: relative;
+}
+.shell .content .calendarPanel .dateSelect {
+  display: grid;
+  grid-template-columns: var(--control, 36px) minmax(0, 1fr) var(--control, 36px);
+  width: min(100%, 268px);
+  align-items: center;
+}
+.shell .content .calendarPanel .dateSelect input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  min-height: var(--control);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 6px 9px;
+  color: #303959;
+}
+input[type='date'],
+input[type='time'] {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+input[type='date']::-webkit-date-and-time-value {
+  text-align: center;
+}
+.shell .content :is(.repeatBox, .phoneFields) {
+  background: #f8f9fd;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px;
+}
+.phoneFields > .icon {
+  align-self: end;
+}
+.visitQueue h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.visitLine {
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.visitLine a.grow {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.visitLine input[type='date'] {
+  flex: 1 1 126px;
+  width: 146px;
+}
+.wide,
+.fields > label,
+.repeatBox,
+.phoneFields,
+.stack > * {
+  min-width: 0;
+}
+.shell .content .fields label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+.shell .content .fields label.check input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+dialog:not(.lightbox) {
+  width: 100%;
+  max-width: 100%;
+  max-height: 100dvh;
+  border-radius: 0;
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog .dialogBody {
+  min-width: 0;
+  gap: 15px;
+  padding: clamp(16px, 2.4vw, 36px) max(env(safe-area-inset-right), clamp(14px, 3vw, 54px))
+    max(18px, env(safe-area-inset-bottom));
+}
+dialog .dialogBody > div:first-child {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 5;
+  padding-block: 6px;
+}
+dialog .dialogBody iframe {
+  min-height: 72dvh;
+}
+.smsText {
+  font-size: 14px;
+  line-height: 1.6;
+  background: #f7f8fd;
+  resize: vertical;
+  max-height: 45dvh;
+}
+.shell .salesRow .saleActions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.shell .dialogBody .salesRow {
+  grid-template-columns: 1fr;
+}
+.shell .insights .reportSwitch {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.shell .clientPage,
+.shell .clientPage .insights,
+.shell .clientPage .resultsPanel,
+.shell .clientPage .resultScroll {
+  min-width: 0;
+}
+.shell .clientPage .sectionSwitch {
+  margin-top: 4px;
+}
+.shell .clientPage .facts dd {
+  overflow-wrap: anywhere;
+}
+.shell .content .forecast > small.wide {
+  grid-column: 1/-1;
+}
+@media (max-width: 1250px) {
+  .shell .insights .reportSwitch .link {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+@media (max-width: 900px) {
+  .shell .insights .reportSwitch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shell .insights .reportSwitch .link {
+    flex-direction: row;
+    gap: 6px;
+  }
+  .shell .ordersPage .salesRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .shell .content .calendarPanel .dateSelect {
+    width: 100%;
+  }
+  .shell .content .calendarPanel > .row > .seg {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shell .content .calendarPanel .orderTabs {
+    width: 100%;
+  }
+  .shell .content .sectionSwitch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell .content .sectionSwitch:has(> button:nth-child(6)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shell .content .sectionSwitch button {
+    padding: 5px 2px;
+    font-size: 11.5px;
+  }
+  .shell .content .slimTools select.auto {
+    min-width: 0;
+    flex: 1 1 115px;
+    max-width: 100%;
+  }
+  .shell .content .slimTools .search {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .shell .clientPage .clientActions {
+    flex-wrap: wrap;
+  }
+  .shell .clientPage .docCard h2 {
+    overflow-wrap: anywhere;
+  }
+  .shell .docCard .docActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .shell .content .clientPeriod > .range,
+  .shell .content .range > .row {
+    max-width: 100%;
+  }
+  .shell .content .range > .row > input {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+  .shell .insights .reportSwitch .link {
+    padding: 8px 1px;
+    font-size: 11px;
+  }
+  .shell .content .visitLine .row .grow {
+    min-width: 110px;
+  }
+  .shell .content .calendarPanel {
+    gap: 10px;
+  }
+  .shell .content .calendarPanel > .row {
+    gap: 10px;
+  }
+}
+
+.shell .visitSignal {
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--deep);
+  gap: 10px;
+  padding: 12px 14px;
+}
+.visitSignal .grow {
+  display: grid;
+  gap: 4px;
+}
+dialog .dialogBody textarea.smsText {
+  height: auto;
+  min-height: min(190px, 42dvh);
+  line-height: 1.55;
+}
+.shell .content .returnsPage .slimTools select.auto {
+  max-width: min(23vw, 250px);
+}
+@media (max-width: 720px) {
+  .shell .content .returnsPage > .toolbar.slimTools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: center;
+  }
+  .shell .content .returnsPage > .toolbar.slimTools .search {
+    grid-area: 1/1/2/-1;
+    margin-right: 44px;
+    width: calc(100% - 44px);
+    max-width: calc(100% - 44px);
+  }
+  .shell .content .returnsPage > .toolbar.slimTools .shortAction {
+    grid-area: 1/2/2/-1;
+    justify-self: end;
+    width: 36px;
+    padding: 0;
+  }
+  .shell .content .returnsPage > .toolbar.slimTools .shortAction span {
+    display: none;
+  }
+  .shell .content .returnsPage > .toolbar.slimTools select.auto {
+    width: 100%;
+    max-width: 100%;
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .shell .content .returnsPage > .range {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .shell .content .returnsPage > .range > .seg {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+  }
+  .shell .content .returnsPage > .range > .seg button {
+    font-size: 11.5px;
+    min-width: 0;
+    padding: 6px 1px;
+  }
+  .shell .content .returnsPage > .range > .periodSelect {
+    display: none;
+  }
+  .shell .content .returnsPage > .range > .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 3px;
+  }
+  .shell .content .returnsPage > .range > .row input {
+    max-width: 100%;
+    width: 100%;
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .shell .insights .reportSwitch .link {
+    font-size: 10.5px;
+    gap: 2px;
+  }
+  .shell .insights .reportSwitch .link svg {
+    width: 13px;
+  }
+  .shell .content .sectionSwitch button {
+    font-size: 11px;
+  }
+}

@@ -4,7 +4,11 @@ export function pdfFile(doc: Invoice) {
   const bytes = Uint8Array.from(atob(doc.pdf), (s) => s.charCodeAt(0))
   return new File(
     [bytes],
-    doc.kind === 'return' ? 'Возврат-' + doc.number + '.pdf' : 'Накладная-' + doc.number + '.pdf',
+    doc.kind === 'statement'
+      ? 'Акт-сверки-' + doc.number + '.pdf'
+      : doc.kind === 'return'
+        ? 'Возврат-' + doc.number + '.pdf'
+        : 'Накладная-' + doc.number + '.pdf',
     { type: 'application/pdf' },
   )
 }

@@ -25,13 +25,22 @@ import { minimumFor } from '@/entities/orders/minimumFor'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { posted } from '@/entities/orders/posted'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
+import { RepeatFields } from './RepeatFields'
+import { deliveryDates } from './deliveryDates'
+import { matchesClient } from '@/entities/clients/matchesClient'
+import { clientTitle } from '@/entities/clients/clientTitle'
 export function CartEditor({ initial, previous: source }: { initial: Cart; previous?: Order }) {
   const { clients, products, settings, today, orders, returns } = useData()
+  const [clientQuery, searchClient] = useState('')
   const [previous] = useState(source),
     [cart, set] = useState(initial),
     [q, search] = useState(''),
     [category, choose] = useState(''),
-    [frequent, toggle] = useState(false)
+    [frequent, toggle] = useState(false),
+    [end, until] = useState(''),
+    [step, interval] = useState(1),
+    [weekdays, work] = useState(false)
+  const dates = end ? deliveryDates(cart.date, end, step, weekdays) : []
   const client = clients.find((c) => c.id === cart.clientId)
   const history = orders
     .filter((o) => o.clientId === cart.clientId && o.id !== previous?.id && shipmentDay(o))
@@ -64,8 +73,11 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
       onSubmit={(e) => {
         e.preventDefault()
         const draft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
+        if (end && dates.length < 2) return notify('Выберите минимум две даты', true)
+        if (end && !confirm('Создать заявки на ' + dates.length + ' дат для ' + client?.name + '?'))
+          return
         void task(
-          () => submitCart(cart, client, settings, draft, previous),
+          () => submitCart(cart, client, settings, draft, previous, dates),
           draft ? 'Черновик сохранён' : 'Заказ и накладная сохранены',
         )
       }}
@@ -76,6 +88,15 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
         </a>
       )}
       <section className="panel fields">
+        {clients.length > 30 && !(previous && (shipmentDay(previous) || previous.paid)) && (
+          <div className="wide">
+            <Search
+              value={clientQuery}
+              change={searchClient}
+              placeholder="Найти клиента по названию, адресу, телефону или рейсу"
+            />
+          </div>
+        )}
         <label>
           Клиент *
           <select
@@ -89,16 +110,20 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             }}
           >
             <option value="">Выберите клиента</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.outlet} · {c.locality}
-              </option>
-            ))}
+            {clients
+              .filter((c) => c.id === cart.clientId || matchesClient(clientQuery, c))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {clientTitle(c)}
+                </option>
+              ))}
           </select>
         </label>
         <label>
-          Дата заявки *
+          Плановая дата доставки *
           <input
+            disabled={!!(previous && shipmentDay(previous))}
+            aria-label="Дата заявки"
             type="date"
             required
             value={cart.date}
@@ -131,6 +156,17 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
           <a href="#/clients/new" className="link">
             Добавить первого клиента
           </a>
+        )}
+        {!previous && (
+          <RepeatFields
+            start={cart.date}
+            end={end}
+            until={until}
+            step={step}
+            interval={interval}
+            weekdays={weekdays}
+            work={work}
+          />
         )}
         {client && <OrderContext client={client} />}
       </section>

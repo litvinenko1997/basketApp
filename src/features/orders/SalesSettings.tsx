@@ -8,6 +8,7 @@ export function SalesSettings() {
     <form
       key={JSON.stringify([
         settings.commission,
+        settings.deductReturns,
         settings.minimumOrder,
         settings.mapProvider,
         settings.monthlyGoal,
@@ -27,6 +28,7 @@ export function SalesSettings() {
                 monthlyGoal: Number(f.get('monthlyGoal')),
                 inactivityDays: Number(f.get('inactivityDays')),
                 commission: Number(f.get('commission')),
+                deductReturns: f.has('deductReturns'),
                 mapProvider: f.get('mapProvider'),
               }),
             ),
@@ -35,6 +37,10 @@ export function SalesSettings() {
       }}
     >
       <h2>Продажи и доход</h2>
+      <label className="check">
+        <input type="checkbox" name="deductReturns" defaultChecked={settings.deductReturns ?? false} />
+        Учитывать возвраты в выручке и доходе торгового
+      </label>
       <div className="fields">
         <label>
           Минимальный заказ, ₽
@@ -102,8 +108,9 @@ export function SalesSettings() {
         </label>
       </div>
       <small>
-        Нулевой минимум отключает ограничение. Для отдельного клиента можно назначить свой порог. Доход
-        считается от выручки за выбранный период с учётом скидок и денежных возвратов.
+        Доход начисляется на оплаченную часть отгрузок. Аванс засчитывается при отгрузке, долг — при
+        оплате. Если включить вычет возвратов, сумма сверх стоимости оставшихся товаров уменьшит выручку.
+        Зачёт войдёт в расчёт на новой отгрузке. Обмен не влияет на доход.
       </small>
       <small>
         План применяется к текущему календарному месяцу. В список «Без заказов» попадут клиенты с прошлой
