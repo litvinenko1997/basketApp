@@ -143,7 +143,16 @@ test('Долг не создаёт доход. Аванс, доплата, ск�
     ['2026-07-03', 30],
     ['2026-07-04', -5],
   ])
-  expect(netRevenue([o], [{ ...act, resolution: 'Обмен' }], p, true).revenue).toBe(50)
+  expect(
+    netRevenue([o], [{ ...act, resolution: 'Обмен' }], p, true).entries.map((e) => [
+      e.date,
+      e.amount,
+    ]),
+  ).toEqual([
+    ['2026-07-02', 20],
+    ['2026-07-03', 30],
+    ['2026-07-04', -5],
+  ])
   expect(netRevenue([o], [{ ...act, resolution: 'Скидка', credit: 5 }], p, true).revenue).toBe(50)
   expect(netRevenue([{ ...o, paid: 0, paymentChanges: [] }], [act], p, true).revenue).toBe(0)
   expect(netRevenue([o], [act], { ...p, from: '2026-07-03', to: '2026-07-03' }, true).revenue).toBe(30)

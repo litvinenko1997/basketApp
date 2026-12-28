@@ -76,14 +76,16 @@ export function ProductEditor({ id }: { id?: string }) {
           Производитель
           <input name="manufacturer" defaultValue={p?.manufacturer} />
         </label>
-        <label className="check">
-          <input name="active" type="checkbox" defaultChecked={p?.active ?? true} />
-          Активен для заказов
-        </label>
-        <label className="check">
-          <input type="checkbox" name="exchange" defaultChecked={p?.exchange ?? true} />
-          Разрешён обмен
-        </label>
+        <div className="wide productChecks">
+          <label className="check">
+            <input name="active" type="checkbox" defaultChecked={p?.active ?? true} />
+            Активен для заказов
+          </label>
+          <label className="check">
+            <input type="checkbox" name="exchange" defaultChecked={p?.exchange ?? true} />
+            Разрешён обмен
+          </label>
+        </div>
         <label className="wide">
           Описание
           <textarea name="description" defaultValue={p?.description} />

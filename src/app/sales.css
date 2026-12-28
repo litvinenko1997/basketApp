@@ -85,6 +85,12 @@ input::-webkit-date-and-time-value {
 .fields > .check {
   padding: 0 2px;
 }
+.productChecks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+}
 .fields > label:has(select + input) input {
   margin-top: 0;
 }

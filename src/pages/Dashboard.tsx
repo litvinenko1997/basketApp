@@ -40,6 +40,8 @@ export function Dashboard() {
     prev = metrics(orders, returns, clients, previousPeriod(p), today, settings.deductReturns)
   const items = series(p, now.sales, now.refunds, now.entries)
   const growth = changePercent(now.growth, prev.growth)
+  const returnShare =
+    now.revenue > 0 ? Math.round((now.returned / now.revenue) * 1000) / 10 : null
   return (
     <div className="dashboard stack">
       <div className="toolbar row spread wrap">
@@ -125,7 +127,12 @@ export function Dashboard() {
           icon={Undo2}
           color="coral"
           values={items.map((i) => i.returns)}
-          note={now.refundCount + ' шт.'}
+          note={
+            now.refundCount +
+            ' шт. · ' +
+            (returnShare === null ? '—' : String(returnShare).replace('.', ',')) +
+            '% от выручки'
+          }
         />
       </div>
       {detail && <MetricDetails data={now} name={detail} close={() => open('')} period={p} />}

@@ -12,7 +12,6 @@ export function netRevenue(orders: Order[], returns: ReturnRecord[], period: Per
   const reductions = new Map<string, { date: string; amount: number }[]>()
   if (deduct)
     for (const act of returns) {
-      if (act.resolution === 'Обмен') continue
       const ids = new Set(act.lines.map((l) => l.sourceId ?? act.orderId))
       for (const id of ids) {
         if (!id) continue
