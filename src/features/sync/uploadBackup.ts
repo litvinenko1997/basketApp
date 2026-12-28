@@ -2,13 +2,13 @@ import { isBlankRemote } from './isBlankRemote'
 import { checkRepo } from '@/features/sync/checkRepo'
 import { remoteSha } from '@/features/sync/remoteSha'
 import { githubRequest } from '@/features/sync/githubRequest'
-import { exportBackupJson } from '@/features/sync/exportBackupJson'
+import { fullBackup } from './fullBackup'
 import { getDevice } from '@/shared/db/getDevice'
 import { updateDevice } from '@/shared/db/updateDevice'
-import { base64 } from '@/shared/lib/base64'
+import { backupContent } from './backupContent'
 import { day } from '@/shared/lib/day'
 import { logSync } from '@/features/sync/logSync'
-import { validateBackup } from '@/features/sync/validateBackup'
+
 export async function uploadBackup(automatic = false) {
   const action = automatic ? 'Автовыгрузка' : 'Выгрузка'
   try {
@@ -25,11 +25,8 @@ export async function uploadBackup(automatic = false) {
       )
         throw Error('Выгрузка остановлена. Найдена другая версия.')
     }
-    const data = validateBackup(await exportBackupJson(device.github.includePdf))
-    const bytes = new TextEncoder().encode(JSON.stringify(data))
-    if (bytes.length > 95000000)
-      throw Error('Копия слишком большая. Отключите вложения PDF или сохраните файл локально.')
-    const content = base64(bytes)
+    const data = await fullBackup()
+    const content = await backupContent(device, new TextEncoder().encode(JSON.stringify(data)))
     const stamp = day()
     const dated = 'basket-backup-' + stamp + '.json'
     for (const file of [dated, 'latest.json']) {
@@ -50,7 +47,16 @@ export async function uploadBackup(automatic = false) {
         await updateDevice({ lastDay: stamp, lastRemote: result.content.sha })
       }
     }
-    await logSync(action, true, 'Отправлено заказов: ' + data.orders.length)
+    await logSync(
+      action,
+      true,
+      'Заказы · ' +
+        data.orders.length +
+        ' / PDF · ' +
+        data.invoices.length +
+        ' / Фото · ' +
+        [...data.products, ...data.clients, ...data.returns].filter((o) => o.photo).length,
+    )
   } catch (e) {
     await logSync(action, false, e instanceof Error ? e.message : 'Ошибка сети')
     throw e

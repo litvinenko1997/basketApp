@@ -1,3 +1,6 @@
+import { orderMilestones } from '@/entities/orders/orderMilestones'
+import { balance } from '@/entities/orders/balance'
+import { posted } from '@/entities/orders/posted'
 import { documentMeta } from '@/features/pdf/documentMeta'
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
@@ -14,8 +17,24 @@ export async function createDocument(entry: Order | ReturnRecord) {
     date: 'status' in entry ? (shipmentDay(entry) ?? entry.date) : entry.date,
     title: ('status' in entry ? 'Накладная № ' : 'Акт возврата № ') + entry.number,
     rows: entry.lines,
+    payable: 'status' in entry && posted(entry) ? Math.max(0, balance(entry)) : undefined,
     comment: [
       entry.comment,
+      'status' in entry
+        ? orderMilestones(entry)
+            .dates.filter(([, v]) => v !== '—')
+            .map(([k, v]) => (v === 'Зачёт' ? 'Оплата зачётом' : k + ' ' + v))
+            .join(' · ')
+        : '',
+      ...('status' in entry
+        ? (entry.transfers ?? []).map(
+            (t) =>
+              (t.amount > 0 ? 'Зачёт по возврату из накладной № ' : 'Зачтено в накладной № ') +
+              t.number +
+              ' на сумму ' +
+              money(Math.abs(t.amount)),
+          )
+        : []),
       'status' in entry && entry.refunded
         ? 'Денежный возврат: ' +
           money(entry.refunded) +
@@ -41,7 +60,10 @@ export async function createDocument(entry: Order | ReturnRecord) {
       'status' in entry
         ? [
             entry.status,
-            'Оплачено ' + money(entry.paid),
+            'Получено ' + money(entry.paid),
+            posted(entry)
+              ? (balance(entry) < 0 ? 'К зачёту ' : 'К оплате ') + money(Math.abs(balance(entry)))
+              : '',
             entry.days ? 'Срок оплаты до ' + shortDate(dueDate(entry)) : paymentLabel(entry),
           ].join('   /   ')
         : 'Причина: ' + entry.reason,

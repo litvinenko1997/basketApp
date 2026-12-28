@@ -1,3 +1,4 @@
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { db } from '@/shared/db/db'
 import { profile } from '@/shared/db/profile'
 export async function readData() {
@@ -9,7 +10,11 @@ export async function readData() {
     db.settings.get('profile'),
     db.syncLogs.orderBy('time').reverse().toArray(),
   ])
-  orders.sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created))
+  orders.sort(
+    (a, b) =>
+      (shipmentDay(b) ?? b.date).localeCompare(shipmentDay(a) ?? a.date) ||
+      b.created.localeCompare(a.created),
+  )
   return {
     clients,
     products,

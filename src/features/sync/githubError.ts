@@ -7,7 +7,9 @@ export function githubError(res: Response, device: Device, resource: string, met
     owner +
     '/' +
     repo +
-    ' выберите Repository access → Only select repositories и Contents → Read and write.'
+    ' выберите Repository access → Only select repositories, добавьте именно ' +
+    repo +
+    ' и разрешите Contents → Read and write. Режим Public repositories не открывает приватную базу.'
   if (res.status === 401)
     return code + 'Токен отклонён. Проверьте, что он скопирован полностью, не отозван и не истёк.'
   if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0'))

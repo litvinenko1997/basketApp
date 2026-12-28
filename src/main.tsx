@@ -6,4 +6,5 @@ import './app/styles.css'
 import './app/responsive.css'
 import './app/sales.css'
 import './app/compact.css'
+import './app/analytics.css'
 createRoot(document.getElementById('root')!).render(<App />)

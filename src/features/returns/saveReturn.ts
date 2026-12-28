@@ -1,7 +1,7 @@
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { db } from '@/shared/db/db'
 import { day } from '@/shared/lib/day'
-import { refreshSummaries } from '@/features/pdf/refreshSummaries'
+import { commitDocuments } from '@/features/orders/commitDocuments'
 import { reconcileReturn } from '@/features/returns/reconcileReturn'
 import { createDocument } from '@/features/pdf/createDocument'
 import { prepareReturn } from '@/features/returns/prepareReturn'
@@ -14,9 +14,7 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
     throw Error('Акт уже изменён. Откройте его заново.')
   const other = history.filter((r) => r.id !== raw.id)
   const ids = new Set([...raw.lines, ...(previous?.lines ?? [])].map((l) => l.sourceId))
-  const orders = (await db.orders.where('clientId').equals(raw.clientId).toArray()).filter((o) =>
-    ids.has(o.id),
-  )
+  const orders = await db.orders.where('clientId').anyOf([raw.clientId]).toArray()
   const productIds = [
     ...new Set(
       [...raw.lines, ...(previous?.lines ?? []), ...(previous?.replacements ?? [])].map(
@@ -27,7 +25,7 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
   const products = (await db.products.bulkGet(productIds)).filter((p) => p !== undefined)
   const record = prepareReturn(raw, other, orders, products, previous)
   const doc = await createDocument(record)
-  const changes = await reconcileReturn(orders, [...other, record])
+  const changes = await reconcileReturn(orders, [...other, record], ids)
   // Генерация PDF идёт вне транзакции. При записи повторно сверяем все задействованные документы.
   await db.transaction('rw', [db.orders, db.returns, db.products, db.invoices], async () => {
     const actual = await db.returns.where('clientId').equals(record.clientId).toArray()
@@ -48,13 +46,7 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
         throw Error('Не хватает остатка для корректировки товара «' + p.name + '»')
       if (delta) await db.products.update(id, { stock: p.stock + delta })
     }
-    for (const { before, after, invoice } of changes) {
-      if (JSON.stringify(await db.orders.get(before.id)) !== JSON.stringify(before))
-        throw Error('Заказ изменился. Откройте возврат заново.')
-      await db.orders.put(after)
-      await db.invoices.put(invoice)
-      await refreshSummaries(before, after)
-    }
+    await commitDocuments([record.clientId], orders, changes)
     if (previous) await db.returns.put(record)
     else await db.returns.add(record)
     await db.invoices.put(doc)

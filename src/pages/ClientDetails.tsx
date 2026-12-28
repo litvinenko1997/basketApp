@@ -1,3 +1,6 @@
+import { round } from '@/shared/lib/round'
+import { OrderTimeline } from '@/entities/orders/OrderTimeline'
+import { PaymentHistory } from '@/entities/orders/PaymentHistory'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { minimumFor } from '@/entities/orders/minimumFor'
@@ -155,10 +158,14 @@ export function ClientDetails({ id }: { id: string }) {
       <section className="panel stats">
         {[
           ['Выручка · отгрузок ' + m.count, m.revenue],
+          [
+            'Доход торгового · ' + (settings.commission ?? 0) + '%',
+            round((m.revenue * (settings.commission ?? 0)) / 100),
+          ],
           ['Возвраты · ' + m.refundCount, m.returned],
-          ['Поступило', m.paid],
+          ['Оплачено по отгрузкам', m.paid],
           ['Долг за всё время', debt],
-          ...(credit ? [['Переплата за всё время', credit]] : []),
+          ...(credit ? [['К зачёту', credit]] : []),
         ].map(([label, n]) => (
           <div key={label}>
             <small>{label}</small>
@@ -198,13 +205,18 @@ export function ClientDetails({ id }: { id: string }) {
           <div key={o.id} className="history">
             <div className="row spread wrap">
               <a className="link" href={'#/orders/' + o.id}>
-                № {o.number} · {shortDate(shipmentDay(o) ?? o.date)}
+                № {o.number} · {shipmentDay(o) ? 'Отгрузка' : 'План'}{' '}
+                {shortDate(shipmentDay(o) ?? o.date)}
               </a>
               <Tag value={o.status} />
               <b>{money(o.total)}</b>
             </div>
             <div className="row wrap">
-              <PdfActions id={o.id} compact />
+              <PdfActions
+                key={JSON.stringify([o.status, o.paid, o.total, o.transfers, o.refunded])}
+                id={o.id}
+                compact
+              />
               {outstanding(o, returns) > 0 && (
                 <a href={'#/orders/' + o.id} className="link">
                   К оплате {money(outstanding(o, returns))}
@@ -212,6 +224,8 @@ export function ClientDetails({ id }: { id: string }) {
                 </a>
               )}
             </div>
+            <OrderTimeline order={o} />
+            <PaymentHistory order={o} />
             <details>
               <summary>Состав заказа · {o.lines.length}</summary>
               <LineList lines={o.lines} />

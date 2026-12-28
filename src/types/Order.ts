@@ -1,3 +1,5 @@
+import { CreditTransfer } from './CreditTransfer'
+import { PaymentChange } from './PaymentChange'
 import { PaymentTerm } from './PaymentTerm'
 import { z } from 'zod'
 import { Line } from '@/types/Line'
@@ -24,6 +26,8 @@ export const Order = z
     refunded: z.number().nonnegative().optional(),
     adjustment: z.number().nonnegative().optional(),
     paid: z.number().nonnegative(),
+    transfers: z.array(CreditTransfer).optional(),
+    paymentChanges: z.array(PaymentChange).optional(),
     comment: z.string(),
   })
   .strict()

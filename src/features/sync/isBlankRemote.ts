@@ -1,15 +1,7 @@
-import { githubRequest } from '@/features/sync/githubRequest'
-import { validateBackup } from '@/features/sync/validateBackup'
+import { readSnapshot } from './readSnapshot'
 import type { Device } from '@/types/Device'
 export async function isBlankRemote(device: Device) {
-  const res = await githubRequest(
-    device,
-    '/contents/' + device.github.path + '/latest.json?ref=' + encodeURIComponent(device.github.branch),
-    'GET',
-    undefined,
-    true,
-  )
-  const data = validateBackup(await res.json())
+  const data = await readSnapshot(device)
   return (
     !data.clients.length &&
     !data.products.length &&

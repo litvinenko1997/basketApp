@@ -1,29 +1,13 @@
-import { shipmentDay } from '@/entities/orders/shipmentDay'
 import type { Order } from '@/types/Order'
-import { Tag } from '@/shared/ui/Tag'
+import { useData } from '@/shared/db/useData'
 import { Empty } from '@/shared/ui/Empty'
-import { shortDate } from '@/shared/lib/shortDate'
-import { money } from '@/shared/lib/money'
-import { ChevronRight } from 'lucide-react'
+import { OrderRow } from '@/entities/orders/OrderRow'
 export function OrdersList({ orders }: { orders: Order[] }) {
+  const clients = new Map(useData().clients.map((c) => [c.id, c]))
   return orders.length ? (
-    <div className="ordersList">
-      <div className="orderRow orderHead">
-        <span>Номер</span>
-        <span>Клиент</span>
-        <span>Дата</span>
-        <span>Статус</span>
-        <span>Сумма</span>
-      </div>
+    <div className="ordersList slimOrders">
       {orders.map((o) => (
-        <a href={'#/orders/' + o.id} className="orderRow" key={o.id}>
-          <b>№ {o.number}</b>
-          <strong>{o.buyer.name}</strong>
-          <span>{shortDate(shipmentDay(o) ?? o.date)}</span>
-          <Tag value={o.status} />
-          <strong>{money(o.total)}</strong>
-          <ChevronRight size={17} />
-        </a>
+        <OrderRow key={o.id} order={o} client={clients.get(o.clientId)} />
       ))}
     </div>
   ) : (

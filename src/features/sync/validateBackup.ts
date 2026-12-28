@@ -1,3 +1,4 @@
+import { allocateCredits } from '@/entities/orders/allocateCredits'
 import { validateReturnLinks } from './validateReturnLinks'
 import { cashRefund } from '@/entities/orders/cashRefund'
 import { Backup } from '@/types/Backup'
@@ -41,6 +42,14 @@ export function validateBackup(input: unknown) {
     )
       throw Error('Нарушена связь между документами и клиентами')
     if ('paid' in r) {
+      const log = r.paymentChanges ?? []
+      if (
+        log.length &&
+        (log[log.length - 1].after !== r.paid ||
+          log.some((e, i) => e.before === e.after || (i > 0 && log[i - 1].after !== e.before)))
+      )
+        throw Error('Сумма платежей не совпадает с заявкой')
+
       if (
         (r.shippedOn && !posted(r)) ||
         (r.shippedOn === null && r.status === 'Отгружен') ||
@@ -78,5 +87,11 @@ export function validateBackup(input: unknown) {
       doc.orderIds.some((id) => orders.get(id)?.clientId !== doc.clientId)
     )
       throw Error('Не найден заказ в накладной')
+  if (data.orders.some((o) => o.transfers?.length)) {
+    const expected = allocateCredits(data.orders)
+    for (const [i, o] of data.orders.entries())
+      if (JSON.stringify(o.transfers ?? []) !== JSON.stringify(expected[i].transfers ?? []))
+        throw Error('Неверный зачёт по накладным')
+  }
   return data
 }

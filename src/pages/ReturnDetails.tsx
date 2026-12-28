@@ -1,3 +1,5 @@
+import { CreditList } from '@/entities/orders/CreditList'
+import { balance } from '@/entities/orders/balance'
 import { useData } from '@/shared/db/useData'
 import { money } from '@/shared/lib/money'
 import { shortDate } from '@/shared/lib/shortDate'
@@ -28,6 +30,9 @@ export function ReturnDetails({ id }: { id: string }) {
             <Edit3 />
           </a>
         </div>
+        <small>
+          {r.buyer.outlet} · {r.buyer.address}
+        </small>
         <dl className="facts horizontal">
           <div>
             <dt>Решение</dt>
@@ -50,6 +55,24 @@ export function ReturnDetails({ id }: { id: string }) {
             <ChevronRight />
           </a>
         ))}
+        {r.resolution !== 'Обмен' &&
+          orders
+            .filter((o) => r.lines.some((l) => l.sourceId === o.id))
+            .map((o) => (
+              <div className="notice stack" key={o.id}>
+                <div className="row spread wrap">
+                  <span>По накладной № {o.number}</span>
+                  <b>
+                    {balance(o) < 0 ? 'К зачёту ' : balance(o) > 0 ? 'Долг ' : 'Закрыто '}
+                    {money(Math.abs(balance(o)))}
+                  </b>
+                </div>
+                <CreditList order={o} />
+                {balance(o) < 0 && (
+                  <small>Остаток будет зачтён при подтверждении следующей заявки.</small>
+                )}
+              </div>
+            ))}
         {r.comment && <p>{r.comment}</p>}
         {r.photo && <ZoomImage className="facade" alt="Фото возврата" src={r.photo} />}
       </section>

@@ -1,20 +1,21 @@
 import type { Client } from '@/types/Client'
 import { Navigation, Phone, Plus } from 'lucide-react'
 import { useData } from '@/shared/db/useData'
-import { openRoute } from '@/features/clients/openRoute'
+import { routeUrl } from '@/features/clients/routeUrl'
 export function ClientActions({ client: c, order = true }: { client: Client; order?: boolean }) {
   const { settings } = useData()
   return (
     <div className="row quick">
-      <button
+      <a
         className="icon"
-        type="button"
         aria-label="Маршрут"
         title="Маршрут от меня"
-        onClick={() => openRoute(c, settings.mapProvider)}
+        href={routeUrl(c, settings.mapProvider)}
+        target="_blank"
+        rel="noopener noreferrer"
       >
         <Navigation />
-      </button>
+      </a>
       <a
         className="icon"
         title="Позвонить"

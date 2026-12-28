@@ -7,13 +7,24 @@ import { Plus } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 export function Returns() {
-  const { returns } = useData()
+  const { returns, clients } = useData()
+  const buyers = new Map(clients.map((c) => [c.id, c]))
   const [q, search] = useState(''),
     [date, set] = useState('')
   const records = returns.filter(
     (r) =>
       (!date || r.date === date) &&
-      matches(q, r.buyer.name, r.number, r.reason, ...r.lines.map((l) => l.name)),
+      matches(
+        q,
+        r.buyer.name,
+        r.buyer.address,
+        buyers.get(r.clientId)?.name ?? '',
+        buyers.get(r.clientId)?.address ?? '',
+        r.resolution ?? 'Возврат денег',
+        r.number,
+        r.reason,
+        ...r.lines.map((l) => l.name),
+      ),
   )
   return (
     <div className="stack">

@@ -1,9 +1,11 @@
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
-import { cashRefund } from './cashRefund'
-import { round } from '@/shared/lib/round'
+import { cashRefund } from '@/entities/orders/cashRefund'
 import { posted } from '@/entities/orders/posted'
+import { balance } from '@/entities/orders/balance'
 export function outstanding(order: Order, returns: ReturnRecord[]) {
   if (!posted(order)) return 0
-  return round(order.total - order.paid - cashRefund(order.id, returns))
+  return balance(
+    order.refunded === undefined ? { ...order, refunded: cashRefund(order.id, returns) } : order,
+  )
 }

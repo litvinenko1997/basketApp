@@ -2,7 +2,15 @@ import { overdueDelivery } from '@/entities/orders/overdueDelivery'
 import { useContactReminder } from '@/features/clients/useContactReminder'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CloudUpload, WifiOff, Wifi, Bell, ChevronDown, ChevronLeft } from 'lucide-react'
+import {
+  ChartNoAxesCombined,
+  CloudUpload,
+  WifiOff,
+  Wifi,
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+} from 'lucide-react'
 import { useData } from '@/shared/db/useData'
 import { navigation } from '@/app/navigation'
 import { Brand } from '@/shared/ui/Brand'
@@ -70,7 +78,14 @@ export function Shell() {
         <Brand />
         <nav>
           {navigation.map((n) => (
-            <a key={n.key} className={active.key === n.key ? 'active' : ''} href={'#/' + n.key}>
+            <a
+              key={n.key}
+              aria-label={n.label}
+              title={n.label}
+              aria-current={active.key === n.key ? 'page' : undefined}
+              className={active.key === n.key ? 'active' : ''}
+              href={'#/' + n.key}
+            >
               <n.icon />
               <span>{n.label}</span>
               {n.key === 'orders' && count > 0 && <em>{count}</em>}
@@ -115,6 +130,17 @@ export function Shell() {
             <h1>{title}</h1>
           </div>
           <div className="row profileLink">
+            {!id && active.key !== 'analytics' && (
+              <a
+                href="#/analytics"
+                title="Аналитика"
+                aria-label="Аналитика"
+                className={'reportShortcut ' + (active.key === 'dashboard' ? 'withLabel' : '')}
+              >
+                <ChartNoAxesCombined />
+                {active.key === 'dashboard' && <span>Аналитика</span>}
+              </a>
+            )}
             <span className="date">
               {new Date(today + 'T12:00:00').toLocaleDateString('ru-RU', {
                 weekday: 'long',

@@ -4,6 +4,7 @@ import { round } from '@/shared/lib/round'
 export function snapshotLine(product: Product, qty = product.pack, discount = 0): Line {
   return {
     productId: product.id,
+    category: product.category,
     sku: product.sku,
     name: product.name,
     unit: product.unit,

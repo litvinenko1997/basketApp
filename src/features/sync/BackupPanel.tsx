@@ -9,7 +9,7 @@ import { saveGitSettings } from '@/features/sync/saveGitSettings'
 import { testConnection } from '@/features/sync/testConnection'
 import { uploadBackup } from '@/features/sync/uploadBackup'
 import { downloadBackup } from '@/features/sync/downloadBackup'
-import { exportBackupJson } from '@/features/sync/exportBackupJson'
+import { fullBackup } from './fullBackup'
 import { validateBackup } from '@/features/sync/validateBackup'
 import { RestorePreview } from '@/features/sync/RestorePreview'
 import { download } from '@/shared/lib/download'
@@ -77,7 +77,7 @@ export function BackupPanel() {
                 spellCheck={false}
                 autoCapitalize="none"
                 type="password"
-                autoComplete="new-password"
+                autoComplete="off"
                 name="token"
                 placeholder={
                   device.token
@@ -97,8 +97,9 @@ export function BackupPanel() {
             >
               настройках GitHub
             </a>{' '}
-            выберите владельца litvinenko1997, только basketBaza и право Contents → Read and write. Токен
-            хранится в браузере без шифрования. Используйте личное устройство.
+            укажите владельца litvinenko1997. В Repository access выберите Only select repositories →
+            basketBaza. В Permissions добавьте Contents → Read and write. Токен хранится в браузере без
+            шифрования. Используйте личное устройство.
           </small>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
@@ -108,11 +109,10 @@ export function BackupPanel() {
             Если браузер закрыт, выгрузка пройдёт при следующем запуске с доступом к сети. Автовыгрузка
             работает и после выхода из кабинета.
           </small>
-          <label className="check">
-            <input type="checkbox" name="includePdf" defaultChecked={device.github.includePdf} />
-            Включить файлы PDF в бэкап GitHub
-          </label>
-          <small>Без файлов сохраняются метаданные. PDF создаются заново при открытии из истории.</small>
+          <small>
+            Полная копия включает фото клиентов, товаров и возвратов, все PDF, заказы, оплаты, черновик,
+            контакты, настройки продаж и журнал. Ключ и пароль остаются на устройстве.
+          </small>
           <div className="row wrap">
             <button className="tint" value="save">
               Сохранить настройки
@@ -187,7 +187,7 @@ export function BackupPanel() {
             onClick={() =>
               void task(async () =>
                 download(
-                  new Blob([JSON.stringify(await exportBackupJson())], { type: 'application/json' }),
+                  new Blob([JSON.stringify(await fullBackup())], { type: 'application/json' }),
                   'basket-backup-' + day() + '.json',
                 ),
               )

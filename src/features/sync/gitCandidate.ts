@@ -12,7 +12,7 @@ export function gitCandidate(form: HTMLFormElement, current: Device): Device {
     path: String(data.get('path') ?? '')
       .trim()
       .replace(/^\/+|\/+$/g, ''),
-    includePdf: data.has('includePdf'),
+    includePdf: true,
   })
   if (!result.success)
     throw Error(

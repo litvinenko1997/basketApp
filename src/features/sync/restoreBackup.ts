@@ -6,7 +6,7 @@ import { getDevice } from '@/shared/db/getDevice'
 export async function restoreBackup(input: Backup, remoteSha = '') {
   const data = validateBackup(input)
   await db.transaction('rw', db.tables, async () => {
-    const previous = await exportBackupJson(true)
+    const previous = await exportBackupJson()
     const device = await getDevice()
     for (const table of db.tables) await table.clear()
     await db.settings.put({ id: 'restore-point', snapshot: previous })

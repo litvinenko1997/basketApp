@@ -24,6 +24,9 @@ export function RestorePreview({ preview, close }: { preview: Preview; close: ()
             </div>
           ))}
           <div className="item">
+            Фотографии <b>{[...b.clients, ...b.products, ...b.returns].filter((v) => v.photo).length}</b>
+          </div>
+          <div className="item">
             Документы в копии
             <b>
               {b.invoices.length} · с PDF {b.invoices.filter((d) => d.pdf).length}

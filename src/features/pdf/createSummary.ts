@@ -1,3 +1,5 @@
+import { balance } from '@/entities/orders/balance'
+import { transferred } from '@/entities/orders/transferred'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import type { Order } from '@/types/Order'
 import type { Invoice } from '@/types/Invoice'
@@ -41,6 +43,7 @@ export async function createSummary(
     buyer: doc.buyer ?? toParty(client),
     seller: doc.seller ?? seller,
     total: doc.total,
+    payable: sum(orders.map((o) => Math.max(0, balance(o)))),
     payment:
       period +
       '   /   Заказов: ' +
@@ -56,7 +59,13 @@ export async function createSummary(
     comment:
       'Скидки по актам: ' +
       money(sum(orders.map((o) => o.adjustment ?? 0))) +
-      '. Денежные возвраты не вычитаются.',
+      '. Денежные возвраты: ' +
+      money(sum(orders.map((o) => o.refunded ?? 0))) +
+      '. Зачтено с других накладных: ' +
+      money(sum(orders.map((o) => Math.max(0, transferred(o))))) +
+      '. Перенесено: ' +
+      money(sum(orders.map((o) => Math.max(0, -transferred(o))))) +
+      '.',
   })
   await db.invoices.put(doc)
   return doc

@@ -1,3 +1,4 @@
+import { Analytics } from '@/pages/Analytics'
 import { Dashboard } from '@/pages/Dashboard'
 import { Clients } from '@/pages/Clients'
 import { ClientDetails } from '@/pages/ClientDetails'
@@ -46,6 +47,8 @@ export function Router({ section, id, param }: { section: string; id?: string; p
       ) : (
         <ReturnDetails id={id} />
       )
+    case 'analytics':
+      return <Analytics />
     case 'profile':
       return <Profile anchor={id} />
     default:

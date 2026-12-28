@@ -8,6 +8,7 @@ export interface PdfInput {
   seller: Settings
   rows: Line[]
   comment: string
+  payable?: number
   total: number
   payment: string
 }

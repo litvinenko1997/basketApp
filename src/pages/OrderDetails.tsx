@@ -1,3 +1,5 @@
+import { OrderTimeline } from '@/entities/orders/OrderTimeline'
+import { PaymentHistory } from '@/entities/orders/PaymentHistory'
 import { useData } from '@/shared/db/useData'
 import { shortDate } from '@/shared/lib/shortDate'
 import { money } from '@/shared/lib/money'
@@ -9,10 +11,11 @@ import { task } from '@/shared/lib/task'
 import { saveOrder } from '@/features/orders/saveOrder'
 import { posted } from '@/entities/orders/posted'
 import { outstanding } from '@/entities/orders/outstanding'
-import { markPaid } from '@/features/orders/markPaid'
-import { sum } from '@/shared/lib/sum'
-import { Save, Ban, Truck, Undo2, Edit3, Copy, LockKeyhole, ChevronRight } from 'lucide-react'
-import { shipOrder } from '@/features/orders/shipOrder'
+import { SettlementAction } from '@/features/orders/SettlementAction'
+import { CreditList } from '@/entities/orders/CreditList'
+
+import { Ban, Undo2, Edit3, Copy, LockKeyhole, ChevronRight } from 'lucide-react'
+
 import { repeatOrder } from '@/features/orders/repeatOrder'
 import { editable } from '@/entities/orders/editable'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
@@ -25,7 +28,6 @@ export function OrderDetails({ id }: { id: string }) {
     o = orders.find((v) => v.id === id)
   if (!o) return <Empty text="Заявка не найдена" />
   const due = outstanding(o, returns),
-    paid = sum([o.paid, due]),
     shipped = shipmentDay(o),
     canEdit = editable(o, today)
   const records = returns.filter((r) => r.lines.some((l) => l.sourceId === id)),
@@ -63,15 +65,8 @@ export function OrderDetails({ id }: { id: string }) {
           </p>
           {client && <ClientActions client={client} order={false} />}
         </div>
+        <OrderTimeline order={o} />
         <dl className="facts horizontal">
-          <div>
-            <dt>Плановая дата</dt>
-            <dd>{shortDate(o.date)}</dd>
-          </div>
-          <div>
-            <dt>Отгружено</dt>
-            <dd>{shipped ? shortDate(shipped) : '—'}</dd>
-          </div>
           <div>
             <dt>Условия оплаты</dt>
             <dd>
@@ -99,15 +94,7 @@ export function OrderDetails({ id }: { id: string }) {
               Подтвердить
             </button>
           )}
-          {posted(o) && !shipped && (
-            <button
-              className="primary"
-              onClick={() => void task(() => shipOrder(o), 'Заявка выполнена. Отгрузка учтена сегодня.')}
-            >
-              <Truck />
-              Отгрузить
-            </button>
-          )}
+          {posted(o) && <SettlementAction order={o} />}
           {shipped && available && (
             <a className="btn" href={'#/returns/new/' + id}>
               <Undo2 />
@@ -167,14 +154,17 @@ export function OrderDetails({ id }: { id: string }) {
         {shipped && !available && (
           <small>По всем позициям уже есть возвраты. Для исправления откройте нужный акт выше.</small>
         )}
-        <PdfActions key={o.status + o.paid + o.total + (o.refunded ?? 0)} id={id} />
+        <PdfActions
+          key={o.status + o.paid + o.total + (o.refunded ?? 0) + JSON.stringify(o.transfers)}
+          id={id}
+        />
       </section>
       {posted(o) && (
         <section className="panel stack">
           <h2>Оплата</h2>
           {!!o.refunded && (
             <small>
-              Денежный возврат {money(o.refunded)} · после возврата {money(paid)}
+              Денежный возврат {money(o.refunded)} · после возврата {money(o.total - o.refunded)}
             </small>
           )}
           <div className="row spread wrap">
@@ -184,41 +174,8 @@ export function OrderDetails({ id }: { id: string }) {
               {money(Math.abs(due))}
             </b>
           </div>
-          <form
-            key={o.paid}
-            className="payForm"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const amount = Number(new FormData(e.currentTarget).get('paid'))
-              void task(() => markPaid(o, amount), 'Оплата сохранена')
-            }}
-          >
-            <label>
-              Всего получено, ₽
-              <input
-                type="number"
-                required
-                min="0"
-                max={paid}
-                step="0.01"
-                name="paid"
-                inputMode="decimal"
-                defaultValue={o.paid}
-              />
-            </label>
-            <button className="icon tint" title="Сохранить оплату" aria-label="Сохранить оплату">
-              <Save />
-            </button>
-            {due > 0 && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => void task(() => markPaid(o, paid), 'Оплата учтена')}
-              >
-                Оплачено полностью
-              </button>
-            )}
-          </form>
+          <CreditList order={o} />
+          <PaymentHistory order={o} />
         </section>
       )}
     </div>

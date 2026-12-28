@@ -6,7 +6,7 @@ export const defaultDevice: Device = {
     repo: 'basketBaza',
     branch: 'main',
     path: 'backups',
-    includePdf: false,
+    includePdf: true,
   },
   token: '',
   automatic: true,

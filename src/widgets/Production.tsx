@@ -9,7 +9,7 @@ import { productionRows } from '@/entities/orders/productionRows'
 import { ProductionActions } from '@/features/pdf/ProductionActions'
 import Papa from 'papaparse'
 export function Production({ date, orders }: { date: string; orders: Order[] }) {
-  const [openOnly, toggle] = useState(false)
+  const [openOnly, toggle] = useState(true)
   const all = orders.filter((o) => posted(o) && o.date === date)
   if (!all.length) return null
   const selected = openOnly ? all.filter(isOpen) : all,

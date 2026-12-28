@@ -64,7 +64,9 @@ test('Завтра, сводка двух клиентов, минимум, пр
       const map = await popup
       await map.waitForURL(/google.com\/maps/)
       const params = new URL(map.url()).searchParams
-      expect(params.get('origin')).toBe('55.5,37.5')
+      expect(params.has('origin')).toBe(false)
+      expect(params.get('dir_action')).toBe('navigate')
+      expect(params.get('travelmode')).toBe('driving')
       expect(params.get('destination')).toContain('Лесная')
       await map.close()
     }
@@ -95,7 +97,8 @@ test('Завтра, сводка двух клиентов, минимум, пр
       await page.getByLabel('Количество Хлеб').fill('3')
       await page.getByText('Сохранить изменения').click()
       await expect(page.getByText('К оплате 300 ₽')).toBeVisible()
-      await page.getByText('Оплачено полностью').click()
+      await page.getByRole('button', { name: 'Предоплата', exact: true }).click()
+      await page.getByRole('button', { name: 'Сохранить оплату' }).click()
       await expect(page.locator('.tag').first()).toHaveText('Оплачен')
       await expect(page.getByText('Отгрузить')).toBeVisible()
     }
@@ -120,6 +123,9 @@ test('Завтра, сводка двух клиентов, минимум, пр
   await page.keyboard.press('Escape')
   await page.goto(orderURL)
   await page.getByText('Отгрузить').click()
+  await page.getByRole('button', { name: 'Подтвердить отгрузку' }).click()
+  await expect(page.locator('.orderTimeline')).toContainText('Отгружено09.07.2026')
+  await expect(page.locator('.orderTimeline')).toContainText('Последняя оплата09.07.2026')
   await expect(page.getByText('Оформить возврат')).toBeVisible()
   await page.locator('nav a[href="#/dashboard"]').click()
   await expect(page.locator('.forecast strong')).toHaveText(['22,50 ₽', '100 ₽', '400 ₽'])

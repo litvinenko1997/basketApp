@@ -1,3 +1,5 @@
+import { previewCredit } from '@/entities/orders/previewCredit'
+import { makeOrder } from './makeOrder'
 import type { Order } from '@/types/Order'
 import type { Cart } from '@/types/Cart'
 import { useState, useEffect } from 'react'
@@ -44,6 +46,10 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
   const minimum = minimumFor(settings, client),
     total = sum([...cart.lines.map((l) => l.lineTotal), -(previous?.adjustment ?? 0)]),
     missing = sum([minimum, -total])
+  const credit =
+    client && cart.lines.length
+      ? previewCredit(orders, makeOrder(cart, client, settings, 'Подтверждён', previous))
+      : 0
   const saved = previous && posted(previous)
   const locked = previous && returns.some((r) => r.lines.some((l) => l.sourceId === previous.id))
   const date = (previous && shipmentDay(previous)) || cart.date
@@ -217,6 +223,17 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             <h2>Итого</h2>
             <h2>{money(total)}</h2>
           </div>
+          {credit > 0 && (
+            <div className="notice">
+              <div className="row spread wrap">
+                Зачёт по возвратам <b>−{money(credit)}</b>
+              </div>
+              <div className="row spread wrap">
+                К оплате <b>{money(Math.max(0, sum([total, -credit, -(previous?.paid ?? 0)])))}</b>
+              </div>
+              <small>При подтверждении заявки</small>
+            </div>
+          )}
           {minimum > 0 && (
             <div className={'minNote ' + (missing > 0 ? 'warn' : '')}>
               <small>Минимум {money(minimum)}</small>

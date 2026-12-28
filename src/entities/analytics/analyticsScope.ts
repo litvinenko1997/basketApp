@@ -1,0 +1,63 @@
+import type { Data } from '@/types/Data'
+import type { Period } from '@/types/Period'
+import type { AnalyticsFilters } from '@/types/AnalyticsFilters'
+import { metrics } from '@/entities/metrics/metrics'
+import { previousPeriod } from '@/entities/metrics/previousPeriod'
+import { within } from '@/shared/lib/within'
+import { round } from '@/shared/lib/round'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { groupRows } from '@/entities/analytics/groupRows'
+import { calendarDays } from '@/entities/analytics/calendarDays'
+import { day } from '@/shared/lib/day'
+export function analyticsScope(data: Data, period: Period, filters: AnalyticsFilters) {
+  const { today, settings, products } = data
+  const clients = data.clients.filter(
+    (c) =>
+      (!filters.clientId || c.id === filters.clientId) &&
+      (!filters.locality || filters.locality === c.locality) &&
+      (!filters.kind || filters.kind === c.kind) &&
+      (!filters.district || filters.district === c.district),
+  )
+  const buyers = new Map(clients.map((c) => [c.id, c]))
+  const orders = data.orders.filter((o) => buyers.has(o.clientId))
+  const returns = data.returns.filter((r) => buyers.has(r.clientId))
+  const current = metrics(orders, returns, clients, period, today)
+  const previous =
+    period.mode !== 'Всё время' &&
+    calendarDays('0001-01-01', period.from) > calendarDays(period.from, period.to)
+      ? previousPeriod(period)
+      : undefined
+  const prior = previous ? metrics(orders, returns, clients, previous, today) : undefined
+  const sales = current.sales,
+    refunds = current.refunds
+  const changes = orders.flatMap((o) =>
+    (o.paymentChanges ?? []).map((e) => ({ ...e, order: o, amount: round(e.after - e.before) })),
+  )
+  const payments = changes.filter((p) => within(p.date, period))
+  const activities = clients
+    .flatMap((c) => (c.activities ?? []).map((a) => ({ ...a, client: c, date: day(0, new Date(a.at)) })))
+    .filter((a) => within(a.date, period))
+  return {
+    clients,
+    orders,
+    returns,
+    sales,
+    refunds,
+    buyers,
+    settings,
+    products,
+    today,
+    period,
+    current,
+    previous,
+    prior,
+    changes,
+    payments,
+    activities,
+    productById: new Map(products.map((p) => [p.id, p])),
+    orderById: new Map(orders.map((o) => [o.id, o])),
+    shippedByClient: groupRows(orders.filter(shipmentDay), (o) => o.clientId),
+    salesByClient: groupRows(sales, (o) => o.clientId),
+    returnsByClient: groupRows(refunds, (r) => r.clientId),
+  }
+}

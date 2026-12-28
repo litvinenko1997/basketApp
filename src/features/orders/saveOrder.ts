@@ -1,9 +1,12 @@
-import { refreshSummaries } from '@/features/pdf/refreshSummaries'
+import { balance } from '@/entities/orders/balance'
+import { shippingPreview } from '@/entities/orders/shippingPreview'
+import { recordPayment } from '@/entities/orders/recordPayment'
+import { commitDocuments } from './commitDocuments'
 import { Order } from '@/types/Order'
 import type { OrderAction } from '@/types/OrderAction'
 import { db } from '@/shared/db/db'
 import { posted } from '@/entities/orders/posted'
-import { createDocument } from '@/features/pdf/createDocument'
+import { prepareDocuments } from './prepareDocuments'
 import { sum } from '@/shared/lib/sum'
 import { guardOrderChange } from '@/features/orders/guardOrderChange'
 import { reserveOrder } from '@/features/orders/reserveOrder'
@@ -17,7 +20,7 @@ import { money } from '@/shared/lib/money'
 import { profile } from '@/shared/db/profile'
 export async function saveOrder(raw: Order, previous?: Order, action: OrderAction = 'edit') {
   guardOrderChange(raw, previous, action)
-  const order = Order.parse(raw)
+  const order = Order.parse({ ...raw, paymentChanges: recordPayment(previous, raw.paid) })
   if (
     new Set(order.lines.map((l) => l.productId)).size !== order.lines.length ||
     order.lines.some(
@@ -44,7 +47,14 @@ export async function saveOrder(raw: Order, previous?: Order, action: OrderActio
       return old ? { ...enriched, tracked: old.tracked } : enriched
     })
   }
-  const invoice = await createDocument(order)
+  const ids = [...new Set([order.clientId, previous?.clientId ?? order.clientId])]
+  const originals = await db.orders.where('clientId').anyOf(ids).toArray()
+  if (action === 'ship' && previous && order.shippedOn) {
+    const due = balance(shippingPreview(originals, previous, order.shippedOn))
+    if (order.paid > sum([previous.paid, Math.max(0, due)]))
+      throw Error('Оплата превышает остаток после зачёта. Обновите заявку.')
+  }
+  const changes = await prepareDocuments(originals, [order])
   await db.transaction(
     'rw',
     [db.orders, db.products, db.invoices, db.returns, db.clients, db.settings],
@@ -73,9 +83,7 @@ export async function saveOrder(raw: Order, previous?: Order, action: OrderActio
         }
         await reserveOrder(order, current)
       }
-      if (current && posted(current)) await refreshSummaries(current, order)
-      await db.orders.put(order)
-      await db.invoices.put(invoice)
+      await commitDocuments(ids, originals, changes)
       if (!current) await db.settings.delete('workspace')
     },
   )

@@ -17,7 +17,8 @@ import { posted } from '@/entities/orders/posted'
 import { isOpen } from '@/entities/orders/isOpen'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 export function Orders() {
-  const { orders, today } = useData(),
+  const { orders, today, clients } = useData(),
+    buyers = new Map(clients.map((c) => [c.id, c])),
     cart = useLiveQuery(getCart, [])
   const [q, search] = useState(''),
     [status, filter] = useState(''),
@@ -32,7 +33,16 @@ export function Orders() {
   const rows = (tab === 'Выполнены' ? completed : tab === 'Отменены' ? cancelled : active).filter(
     (o) =>
       (!status || o.status === status) &&
-      matches(q, o.buyer.name, o.buyer.address, o.number, o.buyer.outlet, ...o.lines.map((l) => l.name)),
+      matches(
+        q,
+        buyers.get(o.clientId)?.name ?? '',
+        buyers.get(o.clientId)?.address ?? '',
+        o.buyer.name,
+        o.buyer.address,
+        o.number,
+        o.buyer.outlet,
+        ...o.lines.map((l) => l.name),
+      ),
   )
   return (
     <div className="stack ordersPage">

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 export const Line = z
   .object({
+    category: z.string().optional(),
     productId: z.string().min(1),
     sku: z.string(),
     name: z.string(),

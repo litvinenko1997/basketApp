@@ -298,6 +298,12 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
           Комментарий
           <textarea name="comment" defaultValue={previous?.comment} />
         </label>
+        {resolution !== 'Обмен' && (
+          <small>
+            Сначала уменьшится долг по исходной накладной и другим отгрузкам. Остаток зачтётся в
+            следующей подтверждённой заявке. Отдельная выдача наличных не регистрируется.
+          </small>
+        )}
         <PhotoField value={photo} change={picture} />
         <div className="row spread wrap">
           <h2>Стоимость возврата {money(total)}</h2>

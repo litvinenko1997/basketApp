@@ -96,6 +96,11 @@ export async function buildInvoicePdf(input: PdfInput) {
     .text('Итого: ' + money(input.total), 196, y, { align: 'right' })
   doc.setFontSize(9).setTextColor(54, 58, 81)
   y += 10
+  if (input.payable !== undefined) {
+    doc.setFontSize(11).text('К оплате: ' + money(input.payable), 196, y, { align: 'right' })
+    doc.setFontSize(9)
+    y += 7
+  }
   if (input.comment) {
     const comments: string[] = doc.splitTextToSize(input.comment, 180)
     for (const line of comments) {
