@@ -60,10 +60,13 @@ export function Dashboard() {
           <a className="icon" aria-label="Новый клиент" title="Новый клиент" href="#/clients/new">
             <UserPlus />
           </a>
-          <a className="btn primary" aria-label="Новый заказ" href="#/orders/new">
+          <a
+            className="btn primary"
+            aria-label="Новый заказ"
+            title="Новый заказ"
+            href="#/orders/new"
+          >
             <Plus />
-            <span className="wideText">Новый заказ</span>
-            <span className="shortText">Заказ</span>
           </a>
         </div>
       </div>

@@ -50,6 +50,51 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.multiSelectFilter {
+  position: relative;
+}
+.multiSelectFilter summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control);
+  padding: 0 12px;
+  border: 1px solid #dfe2ed;
+  border-radius: 8px;
+  background: white;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 430;
+  list-style: none;
+}
+.multiSelectFilter summary::-webkit-details-marker {
+  display: none;
+}
+.multiSelectFilter summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: 10px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+.multiSelectOptions {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border: 1px solid #dfe2ed;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 5px 24px #32304a15;
+}
+.multiSelectOptions .check {
+  min-height: 34px;
+  font-size: 13px;
+}
 .shell .clientCard .grow,
 .shell .clientCard small,
 .shell .clientCard h3,
