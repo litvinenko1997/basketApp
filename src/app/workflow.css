@@ -248,7 +248,7 @@ dialog .dialogBody iframe.productionPdf {
     box-shadow: none;
   }
   .shell .content .calendarPanel .dateSelect {
-    width: min(100%, 268px);
+    width: min(100%, 232px);
     margin-inline: auto;
   }
   .shell .content .calendarPanel > .row > .seg {

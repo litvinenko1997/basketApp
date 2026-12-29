@@ -12,7 +12,16 @@ test('поиск не сжимается, выбранная дата сохра
   const dateNavigator = page.locator('.calendarPanel .dateSelect')
   const dateNavigatorBox = await dateNavigator.boundingBox()
   expect(dateNavigatorBox).toBeTruthy()
-  expect(dateNavigatorBox!.width).toBeLessThanOrEqual(268)
+  expect(dateNavigatorBox!.width).toBeLessThanOrEqual(232)
+  const calendarBox = await page.locator('.calendarPanel').boundingBox()
+  expect(calendarBox).toBeTruthy()
+  expect(
+    Math.abs(
+      dateNavigatorBox!.x +
+        dateNavigatorBox!.width / 2 -
+        (calendarBox!.x + calendarBox!.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1)
   const [previousBox, dateBox, nextBox] = await dateNavigator.locator(':scope > *').evaluateAll(
     (elements) => elements.map((element) => element.getBoundingClientRect().toJSON()),
   )
