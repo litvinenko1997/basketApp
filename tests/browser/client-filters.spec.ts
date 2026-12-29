@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+test.use({ serviceWorkers: 'block' })
 
 test('Фильтры применяются по кнопке, а населённые пункты выбираются множественно', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -17,6 +20,7 @@ test('Фильтры применяются по кнопке, а населён
       contact: 'Test',
       phone: '00000000',
       locality,
+      gps: name === 'Test' ? '55.75, 37.61' : '55.76, 37.62',
       street: 'Street',
       house: '1',
     }))
@@ -55,4 +59,23 @@ test('Фильтры применяются по кнопке, а населён
   await appliedLocalityFilter.locator('summary').click()
   await page.getByRole('button', { name: 'Применить' }).click()
   await expect(page.locator('.clientCard')).toHaveCount(1)
+
+  await page.context().grantPermissions(['geolocation'])
+  await page.context().setGeolocation({ latitude: 55.75, longitude: 37.61 })
+  await page.context().route('https://*.tile.openstreetmap.org/**', (route) => route.abort())
+  await page.context().route('https://tile.openstreetmap.de/**', (route) => route.abort())
+  await page.context().route(/basemaps\.cartocdn\.com/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: readFileSync('public/icon-192.png'),
+    }),
+  )
+  await page.getByRole('button', { name: 'Показать карту клиентов' }).click()
+  await expect(page.locator('.clientMap')).toContainText('С GPS: 1 из 1')
+  await expect(page.locator('.clientMap')).toHaveCSS('position', 'fixed')
+  await expect(page.locator('.clientMap')).toHaveCSS('height', '844px')
+  await expect(page.locator('.clientMapNotices')).toHaveCount(0)
+  await expect(page.locator('.clientMap')).not.toContainText('Чтобы добавить точку на карту')
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(3)
 })

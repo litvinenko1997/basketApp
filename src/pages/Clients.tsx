@@ -12,7 +12,7 @@ import { MultiSelectFilter } from '@/shared/ui/MultiSelectFilter'
 import { Search } from '@/shared/ui/Search'
 import { ClientCard } from '@/entities/clients/ClientCard'
 import { Empty } from '@/shared/ui/Empty'
-import { UserPlus, SlidersHorizontal } from 'lucide-react'
+import { UserPlus, SlidersHorizontal, Map as MapIcon } from 'lucide-react'
 import { visitsToday } from '@/entities/clients/visitsToday'
 import { visitQueue } from '@/entities/clients/visitQueue'
 import { VisitQueue } from '@/widgets/VisitQueue'
@@ -22,6 +22,7 @@ import { task } from '@/shared/lib/task'
 import { notify } from '@/shared/lib/notify'
 import type { SavedClientFilters } from '@/types/SavedClientFilters'
 import { closeMultiSelectFilters } from '@/shared/ui/closeMultiSelectFilters'
+import { ClientMap } from '@/features/clients/ClientMap'
 export function Clients() {
   const { clients, orders, returns, today, settings } = useData()
   const idleDays = settings.inactivityDays ?? 30,
@@ -35,6 +36,7 @@ export function Clients() {
     [selectedLocalities, setSelectedLocalities] = useState<string[]>([]),
     [draftLocalities, setDraftLocalities] = useState<string[]>([])
   const [filtersLoaded, setFiltersLoaded] = useState(false)
+  const [showMap, toggleMap] = useState(false)
   const filterPanel = useRef<HTMLElement>(null)
   const [limit, more] = useState(36)
   const fields = ['localityType', 'locality', 'street', 'house', 'district', 'kind', 'route'] as const
@@ -134,6 +136,14 @@ export function Clients() {
         >
           <SlidersHorizontal />
           {!!count && <sup>{count}</sup>}
+        </button>
+        <button
+          className={showMap ? 'icon tint' : 'icon'}
+          aria-label={showMap ? 'Показать список клиентов' : 'Показать карту клиентов'}
+          title={showMap ? 'Список клиентов' : 'Карта клиентов'}
+          onClick={() => toggleMap(!showMap)}
+        >
+          <MapIcon />
         </button>
         <ClientImport
           done={() => {
@@ -381,16 +391,22 @@ export function Clients() {
           </button>
         </section>
       )}
-      {!q && !count && <VisitQueue rows={visitQueue(clients, orders, today)} />}
-      <div className="cards">
-        {rows.slice(0, limit).map((r, i) => (
-          <ClientCard key={r.client.id} {...r} index={i} />
-        ))}
-      </div>
-      {rows.length > limit && (
-        <button className="moreClients" onClick={() => more(limit + 36)}>
-          Показать ещё · осталось {rows.length - limit}
-        </button>
+      {showMap ? (
+        <ClientMap clients={rows.map((row) => row.client)} onClose={() => toggleMap(false)} />
+      ) : (
+        <>
+          {!q && !count && <VisitQueue rows={visitQueue(clients, orders, today)} />}
+          <div className="cards">
+            {rows.slice(0, limit).map((r, i) => (
+              <ClientCard key={r.client.id} {...r} index={i} />
+            ))}
+          </div>
+          {rows.length > limit && (
+            <button className="moreClients" onClick={() => more(limit + 36)}>
+              Показать ещё · осталось {rows.length - limit}
+            </button>
+          )}
+        </>
       )}
       {!rows.length && <Empty text="Клиенты не найдены" />}
     </div>
