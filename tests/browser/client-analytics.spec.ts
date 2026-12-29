@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { login } from './login'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -7,7 +8,7 @@ test('Предложения клиента учитывают каталог и
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
 
   await page.locator('nav a[href="#/profile"]').click()
   await page.getByRole('button', { name: 'Продажи', exact: true }).click()

@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test'
+import { login } from './login'
 test('Первый запуск и компактная вёрстка основных форм от 320 до 1280 пикселей', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 820 })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await expect(page.locator('.welcome')).toBeVisible()
   for (const width of [320, 390, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 820 })

@@ -4,12 +4,14 @@ import type { Client } from '@/types/Client'
 import { useData } from '@/shared/db/useData'
 import { shiftDate } from '@/shared/lib/shiftDate'
 import { clientStages } from '@/entities/clients/clientStages'
+import { Clock3 } from 'lucide-react'
 export function ContactFields({ client: c }: { client?: Client }) {
   const { products, today } = useData()
   const [stage, stageSet] = useState(c?.stage ?? 'Знакомство'),
     [sample, choose] = useState(''),
     [date, dateSet] = useState(c?.nextDate ?? ''),
-    [action, plan] = useState(c?.nextAction ?? '')
+    [action, plan] = useState(c?.nextAction ?? ''),
+    [time, timeSet] = useState(c?.nextTime || '10:00')
   return (
     <div className="fields wide">
       {c ? (
@@ -80,7 +82,17 @@ export function ContactFields({ client: c }: { client?: Client }) {
       </label>
       <label>
         Время
-        <input type="time" name="nextTime" defaultValue={c?.nextTime || '10:00'} />
+        <span className="clientTimeControl">
+          <Clock3 aria-hidden="true" />
+          <span className="clientTimeDisplay">{time}</span>
+          <input
+            type="time"
+            name="nextTime"
+            aria-label="Время"
+            value={time}
+            onChange={(e) => timeSet(e.target.value)}
+          />
+        </span>
       </label>
       <label className="wide">
         Следующее действие

@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { day } from '../../src/shared/lib/day'
+import { login } from './login'
 test('Планирование, остатки, фильтры адреса и ограничения сроков', async ({ page }, info) => {
   page.on('dialog', (d) => d.accept())
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.getByRole('link', { name: 'Новый клиент' }).first().click()
   for (const [name, value] of Object.entries({
     name: 'Test',

@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test'
+import { login } from './login'
 
 test('Возвраты автоматически связываются с поставкой или отдельной задачей', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.clock.setFixedTime(new Date(2026, 6, 1, 11))
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/catalog"]').click()
   for (const [index, product] of [
     { name: 'Хлеб', sku: 'Х-01' },
@@ -43,14 +44,27 @@ test('Возвраты автоматически связываются с по
   await expect(page.getByRole('button', { name: 'Отгрузить' })).toBeVisible()
   const detailActions = page.locator('.orderDetailActions')
   await expect(detailActions).toHaveCSS('flex-wrap', 'nowrap')
-  const actionRows = await detailActions.locator(':scope > *').evaluateAll((elements) =>
-    elements.map((element) => Math.round(element.getBoundingClientRect().y)),
-  )
+  const actionRows = await detailActions
+    .locator(':scope > *')
+    .evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().y)))
   expect(new Set(actionRows).size).toBe(1)
   await expect(detailActions).toHaveText('')
   await page.getByRole('button', { name: 'Отгрузить' }).click()
   await page.getByLabel('Оплатил сразу').check()
   await page.getByRole('button', { name: 'Подтвердить отгрузку' }).click()
+  const shippedOrderUrl = page.url()
+  await page.locator('nav a[href="#/returns"]').click()
+  await page.getByRole('link', { name: 'Новый возврат' }).click()
+  await page.getByRole('button', { name: 'Клиент *' }).click()
+  await page.getByLabel('Поиск клиента').fill('Пекарня')
+  await expect(page.locator('.searchablePickerOption')).toHaveCount(1)
+  await page.locator('.searchablePickerOption').click()
+  await page.getByRole('button', { name: 'Накладная *' }).click()
+  await page.getByLabel('Поиск накладной').fill('№')
+  await expect(page.locator('.searchablePickerOption')).toHaveCount(1)
+  await page.locator('.searchablePickerOption').click()
+  await expect(page.getByRole('button', { name: 'Накладная *' })).toContainText('№')
+  await page.goto(shippedOrderUrl)
 
   await page.getByRole('link', { name: 'Оформить возврат' }).click()
   await page.getByLabel('Вернуть Хлеб').fill('1')
@@ -68,22 +82,24 @@ test('Возвраты автоматически связываются с по
   await page.locator('nav a[href="#/orders"]').click()
   await page.getByLabel('Дата заявки').fill('2026-07-02')
   await expect(page.locator('.orderReturnMarker')).toContainText('Возврат')
-  await expect(page.locator('.orderReturnIcon')).toHaveAttribute(
-    'aria-label',
-    'Возврат $ · 1 шт.',
-  )
+  await expect(page.locator('.orderReturnIcon')).toHaveAttribute('aria-label', 'Возврат $ · 1 шт.')
 
   await page.locator('nav a[href="#/returns"]').click()
   await page.locator('.returnEntry').first().click()
   const returnActions = page.locator('.returnDetailActions')
   await expect(returnActions).toHaveCSS('flex-wrap', 'nowrap')
-  const returnActionRows = await returnActions.locator('button').evaluateAll((elements) =>
-    elements.map((element) => Math.round(element.getBoundingClientRect().y)),
-  )
+  const returnActionRows = await returnActions
+    .locator('button')
+    .evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().y)))
   expect(new Set(returnActionRows).size).toBe(1)
   await page.getByLabel('Изменить').click()
   await page.getByLabel('Как доставить возвращённый товар?').selectOption('delivered')
-  await page.getByLabel('Накладная для зачёта').selectOption('')
+  await page.getByRole('button', { name: 'Накладная для зачёта' }).click()
+  await page.getByLabel('Поиск накладной для зачёта').fill('№')
+  await expect(page.locator('.searchablePickerOption')).toHaveCount(1)
+  await page.locator('.searchablePickerOption').click()
+  await page.getByRole('button', { name: 'Накладная для зачёта' }).click()
+  await page.locator('.searchablePickerOption').first().click()
   await page.getByRole('button', { name: 'Сохранить изменения' }).click()
   await expect(page.getByRole('link', { name: /Зачтено по накладной/ })).toBeVisible()
   await page.locator('nav a[href="#/returns"]').click()
@@ -93,7 +109,8 @@ test('Возвраты автоматически связываются с по
   await page.getByLabel('Дата заявки').fill('2026-07-02')
   await page.locator('.orderReturnMarker').click()
   await page.getByRole('link', { name: 'Добавить возврат к этой поставке' }).click()
-  await page.getByLabel('Накладная *').selectOption({ index: 1 })
+  await page.getByRole('button', { name: 'Накладная *' }).click()
+  await page.locator('.searchablePickerOption').nth(1).click()
   await page.getByLabel('Вернуть Молоко').fill('1')
   await page.locator('select[name=reason]').selectOption('Брак')
   await page.getByRole('button', { name: 'Оформить возврат' }).click()
@@ -113,7 +130,12 @@ test('Возвраты автоматически связываются с по
   await page.getByRole('button', { name: 'Оформить возврат' }).click()
   await page.locator('nav a[href="#/returns"]').click()
   await expect(page.locator('.returnEntry')).toHaveCount(3)
-  await expect(page.locator('.returnEntry').filter({ hasText: /Накладная №/ }).first()).toBeVisible()
+  await expect(
+    page
+      .locator('.returnEntry')
+      .filter({ hasText: /Накладная №/ })
+      .first(),
+  ).toBeVisible()
   await page.locator('nav a[href="#/orders"]').click()
   await page.getByLabel('Дата заявки').fill('2026-07-02')
   await expect(page.getByText('Возвраты без товарного заказа · 1')).toBeVisible()
@@ -136,7 +158,9 @@ test('Возвраты автоматически связываются с по
   const invoiceTitleBox = await invoice.locator('.clientInvoiceTitle').boundingBox()
   const invoiceDateBox = await invoice.locator('.clientInvoiceFooter > small').boundingBox()
   const invoiceAmountBox = await invoice.locator('.clientInvoiceFooterMeta > strong').boundingBox()
-  expect(invoiceBox && invoiceMetaBox && invoiceTitleBox && invoiceDateBox && invoiceAmountBox).toBeTruthy()
+  expect(
+    invoiceBox && invoiceMetaBox && invoiceTitleBox && invoiceDateBox && invoiceAmountBox,
+  ).toBeTruthy()
   expect(invoiceMetaBox!.x + invoiceMetaBox!.width).toBeLessThanOrEqual(
     invoiceBox!.x + invoiceBox!.width + 1,
   )

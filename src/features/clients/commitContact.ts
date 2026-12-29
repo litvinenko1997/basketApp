@@ -2,7 +2,12 @@ import { Client } from '@/types/Client'
 import { db } from '@/shared/db/db'
 import { snapshotLine } from '@/entities/orders/snapshotLine'
 import { day } from '@/shared/lib/day'
-export async function commitContact(next: Client, data: FormData) {
+import { findDuplicateClient } from '@/entities/clients/findDuplicateClient'
+export async function commitContact(
+  next: Client,
+  data: FormData,
+  options: { preventDuplicate?: boolean } = {},
+) {
   const sample = String(data.get('sample') ?? ''),
     qty = Number(data.get('sampleQty')),
     result = String(data.get('result') ?? '').trim()
@@ -10,6 +15,17 @@ export async function commitContact(next: Client, data: FormData) {
   if (sample && !next.nextDate) throw Error('После выдачи образца укажите дату следующего контакта')
   await db.transaction('rw', [db.clients, db.products], async () => {
     const current = await db.clients.get(next.id)
+    if (options.preventDuplicate && !current) {
+      const duplicate = findDuplicateClient(next, await db.clients.toArray())
+      if (duplicate) {
+        const phones = [duplicate.phone, ...(duplicate.phones ?? []).map((phone) => phone.phone)]
+          .filter(Boolean)
+          .join(', ')
+        throw Error(
+          `Клиент «${duplicate.name}» уже есть: точка «${duplicate.outlet}», адрес ${duplicate.address}, телефон ${phones || 'не указан'}.`,
+        )
+      }
+    }
     const product = sample ? await db.products.get(sample) : undefined
     if (
       sample &&

@@ -18,7 +18,11 @@ import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { Choice } from '@/shared/ui/Choice'
 import { Minus, Plus, ChevronRight } from 'lucide-react'
 import { clientTitle } from '@/entities/clients/clientTitle'
+import { matchesClient } from '@/entities/clients/matchesClient'
 import { posted } from '@/entities/orders/posted'
+import { SearchablePicker } from '@/shared/ui/SearchablePicker'
+import type { Order } from '@/types/Order'
+import { notify } from '@/shared/lib/notify'
 export function ReturnEditor({
   param,
   delivery,
@@ -80,7 +84,8 @@ export function ReturnEditor({
     )
     .sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created))
   const settlementTarget =
-    orders.find((o) => o.id === settlementOrderId) ?? settlementTargets.find((o) => o.id === settlementOrderId)
+    orders.find((o) => o.id === settlementOrderId) ??
+    settlementTargets.find((o) => o.id === settlementOrderId)
   const selected = available.find((o) => o.id === orderId)
   const options = available
     .filter((o) => (multi ? originals.includes(o.id) : o.id === orderId))
@@ -91,9 +96,7 @@ export function ReturnEditor({
         key: JSON.stringify([o.id, l.productId]),
         max: remaining(o.id, l, history).qty,
         other:
-          remaining(o.id, l, history).qty > 0
-            ? undefined
-            : linkedReturn(history, o.id, l.productId),
+          remaining(o.id, l, history).qty > 0 ? undefined : linkedReturn(history, o.id, l.productId),
       })),
     )
   const lines = options
@@ -105,23 +108,19 @@ export function ReturnEditor({
   const total = sum(lines.map((l) => l.lineTotal))
   const initial = settlementTarget
     ? sum(settlementTarget.lines.map((l) => l.lineTotal))
-    : selected?.total ?? 0
+    : (selected?.total ?? 0)
   const credit =
     resolution === 'Скидка'
-      ? round(
-          percent
-            ? settlementTarget
-              ? (Number(discount) * initial) / 100
-              : 0
-            : Number(discount),
-        )
+      ? round(percent ? (settlementTarget ? (Number(discount) * initial) / 100 : 0) : Number(discount))
       : 0
   return (
     <form
       className="stack editor returnForm"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!c || !lines.length) return
+        if (!c) return notify('Выберите клиента', true)
+        if (!multi && !selected) return notify('Выберите накладную', true)
+        if (!lines.length) return notify('Выберите товары к возврату', true)
         const data = new FormData(e.currentTarget),
           id = previous?.id ?? crypto.randomUUID()
         void task(
@@ -138,9 +137,7 @@ export function ReturnEditor({
                 ...(settlementOrderId ? { settlementOrderId } : {}),
                 deliveryMode,
                 ...(deliveryMode === 'standalone' ? { deliveryDate } : {}),
-                ...(deliveryMode === 'delivered'
-                  ? { deliveredOn: previous?.deliveredOn ?? today }
-                  : {}),
+                ...(deliveryMode === 'delivered' ? { deliveredOn: previous?.deliveredOn ?? today } : {}),
                 reason: String(data.get('reason') ?? ''),
                 comment: String(data.get('comment')),
                 photo,
@@ -161,51 +158,59 @@ export function ReturnEditor({
       <section className="panel stack">
         <h2>Исходная продажа</h2>
         <div className="fields">
-          <label>
-            Клиент *
-            <select
-              required
-              disabled={!!(source || previous || currentDeliveryOrder)}
-              value={clientId}
-              onChange={(e) => {
-                choose(e.target.value)
-                select('')
-                setSettlementOrderId('')
-                set({})
-                amount('')
-              }}
-            >
-              <option value="">Выберите клиента</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {clientTitle(c)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SearchablePicker
+            label="Клиент *"
+            options={clients}
+            value={clientId}
+            disabled={!!(source || previous || currentDeliveryOrder)}
+            emptyOptionLabel="Выберите клиента"
+            searchPlaceholder="Название, торговая точка, адрес или телефон"
+            searchLabel="Поиск клиента"
+            emptyMessage="Клиенты не найдены"
+            getId={(client) => client.id}
+            getOptionLabel={clientTitle}
+            getOptionDetails={(client) =>
+              [
+                client.outlet !== client.name ? client.outlet : '',
+                client.address || client.locality,
+                client.phone,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }
+            matchesOption={matchesClient}
+            change={(client) => {
+              choose(client?.id ?? '')
+              select('')
+              setSettlementOrderId('')
+              set({})
+              amount('')
+            }}
+          />
           {multi ? (
             <div>Исходные накладные · {originals.length}</div>
           ) : (
-            <label>
-              Накладная *
-              <select
-                disabled={!!source || !!previous || !available.length}
-                required
-                value={orderId}
-                onChange={(e) => {
-                  select(e.target.value)
-                  set({})
-                  amount('')
-                }}
-              >
-                <option value="">Выберите отгрузку</option>
-                {available.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    № {o.number} · {shortDate(shipmentDay(o)!)} · {money(o.total)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SearchablePicker<Order>
+              label="Накладная *"
+              options={available}
+              value={orderId}
+              disabled={!!source || !!previous || !available.length}
+              emptyOptionLabel="Выберите отгрузку"
+              searchPlaceholder="Номер, дата или сумма накладной"
+              searchLabel="Поиск накладной"
+              emptyMessage="Отгрузки не найдены"
+              getId={(order) => order.id}
+              getOptionLabel={(order) => '№ ' + order.number}
+              getOptionDetails={(order) => shortDate(shipmentDay(order)!) + ' · ' + money(order.total)}
+              getSelectedLabel={(order) =>
+                '№ ' + order.number + ' · ' + shortDate(shipmentDay(order)!) + ' · ' + money(order.total)
+              }
+              change={(order) => {
+                select(order?.id ?? '')
+                set({})
+                amount('')
+              }}
+            />
           )}
         </div>
       </section>
@@ -249,8 +254,8 @@ export function ReturnEditor({
             )}
             {deliveryMode === 'nextOrder' && (
               <small>
-                Акт автоматически прикрепится к ближайшей подтверждённой заявке этого клиента.
-                Сумма зачёта рассчитывается отдельно и автоматически.
+                Акт автоматически прикрепится к ближайшей подтверждённой заявке этого клиента. Сумма
+                зачёта рассчитывается отдельно и автоматически.
               </small>
             )}
             {deliveryMode === 'delivered' && (
@@ -262,24 +267,35 @@ export function ReturnEditor({
           </>
         )}
         {!currentDeliveryOrder && (
-          <label>
-            Накладная для зачёта
-            <select
+          <>
+            <SearchablePicker<Order>
+              label="Накладная для зачёта"
+              options={settlementTargets}
               value={settlementOrderId}
-              onChange={(e) => setSettlementOrderId(e.target.value)}
-            >
-              <option value="">Автоматически к ближайшей подтверждённой заявке</option>
-              {settlementTargets.map((o) => (
-                <option key={o.id} value={o.id}>
-                  № {o.number} · {shortDate(o.date)} · {money(sum(o.lines.map((l) => l.lineTotal)))}
-                </option>
-              ))}
-            </select>
+              emptyOptionLabel="Автоматически к ближайшей подтверждённой заявке"
+              searchPlaceholder="Номер, дата или сумма накладной"
+              searchLabel="Поиск накладной для зачёта"
+              emptyMessage="Подходящие накладные не найдены"
+              getId={(order) => order.id}
+              getOptionLabel={(order) => '№ ' + order.number}
+              getOptionDetails={(order) =>
+                shortDate(order.date) + ' · ' + money(sum(order.lines.map((line) => line.lineTotal)))
+              }
+              getSelectedLabel={(order) =>
+                '№ ' +
+                order.number +
+                ' · ' +
+                shortDate(order.date) +
+                ' · ' +
+                money(sum(order.lines.map((line) => line.lineTotal)))
+              }
+              change={(order) => setSettlementOrderId(order?.id ?? '')}
+            />
             <small>
-              Если возврат обнаружен при доставке, выберите текущую заявку: акт будет вычтен из неё
-              один раз.
+              Если возврат обнаружен при доставке, выберите текущую заявку: акт будет вычтен из неё один
+              раз.
             </small>
-          </label>
+          </>
         )}
       </section>
       <section className="panel stack">
@@ -419,7 +435,9 @@ export function ReturnEditor({
             {!settlementTarget && percent && (
               <small>Процент будет рассчитан от суммы накладной, к которой прикрепится акт.</small>
             )}
-            <small>Сумма в ₽ остаётся фиксированной; процент рассчитывается от выбранной накладной.</small>
+            <small>
+              Сумма в ₽ остаётся фиксированной; процент рассчитывается от выбранной накладной.
+            </small>
           </div>
         )}
         {resolution === 'Обмен' && (

@@ -1,6 +1,6 @@
 import { db } from '@/shared/db/db'
 import type { Client } from '@/types/Client'
-import { clientKeys } from './clientKeys'
+import { clientKeys } from '@/entities/clients/clientKeys'
 export async function insertClients(clients: Client[]) {
   if (!clients.length) throw Error('Нет новых клиентов')
   await db.transaction('rw', db.clients, async () => {

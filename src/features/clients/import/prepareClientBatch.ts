@@ -2,8 +2,8 @@ import type { ClientSheet } from '@/types/ClientSheet'
 import type { ClientColumns } from '@/types/ClientColumns'
 import type { Client } from '@/types/Client'
 import type { ClientBatch } from '@/types/ClientBatch'
+import { clientKeys } from '@/entities/clients/clientKeys'
 import { parseClientRow } from './parseClientRow'
-import { clientKeys } from './clientKeys'
 export function prepareClientBatch(
   file: string,
   sheet: ClientSheet,

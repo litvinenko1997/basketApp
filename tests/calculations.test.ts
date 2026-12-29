@@ -4,6 +4,7 @@ import { snapshotLine } from '@/entities/orders/snapshotLine'
 import { returnLine } from '@/entities/orders/returnLine'
 import { fulfilment } from '@/entities/catalog/fulfilment'
 import { previousPeriod } from '@/entities/metrics/previousPeriod'
+import { returnQuantitySummary } from '@/entities/returns/returnQuantitySummary'
 test('Кратность, снимок цены, скидка, ограничения возврата и календарь', () => {
   const p = Product.parse({
     id: '1',
@@ -23,6 +24,14 @@ test('Кратность, снимок цены, скидка, ограниче�
   expect(line.lineTotal).toBe(483)
   expect(returnLine('o', line, 2, []).lineTotal).toBe(161)
   expect(() => returnLine('o', line, 7, [])).toThrow()
+  expect(
+    returnQuantitySummary([
+      { qty: 1, unit: 'шт.' },
+      { qty: 1, unit: 'шт.' },
+      { qty: 2, unit: 'шт.' },
+      { qty: 1, unit: 'кг' },
+    ]),
+  ).toBe('4 шт., 1 кг')
   expect(
     fulfilment(line, { ...p, stockMode: 'daily', shelfDays: 3, expires: '' }, '2028-02-27').expires,
   ).toBe('2028-03-01')

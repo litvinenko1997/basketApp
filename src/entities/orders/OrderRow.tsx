@@ -12,13 +12,12 @@ import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { useData } from '@/shared/db/useData'
 import { ArrowLeftRight, DollarSign, Percent } from 'lucide-react'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
+import { returnQuantitySummary } from '@/entities/returns/returnQuantitySummary'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const { returns } = useData()
   const date = shipmentDay(o),
     due = balance(o),
-    attached = returns.filter(
-      (r) => r.settlementOrderId === o.id || o.includedReturnIds?.includes(r.id),
-    )
+    attached = returns.filter((r) => r.settlementOrderId === o.id || o.includedReturnIds?.includes(r.id))
   return (
     <article className="salesRow">
       <a href={'#/orders/' + o.id} className="orderRow">
@@ -43,7 +42,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
             <div className="orderReturnMarker" aria-label="К заявке прикреплён возврат">
               {attached.map((record) => {
                 const resolution = record.resolution ?? 'Возврат денег'
-                const quantity = record.lines.map((line) => line.qty + ' ' + line.unit).join(', ')
+                const quantity = returnQuantitySummary(record.lines)
                 const amount = returnSettlementAmount(record, o)
                 const label =
                   resolution === 'Возврат денег'

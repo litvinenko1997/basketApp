@@ -63,5 +63,5 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
     )
       throw Error('Введите широту и долготу через запятую')
   }
-  await commitContact(client, data)
+  await commitContact(client, data, { preventDuplicate: !previous })
 }

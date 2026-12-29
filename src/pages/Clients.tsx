@@ -118,7 +118,7 @@ export function Clients() {
             search(v)
             more(36)
           }}
-          placeholder="Поиск клиентов"
+          placeholder="Поиск по названию, торговой точке, адресу или телефону"
         />
         <button
           className={count ? 'icon tint' : 'icon'}

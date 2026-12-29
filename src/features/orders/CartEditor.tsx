@@ -27,12 +27,12 @@ import { posted } from '@/entities/orders/posted'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
 import { RepeatFields } from './RepeatFields'
 import { deliveryDates } from './deliveryDates'
-import { matchesClient } from '@/entities/clients/matchesClient'
-import { clientTitle } from '@/entities/clients/clientTitle'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
+import { DeliveryDateField } from './DeliveryDateField'
+import { ClientPicker } from './ClientPicker'
+import { shiftDate } from '@/shared/lib/shiftDate'
 export function CartEditor({ initial, previous: source }: { initial: Cart; previous?: Order }) {
   const { clients, products, settings, today, orders, returns } = useData()
-  const [clientQuery, searchClient] = useState('')
   const [previous] = useState(source),
     [cart, set] = useState(initial),
     [q, search] = useState(''),
@@ -67,11 +67,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
   const otherPendingReturns = previous
     ? []
     : returns.filter((record) => {
-        if (
-          record.clientId !== cart.clientId ||
-          record.deliveredOn ||
-          !record.settlementOrderId
-        )
+        if (record.clientId !== cart.clientId || record.deliveredOn || !record.settlementOrderId)
           return false
         const target = orders.find((order) => order.id === record.settlementOrderId)
         return !!target && posted(target) && !shipmentDay(target)
@@ -106,6 +102,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
       onSubmit={(e) => {
         e.preventDefault()
         const draft = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft'
+        if (!client) return notify('Выберите клиента', true)
         if (end && dates.length < 2) return notify('Выберите минимум две даты', true)
         if (end && !confirm('Создать заявки на ' + dates.length + ' дат для ' + client?.name + '?'))
           return
@@ -120,54 +117,43 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
           Заполнить реквизиты для накладных →
         </a>
       )}
-      <section className="panel fields">
-        {clients.length > 30 && !(previous && (shipmentDay(previous) || previous.paid)) && (
-          <div className="wide">
-            <Search
-              value={clientQuery}
-              change={searchClient}
-              placeholder="Найти клиента по названию, адресу, телефону или рейсу"
-            />
-          </div>
-        )}
-        <label>
-          Клиент *
-          <select
-            value={cart.clientId}
-            disabled={!!(previous && (shipmentDay(previous) || previous.paid))}
-            required
-            onChange={(e) => {
-              const c = clients.find((c) => c.id === e.target.value)
-              toggle(false)
-              set({
-                ...cart,
-                clientId: e.target.value,
-                days: c?.days ?? 0,
-                term: paymentTerm(c),
-              })
-            }}
-          >
-            <option value="">Выберите клиента</option>
-            {clients
-              .filter((c) => c.id === cart.clientId || matchesClient(clientQuery, c))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {clientTitle(c)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          Плановая дата доставки *
-          <input
-            disabled={!!(previous && shipmentDay(previous))}
-            aria-label="Дата заявки"
-            type="date"
-            required
+      <section className="panel fields orderSetup">
+        <h2 className="wide">Параметры заявки</h2>
+        <ClientPicker
+          clients={clients}
+          value={cart.clientId}
+          disabled={!!(previous && (shipmentDay(previous) || previous.paid))}
+          change={(selectedClient) => {
+            toggle(false)
+            set({
+              ...cart,
+              clientId: selectedClient?.id ?? '',
+              days: selectedClient?.days ?? 0,
+              term: paymentTerm(selectedClient),
+            })
+          }}
+        />
+        <div className="deliveryScheduleRow wide">
+          <DeliveryDateField
             value={cart.date}
-            onChange={(e) => set({ ...cart, date: e.target.value })}
+            disabled={!!(previous && shipmentDay(previous))}
+            change={(date) => {
+              set({ ...cart, date })
+              if (end && end < shiftDate(date, step)) until(shiftDate(date, step))
+            }}
           />
-        </label>
+          {!previous && (
+            <RepeatFields
+              start={cart.date}
+              end={end}
+              until={until}
+              step={step}
+              interval={interval}
+              weekdays={weekdays}
+              work={work}
+            />
+          )}
+        </div>
         <PaymentFields
           value={paymentTerm(cart)}
           days={cart.days}
@@ -195,38 +181,33 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             Добавить первого клиента
           </a>
         )}
-        {!previous && (
-          <RepeatFields
-            start={cart.date}
-            end={end}
-            until={until}
-            step={step}
-            interval={interval}
-            weekdays={weekdays}
-            work={work}
-          />
-        )}
         {client && <OrderContext client={client} />}
       </section>
-      <div className="columns">
-        <section className="panel stack">
-          <div className="row spread">
+      <div className="columns orderColumns">
+        <section className="panel stack productPickerPanel">
+          <div className="row spread productPickerHeading">
             <h2>Подбор товаров</h2>
-            <small>{list.length} поз.</small>
+            <small>{list.length} доступно</small>
           </div>
-          <Search value={q} change={search} placeholder="Название, артикул, штрихкод" />
-          <div className="row selectors">
-            <SelectFilter
-              label="Все категории"
-              values={products.map((p) => p.category)}
-              value={category}
-              change={choose}
-            />
-            {!!history.length && (
-              <button type="button" className={frequent ? 'tint' : ''} onClick={() => toggle(!frequent)}>
-                Покупали
-              </button>
-            )}
+          <div className="productPickerTools">
+            <Search value={q} change={search} placeholder="Название, артикул или штрихкод" />
+            <div className="row selectors">
+              <SelectFilter
+                label="Все категории"
+                values={products.map((p) => p.category)}
+                value={category}
+                change={choose}
+              />
+              {!!history.length && (
+                <button
+                  type="button"
+                  className={frequent ? 'tint' : ''}
+                  onClick={() => toggle(!frequent)}
+                >
+                  Покупали
+                </button>
+              )}
+            </div>
           </div>
           <div className="picker">
             {list.map((p) => (
@@ -250,8 +231,8 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             )}
           </div>
         </section>
-        <section className="panel stack basketLines">
-          <div className="row spread">
+        <section className="panel stack basketLines orderBasketPanel">
+          <div className="row spread basketHeading">
             <h2>В заказе · {cart.lines.length}</h2>
             {!!cart.lines.length && (
               <button
@@ -336,7 +317,6 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
                 К оплате{' '}
                 <b>{money(Math.max(0, sum([total, -returnCredit, -credit, -(previous?.paid ?? 0)])))}</b>
               </div>
-              <small>Каждый акт будет учтён в этой накладной только один раз.</small>
             </div>
           )}
           {minimum > 0 && (

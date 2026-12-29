@@ -44,13 +44,7 @@ export function Login() {
               Логин
               <div className="inputIcon">
                 <UserRound />
-                <input
-                  required
-                  name="login"
-                  autoComplete="username"
-                  placeholder="Введите логин"
-                  defaultValue="admin"
-                />
+                <input required name="login" autoComplete="username" placeholder="Введите логин" />
               </div>
             </label>
             <label>
@@ -63,7 +57,6 @@ export function Login() {
                   name="password"
                   autoComplete="current-password"
                   placeholder="Введите пароль"
-                  defaultValue={device.initialized ? '' : 'admin'}
                 />
                 <button
                   type="button"

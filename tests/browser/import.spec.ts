@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test'
+import { login } from './login'
 import { readFileSync } from 'node:fs'
 test('Импорт с переставленными колонками, смена статуса, фильтры, защита от дублей и восстановление', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 820 })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/clients"]').click()
   const file = {
     name: 'contacts.csv',

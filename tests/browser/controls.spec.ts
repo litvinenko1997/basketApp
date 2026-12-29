@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 test.use({ serviceWorkers: 'block' })
 test('Период, график контактов, план, SMS, долг, отчёт и безопасное удаление', async ({
   page,
@@ -7,7 +8,7 @@ test('Период, график контактов, план, SMS, долг, о
   await page.setViewportSize({ width: 360, height: 800 })
   await page.clock.setFixedTime(new Date(2026, 6, 7, 10))
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/catalog"]').click()
   await page.getByRole('link', { name: 'Новый товар' }).click()
   for (const [name, value] of Object.entries({
@@ -46,10 +47,31 @@ test('Период, график контактов, план, SMS, долг, о
   }
   await expect(page.locator('.visitLine')).toHaveCount(2)
   await page.getByLabel('Заказ Вторая').click()
+  await page.getByRole('button', { name: 'Клиент *' }).click()
+  await page.getByLabel('Поиск клиента').fill('Первая')
+  await page.locator('.searchablePickerOption').last().click()
+  await page.getByRole('button', { name: 'Клиент *' }).click()
+  await page.getByLabel('Поиск клиента').fill('Вторая')
+  await expect(page.locator('.searchablePickerOption')).toHaveCount(1)
+  const pickerBounds = await page.locator('.searchablePickerMenu').boundingBox()
+  expect(pickerBounds).not.toBeNull()
+  expect(pickerBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(pickerBounds!.x + pickerBounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(pickerBounds!.y).toBeGreaterThanOrEqual(0)
+  expect(pickerBounds!.y + pickerBounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  await page.locator('.searchablePickerOption').click()
   await expect(page.getByLabel('Дата заявки')).toHaveValue('2026-07-08')
   await page.locator('.picker .icon').first().click()
   await page.getByLabel('Повторить на другие даты').check()
-  await page.getByLabel('По дату включительно').fill('2026-07-10')
+  await page.getByLabel('Интервал доставки').selectOption('2')
+  await expect(page.getByLabel('До даты включительно')).toHaveValue('2026-07-10')
+  await expect(page.locator('.orderRepeatPanel')).toContainText('Заявок в серии: 2')
+  await page.getByLabel('До даты включительно').fill('2026-07-11')
+  await expect(page.locator('.orderRepeatPanel')).toContainText('Заявок в серии: 2')
+  await page.getByLabel('Интервал доставки').selectOption('1')
+  await expect(page.locator('.orderRepeatPanel')).toContainText('Заявок в серии: 4')
+  await page.getByLabel('До даты включительно').fill('2026-07-10')
+  await expect(page.locator('.orderRepeatPanel')).toContainText('Заявок в серии: 3')
   page.once('dialog', (d) => d.accept())
   await page.getByText('Подтвердить заказ').click()
   await expect(page.locator('.orderTimeline')).toContainText('Плановая дата08.07.2026')

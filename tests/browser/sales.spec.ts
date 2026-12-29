@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 test('Заказ без остатка, образец, скидка, обмен, PDF и локальное восстановление', async ({
   page,
 }, info) => {
@@ -8,7 +9,7 @@ test('Заказ без остатка, образец, скидка, обмен
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./')
   await expect(page.locator('[type=checkbox]')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/profile"]').click()
   await page.locator('[name=company]').fill('ООО «Мельница»')
   await page.locator('[name=agent]').fill('Пётр Николаевич Котов')

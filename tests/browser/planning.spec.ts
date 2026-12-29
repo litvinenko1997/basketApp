@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 test('Завтра, сводка двух клиентов, минимум, правка, предоплата, досрочная отгрузка и доход', async ({
   page,
   context,
@@ -10,7 +11,7 @@ test('Завтра, сводка двух клиентов, минимум, пр
   await context.setGeolocation({ latitude: 55.5, longitude: 37.5 })
   await context.route('https://www.google.com/**', (r) => r.fulfill({ body: 'map' }))
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/profile"]').click()
   await page.getByRole('button', { name: 'Продажи', exact: true }).click()
   await page.locator('#sales [name=minimumOrder]').fill('200')
@@ -72,6 +73,12 @@ test('Завтра, сводка двух клиентов, минимум, пр
       await map.close()
     }
     await card.locator('.primary').click()
+    await expect(page.locator('.orderSetup .search')).toHaveCount(0)
+    const setupBox = await page.locator('.orderSetup').boundingBox()
+    const dateBox = await page.locator('.orderDeliveryDateControl').boundingBox()
+    expect(setupBox).not.toBeNull()
+    expect(dateBox).not.toBeNull()
+    expect(dateBox!.x + dateBox!.width).toBeLessThanOrEqual(setupBox!.x + setupBox!.width + 1)
     await expect(page.getByLabel('Дата заявки')).toHaveValue('2026-07-10')
     await expect(page.locator('[name=term]')).toHaveValue('Предоплата')
     await page.locator('.picker .peek').click()

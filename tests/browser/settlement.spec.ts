@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 test('История отгрузки 2-го при плане на 5-е, зачёт, доплата, аналитика и раскрытие первичных документов', async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.clock.setFixedTime(new Date(2026, 6, 1, 11))
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/profile"]').click()
   await page.getByRole('button', { name: 'Продажи', exact: true }).click()
   await page.locator('#sales [name=commission]').fill('8')

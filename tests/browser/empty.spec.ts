@@ -1,8 +1,11 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 test('Чистая база, пароль, выход и повторный вход', async ({ page }, info) => {
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await expect(page.locator('[name=login]')).toHaveValue('')
+  await expect(page.locator('[name=password]')).toHaveValue('')
+  await login(page)
   await expect(page.locator('header h1')).toHaveText('Дашборд')
   await expect(page.locator('.metric strong')).toHaveText(['0 ₽', '0', '0 ₽', '0 ₽'])
   await page.locator('nav a[href="#/profile"]').click()
@@ -26,6 +29,7 @@ test('Чистая база, пароль, выход и повторный вх
   await expect(page.getByRole('alert')).toHaveText('Пароль изменён')
   await page.getByText('Реквизиты', { exact: true }).click()
   await page.getByLabel('Выйти', { exact: true }).click()
+  await page.locator('input[name=login]').fill('admin')
   await page.locator('input[name=password]').fill('admin')
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.getByRole('alert')).toContainText('Неверный')

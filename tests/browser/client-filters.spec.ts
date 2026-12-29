@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 
 test.use({ serviceWorkers: 'block' })
 
 test('Фильтры применяются по кнопке, а населённые пункты выбираются множественно', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/clients"]').click()
   await expect(page.locator('.search input')).toHaveCSS('font-size', '16px')
   for (const [name, locality] of [
@@ -16,9 +17,9 @@ test('Фильтры применяются по кнопке, а населён
     await page.getByRole('link', { name: 'Новый клиент' }).first().click()
     for (const [field, value] of Object.entries({
       name,
-      outlet: name,
+      outlet: name === 'Test' ? 'Point 1' : 'Point 2',
       contact: 'Test',
-      phone: '00000000',
+      phone: name === 'Test' ? '00000001' : '00000002',
       locality,
       gps: name === 'Test' ? '55.75, 37.61' : '55.76, 37.62',
       street: 'Street',
@@ -27,6 +28,14 @@ test('Фильтры применяются по кнопке, а населён
       await page.locator('[name=' + field + ']').fill(value)
     await page.getByText('Сохранить клиента').click()
   }
+  await expect(page.locator('.clientCard')).toHaveCount(2)
+  const clientSearch = page.locator('.search input')
+  for (const query of ['Test 2', 'Point 2', 'Locality 2', '00000002']) {
+    await clientSearch.fill(query)
+    await expect(page.locator('.clientCard')).toHaveCount(1)
+    await expect(page.locator('.clientCard')).toContainText('Test 2')
+  }
+  await clientSearch.fill('')
   await expect(page.locator('.clientCard')).toHaveCount(2)
   await page.getByRole('button', { name: 'Фильтры' }).click()
   const localityFilter = page.locator('.multiSelectFilter').first()

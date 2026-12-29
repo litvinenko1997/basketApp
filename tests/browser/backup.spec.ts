@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { login } from './login'
 test.use({ serviceWorkers: 'block' })
 test('GitHub · проверка введённого ключа, ошибки доступа, выгрузка и восстановление без секретов', async ({
   page,
@@ -31,7 +32,7 @@ test('GitHub · проверка введённого ключа, ошибки �
       : route.fulfill({ json: { sha: 'revision' } })
   })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/profile"]').click()
   await page.getByRole('button', { name: 'Копии', exact: true }).click()
   const token = page.locator('input[name=token]')

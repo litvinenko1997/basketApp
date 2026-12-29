@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test'
+import { login } from './login'
 
 test('Артикул необязателен, категории выбираются и создаются при добавлении товара', async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/catalog"]').click()
 
   for (const [index, category] of ['Напитки', 'Напитки'].entries()) {
@@ -54,7 +55,7 @@ test('Артикул необязателен, категории выбираю
 test('Карточка товара в каталоге компактно выглядит на телефоне', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/catalog"]').click()
   await page.getByRole('link', { name: 'Новый товар' }).click()
 

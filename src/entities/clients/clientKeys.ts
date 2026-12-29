@@ -1,5 +1,9 @@
 import type { Client } from '@/types/Client'
-export function clientKeys(c: Client) {
+export type ClientKeyFields = Pick<
+  Client,
+  'name' | 'locality' | 'street' | 'house' | 'address' | 'phone' | 'gps' | 'source'
+>
+export function clientKeys(c: ClientKeyFields) {
   const name = c.name
     .toLowerCase()
     .replace(/ё/g, 'е')

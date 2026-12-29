@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { login } from './login'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -6,7 +7,7 @@ test('поиск не сжимается, выбранная дата сохра
   await page.setViewportSize({ width: 390, height: 844 })
   await page.clock.setFixedTime(new Date(2026, 6, 7, 10))
   await page.goto('./')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await login(page)
   await page.locator('nav a[href="#/orders"]').click()
 
   const dateNavigator = page.locator('.calendarPanel .dateSelect')
