@@ -13,6 +13,11 @@ test('поиск не сжимается, выбранная дата сохра
   const dateNavigatorBox = await dateNavigator.boundingBox()
   expect(dateNavigatorBox).toBeTruthy()
   expect(dateNavigatorBox!.width).toBeLessThanOrEqual(268)
+  const [previousBox, dateBox, nextBox] = await dateNavigator.locator(':scope > *').evaluateAll(
+    (elements) => elements.map((element) => element.getBoundingClientRect().toJSON()),
+  )
+  expect(dateBox.x).toBeGreaterThan(previousBox.x + previousBox.width)
+  expect(nextBox.x).toBeGreaterThan(dateBox.x + dateBox.width)
   await expect(page.locator('.calendarPanel')).toHaveCSS('border-top-width', '1px')
 
   const toolbar = page.locator('.ordersPage > .toolbar')
