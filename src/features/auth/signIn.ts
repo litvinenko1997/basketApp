@@ -7,9 +7,9 @@ export async function signIn(form: HTMLFormElement) {
   const password = String(values.get('password'))
   const device = await getDevice()
   if (
-    values.get('login') !== 'admin' ||
+    values.get('login') !== 'litvinenko_n.v@mail.ru' ||
     (device.digest ? await passwordDigest(password, device.salt) : password) !==
-      (device.digest || 'admin')
+      (device.digest || '244383')
   )
     throw Error('Неверный логин или пароль')
 
