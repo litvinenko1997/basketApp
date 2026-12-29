@@ -597,6 +597,77 @@ button:disabled:hover {
   min-height: 36px;
   padding: 0;
 }
+.returnSummaryCard,
+.returnItemsCard {
+  gap: 12px;
+}
+.returnDetailHeading {
+  align-items: center;
+  gap: 10px;
+}
+.returnDetailHeading > div:first-child {
+  min-width: 0;
+}
+.returnDetailHeading h2 {
+  margin-top: 3px;
+}
+.returnDetailAddress {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.returnRelatedLinks {
+  display: grid;
+  gap: 5px;
+}
+.returnRelatedLinks > .link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #f7f8fc;
+  overflow-wrap: anywhere;
+}
+.returnRelatedLinks > .link svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+.returnDetailActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.returnDetailActions::-webkit-scrollbar {
+  display: none;
+}
+.returnItemsCard .returnDetailActions > .pdfActions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+}
+.returnDetailActions > .pdfActions > button,
+.returnDetailActions > .icon {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.returnDetailActions > .icon.danger {
+  margin-left: 0;
+}
 .content .clientPage > .stats {
   align-items: start;
 }

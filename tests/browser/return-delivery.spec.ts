@@ -75,6 +75,12 @@ test('Возвраты автоматически связываются с по
 
   await page.locator('nav a[href="#/returns"]').click()
   await page.locator('.returnEntry').first().click()
+  const returnActions = page.locator('.returnDetailActions')
+  await expect(returnActions).toHaveCSS('flex-wrap', 'nowrap')
+  const returnActionRows = await returnActions.locator('button').evaluateAll((elements) =>
+    elements.map((element) => Math.round(element.getBoundingClientRect().y)),
+  )
+  expect(new Set(returnActionRows).size).toBe(1)
   await page.getByLabel('Изменить').click()
   await page.getByLabel('Как доставить возвращённый товар?').selectOption('delivered')
   await page.getByLabel('Накладная для зачёта').selectOption('')

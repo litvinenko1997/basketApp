@@ -16,8 +16,8 @@ export function ReturnDetails({ id }: { id: string }) {
   if (!r) return <Empty text="Возврат не найден" />
   return (
     <div className="editor stack">
-      <section className="panel stack docCard">
-        <div className="row spread wrap">
+      <section className="panel stack docCard returnSummaryCard">
+        <div className="row spread wrap returnDetailHeading">
           <div>
             <small>
               Акт № {r.number} · {shortDate(r.date)}
@@ -32,7 +32,7 @@ export function ReturnDetails({ id }: { id: string }) {
             <Edit3 />
           </a>
         </div>
-        <small>
+        <small className="returnDetailAddress">
           {r.buyer.outlet} · {r.buyer.address}
         </small>
         <dl className="facts horizontal">
@@ -56,22 +56,24 @@ export function ReturnDetails({ id }: { id: string }) {
             <dd>{r.restock === false ? 'Без пополнения' : 'По режиму учёта'}</dd>
           </div>
         </dl>
-        {[...new Set(r.lines.map((l) => l.sourceId))].map((order) => (
-          <a className="link" key={order} href={'#/orders/' + order}>
-            Исходный заказ № {orders.find((o) => o.id === order)?.number}
-            <ChevronRight />
-          </a>
-        ))}
-        {r.settlementOrderId &&
-          (() => {
-            const order = orders.find((o) => o.id === r.settlementOrderId)
-            return order ? (
-              <a className="link" href={'#/orders/' + order.id}>
-                Зачтено по накладной № {order.number} · {money(returnSettlementAmount(r, order))}
-                <ChevronRight />
-              </a>
-            ) : null
-          })()}
+        <div className="returnRelatedLinks">
+          {[...new Set(r.lines.map((l) => l.sourceId))].map((order) => (
+            <a className="link" key={order} href={'#/orders/' + order}>
+              Исходный заказ № {orders.find((o) => o.id === order)?.number}
+              <ChevronRight />
+            </a>
+          ))}
+          {r.settlementOrderId &&
+            (() => {
+              const order = orders.find((o) => o.id === r.settlementOrderId)
+              return order ? (
+                <a className="link" href={'#/orders/' + order.id}>
+                  Зачтено по накладной № {order.number} · {money(returnSettlementAmount(r, order))}
+                  <ChevronRight />
+                </a>
+              ) : null
+            })()}
+        </div>
         {r.resolution !== 'Обмен' &&
           orders
             .filter((o) => r.lines.some((l) => l.sourceId === o.id))
@@ -93,7 +95,7 @@ export function ReturnDetails({ id }: { id: string }) {
         {r.comment && <p>{r.comment}</p>}
         {r.photo && <ZoomImage className="facade" alt="Фото возврата" src={r.photo} />}
       </section>
-      <section className="panel stack docCard">
+      <section className="panel stack docCard returnItemsCard">
         <div className="row spread">
           <h2>Возвращено</h2>
           <h2>{money(r.total)}</h2>
@@ -105,8 +107,10 @@ export function ReturnDetails({ id }: { id: string }) {
             <LineList lines={r.replacements} />
           </>
         )}
-        <PdfActions id={id} />
-        <RemoveButton kind="return" id={id} />
+        <div className="returnDetailActions">
+          <PdfActions id={id} />
+          <RemoveButton kind="return" id={id} />
+        </div>
       </section>
     </div>
   )

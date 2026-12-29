@@ -313,6 +313,24 @@ dialog .dialogBody iframe.productionPdf {
     min-height: 36px;
     padding: 0;
   }
+  .shell .content .returnItemsCard .returnDetailActions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .shell .content .returnItemsCard .returnDetailActions > .pdfActions {
+    display: flex;
+    grid-template-columns: none;
+    flex-wrap: nowrap;
+  }
+  .shell .content .returnItemsCard .returnDetailActions > .pdfActions > button,
+  .shell .content .returnItemsCard .returnDetailActions > .icon {
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
   .shell .content .clientPeriod > .range,
   .shell .content .range > .row {
     max-width: 100%;
