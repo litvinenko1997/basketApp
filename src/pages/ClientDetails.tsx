@@ -16,6 +16,9 @@ import {
   ArrowLeftRight,
   DollarSign,
   Percent,
+  KeyRound,
+  Copy,
+  Trash2,
 } from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
@@ -44,6 +47,7 @@ import { visitLabel } from '@/features/clients/visitLabel'
 import { StagePicker } from '@/features/clients/StagePicker'
 import { ClientSourceDetails } from '@/features/clients/ClientSourceDetails'
 import { ClientStatement } from '@/features/clients/ClientStatement'
+import { generateClientCredentials } from '@/features/clients/generateClientCredentials'
 export function ClientDetails({ id, section }: { id: string; section?: string }) {
   const { clients, orders, returns, today, settings } = useData(),
     c = clients.find((v) => v.id === id)
@@ -62,6 +66,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
     [id],
   )
   if (!c) return <Empty text="Клиент не найден" />
+  const credentialsDate = c.portalCreatedAt ? shortDate(c.portalCreatedAt.slice(0, 10)) : 'Не указана'
   const sales = orders.filter((o) => o.clientId === id),
     refunds = returns.filter((o) => o.clientId === id)
   const m = metrics(sales, refunds, [], p, today, settings.deductReturns)
@@ -246,6 +251,19 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                 <FileText />
                 Сводная накладная
               </button>
+              <button
+                className="credentialIcon"
+                aria-label={c.portalLogin ? 'Создать новые данные доступа' : 'Создать логин и пароль'}
+                title={c.portalLogin ? 'Сгенерировать новые логин и пароль' : 'Создать логин и пароль'}
+                onClick={() =>
+                  void task(
+                    () => generateClientCredentials(c.id),
+                    c.portalLogin ? 'Данные доступа обновлены' : 'Данные доступа созданы',
+                  )
+                }
+              >
+                <KeyRound />
+              </button>
             </div>
           )}
           {tab === 'Аналитика' && <ClientSales period={p} id={id} changePeriod={set} />}
@@ -268,6 +286,65 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                   <h2>{money(Number(n))}</h2>
                 </div>
               ))}
+            </section>
+          )}
+          {tab === 'Обзор' && c.portalLogin && c.portalPassword && (
+            <section className="panel clientCredentials" aria-label="Данные доступа клиента">
+              <div className="row spread clientCredentialsHeader">
+                <h2>Данные доступа</h2>
+                <div className="row clientCredentialsActions">
+                  <button
+                    className="icon"
+                    title="Скопировать логин, пароль и дату"
+                    aria-label="Скопировать данные доступа"
+                    onClick={() =>
+                      void task(
+                        () =>
+                          navigator.clipboard.writeText(
+                            `Логин: ${c.portalLogin}\nПароль: ${c.portalPassword}\nСоздано: ${credentialsDate}`,
+                          ),
+                        'Данные доступа скопированы',
+                      )
+                    }
+                  >
+                    <Copy />
+                  </button>
+                  <button
+                    className="icon danger"
+                    title="Удалить данные доступа"
+                    aria-label="Удалить данные доступа"
+                    onClick={() => {
+                      if (confirm('Удалить логин и пароль клиента?')) {
+                        void task(
+                          () =>
+                            db.clients.update(c.id, {
+                              portalLogin: undefined,
+                              portalPassword: undefined,
+                              portalCreatedAt: undefined,
+                            }),
+                          'Данные доступа удалены',
+                        )
+                      }
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              </div>
+              <dl>
+                <div>
+                  <dt>Логин</dt>
+                  <dd>{c.portalLogin}</dd>
+                </div>
+                <div>
+                  <dt>Пароль</dt>
+                  <dd>{c.portalPassword}</dd>
+                </div>
+                <div className="credentialCreatedAt">
+                  <dt>Создано</dt>
+                  <dd>{credentialsDate}</dd>
+                </div>
+              </dl>
             </section>
           )}
           {tab === 'Обзор' && !!docs?.length && (

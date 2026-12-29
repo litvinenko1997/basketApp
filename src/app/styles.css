@@ -453,22 +453,6 @@ input[type='checkbox'] {
   font-size: 16px;
   border-radius: 12px;
 }
-.accessHint {
-  text-align: center;
-  border-radius: 13px;
-  background: #f7f7fc;
-  padding: 14px;
-  color: #6b6d84;
-  font-size: 13px;
-  line-height: 1.8;
-}
-.accessHint b {
-  color: #5444c9;
-  font-weight: 650;
-}
-.accessHint small {
-  font-size: 12px;
-}
 aside {
   background: white;
   border-right: 1px solid var(--line);

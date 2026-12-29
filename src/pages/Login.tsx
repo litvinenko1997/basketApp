@@ -72,13 +72,6 @@ export function Login() {
             <button className="primary big">
               Войти <ArrowRight />
             </button>
-            {!device.digest && (
-              <div className="accessHint">
-                Первый вход <b>admin</b> / <b>admin</b>
-                <br />
-                <small>Пароль можно изменить в профиле</small>
-              </div>
-            )}
           </form>
         )}
       </div>

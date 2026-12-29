@@ -8,7 +8,7 @@ import { reconcileStages } from '@/entities/clients/reconcileStages'
 export async function restoreBackup(input: Backup, remoteSha = '') {
   const validated = validateBackup(input)
   await db.transaction('rw', db.tables, async () => {
-    const previous = await exportBackupJson()
+    const previous = await exportBackupJson(true)
     const device = await getDevice()
     const data = device.pending?.length ? pruneBackup(validated, device.pending) : validated
     for (const table of db.tables) await table.clear()

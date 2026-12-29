@@ -45,6 +45,12 @@ export const Client = z
     activities: z.array(Activity).default([]),
     created: z.iso.date(),
     minimumOrder: z.number().nonnegative().optional(),
+    portalLogin: z.string().optional(),
+    portalPassword: z
+      .string()
+      .regex(/^\d{8,12}$/)
+      .optional(),
+    portalCreatedAt: z.iso.datetime().optional(),
   })
   .strict()
   .refine(

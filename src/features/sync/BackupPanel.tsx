@@ -193,7 +193,7 @@ export function BackupPanel() {
             onClick={() =>
               void task(async () =>
                 download(
-                  new Blob([JSON.stringify(await fullBackup())], { type: 'application/json' }),
+                  new Blob([JSON.stringify(await fullBackup(true))], { type: 'application/json' }),
                   'basket-backup-' + day() + '.json',
                 ),
               )
