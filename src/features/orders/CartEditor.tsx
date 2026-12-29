@@ -29,6 +29,7 @@ import { RepeatFields } from './RepeatFields'
 import { deliveryDates } from './deliveryDates'
 import { matchesClient } from '@/entities/clients/matchesClient'
 import { clientTitle } from '@/entities/clients/clientTitle'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function CartEditor({ initial, previous: source }: { initial: Cart; previous?: Order }) {
   const { clients, products, settings, today, orders, returns } = useData()
   const [clientQuery, searchClient] = useState('')
@@ -55,9 +56,41 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
   const minimum = minimumFor(settings, client),
     total = sum([...cart.lines.map((l) => l.lineTotal), -(previous?.adjustment ?? 0)]),
     missing = sum([minimum, -total])
+  const relevantReturns = returns.filter(
+    (record) =>
+      record.clientId === cart.clientId &&
+      ((previous && record.settlementOrderId === previous.id) ||
+        (!record.settlementOrderId &&
+          (record.deliveryMode === 'nextOrder' || record.deliveryMode === 'standalone') &&
+          record.date <= cart.date)),
+  )
+  const otherPendingReturns = previous
+    ? []
+    : returns.filter((record) => {
+        if (
+          record.clientId !== cart.clientId ||
+          record.deliveredOn ||
+          !record.settlementOrderId
+        )
+          return false
+        const target = orders.find((order) => order.id === record.settlementOrderId)
+        return !!target && posted(target) && !shipmentDay(target)
+      })
+  const visibleReturns = [
+    ...relevantReturns,
+    ...otherPendingReturns.filter(
+      (record) => !relevantReturns.some((relevant) => relevant.id === record.id),
+    ),
+  ]
+  const returnCredit = sum(
+    relevantReturns.map((record) => returnSettlementAmount(record, { lines: cart.lines })),
+  )
   const credit =
     client && cart.lines.length
-      ? previewCredit(orders, makeOrder(cart, client, settings, 'Подтверждён', previous))
+      ? previewCredit(orders, {
+          ...makeOrder(cart, client, settings, 'Подтверждён', previous),
+          returnCredit,
+        })
       : 0
   const saved = previous && posted(previous)
   const locked = previous && returns.some((r) => r.lines.some((l) => l.sourceId === previous.id))
@@ -106,7 +139,12 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             onChange={(e) => {
               const c = clients.find((c) => c.id === e.target.value)
               toggle(false)
-              set({ ...cart, clientId: e.target.value, days: c?.days ?? 0, term: paymentTerm(c) })
+              set({
+                ...cart,
+                clientId: e.target.value,
+                days: c?.days ?? 0,
+                term: paymentTerm(c),
+              })
             }}
           >
             <option value="">Выберите клиента</option>
@@ -259,15 +297,46 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             <h2>Итого</h2>
             <h2>{money(total)}</h2>
           </div>
-          {credit > 0 && (
+          {(visibleReturns.length > 0 || returnCredit > 0 || credit > 0) && (
             <div className="notice">
+              <b>{visibleReturns.length ? 'Возвраты клиента' : 'Зачёт и возвраты'}</b>
+              {visibleReturns.map((record) => {
+                const resolution = record.resolution ?? 'Возврат денег'
+                const target = orders.find((order) => order.id === record.settlementOrderId)
+                const label =
+                  resolution === 'Возврат денег'
+                    ? 'Возврат $'
+                    : resolution === 'Обмен'
+                      ? 'Обмен'
+                      : 'Скидка %'
+                const assignment =
+                  target && previous && target.id === previous.id
+                    ? 'Учтён в этой накладной'
+                    : target
+                      ? 'Прикреплён к накладной № ' + target.number
+                      : 'Будет учтён в этой поставке'
+                return (
+                  <small key={record.id}>
+                    {label} · {record.lines.map((line) => line.qty + ' ' + line.unit).join(', ')} ·
+                    {' Акт № ' + record.number} · {assignment}
+                  </small>
+                )
+              })}
+              {returnCredit > 0 && (
+                <div className="row spread wrap">
+                  Зачёт по актам <b>−{money(returnCredit)}</b>
+                </div>
+              )}
+              {credit > 0 && (
+                <div className="row spread wrap">
+                  Перенос переплаты <b>−{money(credit)}</b>
+                </div>
+              )}
               <div className="row spread wrap">
-                Зачёт по возвратам <b>−{money(credit)}</b>
+                К оплате{' '}
+                <b>{money(Math.max(0, sum([total, -returnCredit, -credit, -(previous?.paid ?? 0)])))}</b>
               </div>
-              <div className="row spread wrap">
-                К оплате <b>{money(Math.max(0, sum([total, -credit, -(previous?.paid ?? 0)])))}</b>
-              </div>
-              <small>При подтверждении заявки</small>
+              <small>Каждый акт будет учтён в этой накладной только один раз.</small>
             </div>
           )}
           {minimum > 0 && (

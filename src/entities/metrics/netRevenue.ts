@@ -7,11 +7,24 @@ import { sum } from '@/shared/lib/sum'
 import { within } from '@/shared/lib/within'
 import { round } from '@/shared/lib/round'
 import { creditDates } from './creditDates'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function netRevenue(orders: Order[], returns: ReturnRecord[], period: Period, deduct = false) {
   const entries: RevenueEntry[] = []
   const reductions = new Map<string, { date: string; amount: number }[]>()
   if (deduct)
     for (const act of returns) {
+      if (act.settlementOrderId) {
+        const order = orders.find((candidate) => candidate.id === act.settlementOrderId)
+        if (!order) continue
+        const list = reductions.get(order.id) ?? []
+        list.push({
+          date: act.date < (shipmentDay(order) ?? act.date) ? shipmentDay(order)! : act.date,
+          amount: returnSettlementAmount(act, order),
+        })
+        reductions.set(order.id, list)
+        continue
+      }
+      if (act.deliveryMode !== undefined && act.deliveryMode !== 'delivered') continue
       const ids = new Set(act.lines.map((l) => l.sourceId ?? act.orderId))
       for (const id of ids) {
         if (!id) continue

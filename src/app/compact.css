@@ -253,16 +253,23 @@ body {
 .shell .cards .clientCard > a.stack {
   gap: 9px;
 }
+.shell .content .cards .productCard {
+  padding: 11px 12px;
+  gap: 8px;
+}
 .shell .productCard .productLink .productPic {
-  height: 56px;
-  width: 56px;
+  height: 48px;
+  width: 48px;
   border-radius: 10px;
+}
+.shell .productCard .productInventory {
+  gap: 2px 6px;
 }
 .shell .productCard h2 {
   font-size: 16px;
 }
 .shell .productCard > .row:last-child {
-  padding-top: 9px;
+  padding-top: 6px;
 }
 .shell .content .cards {
   gap: 12px;
@@ -834,10 +841,9 @@ body {
     font-size: 12px;
   }
   .shell .content .slimTools input[type='date'] {
-    max-width: 123px;
+    max-width: 150px;
     min-width: 0;
     padding-inline: 7px;
-    font-size: 12px;
   }
   .shell .toolbar .menu > .panel {
     right: -55px;
@@ -934,7 +940,6 @@ body {
   .shell .content .range > .row > input[type='date'] {
     min-width: 0;
     width: 100%;
-    font-size: 13px;
   }
   .shell .content .range > .row {
     gap: 4px;

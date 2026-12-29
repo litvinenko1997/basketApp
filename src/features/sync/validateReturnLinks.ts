@@ -4,10 +4,15 @@ import { posted } from '@/entities/orders/posted'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { round } from '@/shared/lib/round'
 export function validateReturnLinks(records: ReturnRecord[], orders: Map<string, Order>) {
-  const claimed = new Set<string>()
   for (const r of records) {
     const lines = new Set<string>()
-    if (r.resolution === 'Скидка' && (!r.orderId || !r.credit || r.credit < 0))
+    if (
+      r.resolution === 'Скидка' &&
+      (!r.orderId ||
+        (r.discountRate !== undefined
+          ? r.discountRate <= 0
+          : !r.credit || r.credit <= 0))
+    )
       throw Error('Скидка без исходной накладной')
     if (r.restock !== undefined && r.resolution === 'Обмен' && r.replacements?.length !== r.lines.length)
       throw Error('Проверьте товары для обмена')
@@ -31,8 +36,6 @@ export function validateReturnLinks(records: ReturnRecord[], orders: Map<string,
       )
         throw Error('Позиция возврата не соответствует накладной')
       if (r.restock === undefined) continue
-      if (claimed.has(key) && o.createdOn) throw Error('Повторный возврат по одной позиции')
-      claimed.add(key)
       const shipped = shipmentDay(o)
       if (!shipped || shipped > r.date) throw Error('Возврат раньше отгрузки')
       const replacement = r.replacements?.[index]

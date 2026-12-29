@@ -41,6 +41,7 @@ export const Client = z
     nextAction: z.string().default(''),
     nextDate: z.union([z.literal(''), z.iso.date()]).default(''),
     nextTime: z.string().default(''),
+    excludedSuggestionProductIds: z.array(z.string()).optional(),
     activities: z.array(Activity).default([]),
     created: z.iso.date(),
     minimumOrder: z.number().nonnegative().optional(),

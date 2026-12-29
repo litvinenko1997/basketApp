@@ -6,7 +6,7 @@ import { posted } from '@/entities/orders/posted'
 export async function commitDocuments(
   ids: string[],
   originals: Order[],
-  changes: Awaited<ReturnType<typeof prepareDocuments>>,
+  changes: Awaited<ReturnType<typeof prepareDocuments>>['changes'],
 ) {
   const actual = await db.orders.where('clientId').anyOf(ids).toArray()
   if (JSON.stringify(actual) !== JSON.stringify(originals))

@@ -14,7 +14,8 @@ export async function saveProduct(input: Product, previous?: Product) {
       .filter(
         (x) =>
           x.id !== p.id &&
-          (p.sku.toLowerCase() === x.sku.toLowerCase() || (!!p.barcode && p.barcode === x.barcode)),
+          ((!!p.sku && p.sku.toLowerCase() === x.sku.toLowerCase()) ||
+            (!!p.barcode && p.barcode === x.barcode)),
       )
       .first()
     if (duplicate) throw Error('Артикул или штрихкод уже используется')

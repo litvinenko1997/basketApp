@@ -9,33 +9,13 @@ import { docLink } from './docLink'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { shortDate } from '@/shared/lib/shortDate'
+import { suggestionReport } from './suggestionReport'
 export function salesReport(s: AnalyticsScope, mode: string): Report {
   const overall = mode === 'Сводка по товарам',
-    opportunity = mode === 'Что предложить'
+    opportunity = mode === 'Что предложить',
+    hidden = mode === 'Скрытые товары'
+  if (opportunity || hidden) return suggestionReport(s, hidden)
   const end = s.period.to < s.today ? s.period.to : s.today
-  const rank = new Map<string, number>()
-  for (const o of s.sales)
-    for (const l of o.lines) rank.set(l.productId, (rank.get(l.productId) ?? 0) + 1)
-  const pastProducts = new Map<string, Set<string>>()
-  for (const order of s.orders) {
-    const date = shipmentDay(order)
-    if (!date || date > end) continue
-    const list = pastProducts.get(order.clientId) ?? new Set<string>()
-    for (const l of order.lines) list.add(l.productId)
-    pastProducts.set(order.clientId, list)
-  }
-  const candidates = groupRows(
-    s.products
-      .filter(
-        (p) =>
-          p.active &&
-          (p.stockMode !== 'tracked' || p.stock >= p.pack) &&
-          (!p.expires || p.expires >= s.today) &&
-          (!p.produced || p.produced <= s.today),
-      )
-      .sort((a, b) => (rank.get(b.id) ?? 0) - (rank.get(a.id) ?? 0)),
-    (p) => p.category,
-  )
   const items = s.orders.filter((o) => shipmentDay(o) && shipmentDay(o)! <= end).flatMap(productShares)
   const groups = groupRows(items, (x) =>
     JSON.stringify([overall ? '' : x.order.clientId, x.line.productId, x.line.unit]),
@@ -54,7 +34,7 @@ export function salesReport(s: AnalyticsScope, mode: string): Report {
     const qty = sum(current.map((x) => x.line.qty)),
       was = sum(prior.map((x) => x.line.qty)),
       amount = sum(current.map((x) => x.amount))
-    const idle = days >= (s.settings.inactivityDays ?? 30)
+    const idle = days >= (s.settings.productInactivityDays ?? 14)
     if (!qty && (overall || (!idle && !was))) continue
     const product = s.productById.get(line.productId)
     const available =
@@ -87,24 +67,12 @@ export function salesReport(s: AnalyticsScope, mode: string): Report {
           x.line.unit,
       ),
     )
-    const tip = overall
-      ? undefined
-      : candidates
-          .get(product?.category ?? line.category ?? '')
-          ?.find((p) => !pastProducts.get(order.clientId)?.has(p.id))
-    if (opportunity && !tip && (!available || (!idle && was <= qty))) continue
     if (!overall) {
       links.unshift({
         label: 'Новый заказ · ' + (client?.name ?? order.buyer.name),
         href: '#/orders/new/' + order.clientId,
         value: 'Создать',
       })
-      if (tip)
-        links.push({
-          label: 'Ещё не покупали · ' + tip.name,
-          href: '#/catalog/' + tip.id,
-          value: money(tip.price),
-        })
     }
     rows.push({
       id,
@@ -125,16 +93,14 @@ export function salesReport(s: AnalyticsScope, mode: string): Report {
         overall
           ? line.sku
           : !available
-            ? (tip?.name ?? 'Недоступно')
+            ? 'Недоступно'
             : idle || qty < was
               ? 'Повторить ' + recent.line.qty + ' ' + line.unit
-              : (tip?.name ?? '—'),
+              : '—',
       ],
     })
   }
-  rows.sort((a, b) =>
-    opportunity ? Number(b.values[6]) - Number(a.values[6]) : Number(b.values[0]) - Number(a.values[0]),
-  )
+  rows.sort((a, b) => Number(b.values[0]) - Number(a.values[0]))
   return {
     title: mode,
     first: 'Товар',
@@ -156,7 +122,7 @@ export function salesReport(s: AnalyticsScope, mode: string): Report {
       (s.previous
         ? 'Количество сравнивается с предыдущим равным периодом. '
         : 'За всё время сравнение недоступно. ') +
-      'Давность на конец периода. Предложения учитывают доступность и прошлые покупки. Откройте строку для просмотра накладных.',
+      'Давность на конец периода. Откройте строку для просмотра накладных.',
     stats: [
       {
         label: 'Отгрузки · ' + s.current.count,
@@ -172,7 +138,7 @@ export function salesReport(s: AnalyticsScope, mode: string): Report {
       {
         label: 'Давно не брали',
         value: String(rows.filter((x) => x.group === 'Давно не брали').length),
-        hint: 'От ' + (s.settings.inactivityDays ?? 30) + ' дней',
+        hint: 'От ' + (s.settings.productInactivityDays ?? 14) + ' дней',
       },
     ],
   }

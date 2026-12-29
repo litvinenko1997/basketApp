@@ -3,10 +3,25 @@ import type { InvoiceGroup } from '@/types/InvoiceGroup'
 import { unitsLabel } from './unitsLabel'
 import { amountInWords } from './amountInWords'
 import { orderDetails } from './orderDetails'
+import { sum } from '@/shared/lib/sum'
 export function invoiceNotes(input: PdfInput, groups: InvoiceGroup[]) {
   const notes = [
     ['Количество', unitsLabel(groups)],
-    [input.kind === 'return' ? 'Сумма по акту' : 'Сумма прописью', amountInWords(input.total)],
+    [
+      input.kind === 'return' ? 'Сумма по акту' : 'Сумма прописью',
+      amountInWords(
+        input.kind === 'return'
+          ? input.total
+          : Math.max(
+              0,
+              sum(
+                (input.kind === 'order' ? [input.order] : input.orders).map(
+                  (order) => order.total - (order.returnCredit ?? 0),
+                ),
+              ),
+            ),
+      ),
+    ],
   ]
   if (input.kind === 'return') {
     const r = input.record

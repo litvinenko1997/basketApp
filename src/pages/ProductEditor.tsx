@@ -12,12 +12,17 @@ import { RemoveButton } from '@/features/removal/RemoveButton'
 export function ProductEditor({ id }: { id?: string }) {
   const { products } = useData(),
     p = products.find((v) => v.id === id)
+  const [category, selectCategory] = useState(p?.category ?? ''),
+    [addingCategory, setAddingCategory] = useState(false)
   const [previous] = useState(p)
   const [stockMode, account] = useState(p?.stockMode ?? 'tracked')
   const [photo, set] = useState(p?.photo ?? ''),
     [produced, from] = useState(p?.produced ?? ''),
     [days, term] = useState(p?.shelfDays ?? 0),
     [expires, to] = useState(p?.expires ?? '')
+  const categories = [...new Set(products.map((product) => product.category).filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b, 'ru'),
+  )
   if (id && !p) return <Empty text="Товар не найден" />
   return (
     <form
@@ -33,10 +38,10 @@ export function ProductEditor({ id }: { id?: string }) {
                 id: id ?? crypto.randomUUID(),
                 photo,
                 price: Number(f.get('price')),
-                pack: Number(f.get('pack')),
-                stock: Number(f.get('stock')),
+                pack: Number(f.get('pack') || 1),
+                stock: Number(f.get('stock') || 0),
                 minimum: Number(f.get('minimum')),
-                vat: Number(f.get('vat')),
+                vat: Number(f.get('vat') || 0),
                 active: f.has('active'),
                 exchange: f.has('exchange'),
                 produced,
@@ -58,20 +63,48 @@ export function ProductEditor({ id }: { id?: string }) {
           Наименование *<input name="name" required defaultValue={p?.name} />
         </label>
         <label>
-          Артикул *<input name="sku" required defaultValue={p?.sku} />
+          Артикул
+          <input name="sku" defaultValue={p?.sku} />
         </label>
         <label>
           Штрихкод
           <input name="barcode" inputMode="numeric" defaultValue={p?.barcode} />
         </label>
         <label>
-          Категория *<input list="categories" name="category" required defaultValue={p?.category} />
-          <datalist id="categories">
-            {[...new Set(products.map((p) => p.category))].map((x) => (
-              <option key={x}>{x}</option>
+          Категория *
+          <select
+            name="category"
+            required
+            value={addingCategory ? '__add_category__' : category}
+            onChange={(e) => {
+              const addNew = e.target.value === '__add_category__'
+              setAddingCategory(addNew)
+              selectCategory(addNew ? '' : e.target.value)
+            }}
+          >
+            <option value="" disabled>
+              Выберите категорию
+            </option>
+            {categories.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
             ))}
-          </datalist>
+            <option value="__add_category__">Добавить новую категорию…</option>
+          </select>
         </label>
+        {addingCategory && (
+          <label>
+            Новая категория *
+            <input
+              name="category"
+              required
+              autoFocus
+              value={category}
+              onChange={(e) => selectCategory(e.target.value)}
+            />
+          </label>
+        )}
         <label>
           Производитель
           <input name="manufacturer" defaultValue={p?.manufacturer} />
@@ -105,7 +138,6 @@ export function ProductEditor({ id }: { id?: string }) {
             step="0.01"
             min="0"
             max="100"
-            required
             defaultValue={p?.vat ?? 0}
           />
           <datalist id="vat-options">
@@ -122,8 +154,8 @@ export function ProductEditor({ id }: { id?: string }) {
           options={['шт.', 'кг', 'г', 'л', 'мл', 'уп.', 'кор.', 'бут.', 'пачка', 'набор']}
         />
         <label>
-          Кратность упаковки *
-          <input name="pack" type="number" min="1" defaultValue={p?.pack ?? 1} required />
+          Кратность упаковки
+          <input name="pack" type="number" min="1" defaultValue={p?.pack ?? 1} />
         </label>
         <label className="wide">
           Режим учёта
@@ -146,8 +178,8 @@ export function ProductEditor({ id }: { id?: string }) {
         {stockMode === 'tracked' ? (
           <>
             <label>
-              Остаток, ед. *
-              <input name="stock" type="number" min="0" required defaultValue={p?.stock ?? 0} />
+              Остаток, ед.
+              <input name="stock" type="number" min="0" defaultValue={p?.stock ?? 0} />
             </label>
             <label>
               Минимальный остаток

@@ -6,7 +6,7 @@ export function newWorkspace(): Workspace {
     clientId: '',
     date: day(1),
     days: 0,
-    term: 'Оплата сразу',
+    term: 'При получении',
     lines: [],
     discount: 0,
     comment: '',

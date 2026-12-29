@@ -47,7 +47,9 @@ export function Shell() {
     )
     return () => abort.abort()
   }, [])
-  const [section, id, param, delivery] = hash.replace(/^#\/?/, '').split('/')
+  const [route, query = ''] = hash.replace(/^#\/?/, '').split('?')
+  const [section, id, param, pathDelivery] = route.split('/')
+  const delivery = pathDelivery || new URLSearchParams(query).get('date') || undefined
   const active = navigation.find((n) => n.key === section) ?? navigation[0]
   const title = id
     ? ((

@@ -11,6 +11,7 @@ export const Workspace = z
     days: z.number().min(0).max(365),
     discount: z.number().min(0).max(100),
     lines: z.array(Line),
+    includedReturnIds: z.array(z.string().min(1)).optional(),
   })
   .strict()
 export type Workspace = z.infer<typeof Workspace>

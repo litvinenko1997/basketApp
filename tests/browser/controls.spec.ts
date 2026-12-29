@@ -14,10 +14,11 @@ test('Период, график контактов, план, SMS, долг, о
     name: 'Батон',
     price: '80',
     sku: 'БТ',
-    category: 'Хлеб',
     stock: '8',
   }))
     await page.locator('[name=' + name + ']').fill(value)
+  await page.locator('select[name=category]').selectOption('__add_category__')
+  await page.locator('input[name=category]').fill('Хлеб')
   await page.locator('[name=exchange]').uncheck()
   await page.getByText('Сохранить товар').click()
   await expect(page.locator('.productCard')).toContainText('Без обмена')
@@ -54,14 +55,14 @@ test('Период, график контактов, план, SMS, долг, о
   await expect(page.locator('.orderTimeline')).toContainText('Плановая дата08.07.2026')
   await expect(page.locator('.orderTimeline')).not.toContainText('Отгружено')
   await page.locator('nav a[href="#/orders"]').click()
-  await page.getByText('Завтра', { exact: true }).click()
-  await expect(page.getByText('План в PDF')).toBeDisabled()
+  await page.getByLabel('Период заявок').selectOption('tomorrow')
+  await expect(page.getByRole('button', { name: 'Открыть план производства в PDF' })).toBeDisabled()
   await expect(page.locator('.visitLine')).toHaveCount(1)
   await page.getByText('Итог', { exact: true }).click()
   await expect(page.getByText('Связались', { exact: true })).toHaveCount(0)
   await page.getByText('Пропустить день', { exact: false }).click()
-  await expect(page.getByText('План в PDF')).toBeEnabled()
-  await page.getByText('Все даты', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Открыть план производства в PDF' })).toBeEnabled()
+  await page.getByLabel('Период заявок').selectOption('all')
   await expect(page.locator('.salesRow')).toHaveCount(3)
   const row = page.locator('.salesRow').first()
   await row.getByLabel('Отправить накладную по SMS').click()
@@ -111,10 +112,10 @@ test('Период, график контактов, план, SMS, долг, о
   await (await dl).saveAs(path)
   expect(readFileSync(path).subarray(0, 5).toString()).toBe('%PDF-')
   await page.locator('nav a[href="#/orders"]').click()
-  await page.locator('.orderTabs button').nth(1).click()
+  await page.getByLabel('Раздел заявок').selectOption('Выполнены')
   await page.locator('.orderRow').first().click()
   const address = page.url()
-  await page.getByText('Оформить возврат').click()
+  await page.getByRole('link', { name: 'Оформить возврат' }).click()
   await page.locator('.quantity').fill('1')
   await expect(
     page.getByLabel('Способ урегулирования').locator('option', { hasText: 'Обмен' }),
@@ -123,11 +124,17 @@ test('Период, график контактов, план, SMS, долг, о
   await page.getByRole('button', { name: 'Оформить возврат' }).click()
   await expect(page.getByRole('heading', { name: 'Акт возврата' })).toBeVisible()
   await page.locator('nav a[href="#/returns"]').click()
+  const returnFilters = page.locator('.returnsPage > .toolbar select.auto')
+  await expect(returnFilters).toHaveCount(3)
+  const filterRows = await returnFilters.evaluateAll((elements) =>
+    elements.map((element) => Math.round(element.getBoundingClientRect().y)),
+  )
+  expect(new Set(filterRows).size).toBe(1)
   await page.getByLabel('Клиент возврата').selectOption({ index: 1 })
   await page.getByLabel('Тип возврата').selectOption('Обмен')
   await expect(page.locator('.returnEntry')).toHaveCount(0)
   await page.getByLabel('Тип возврата').selectOption('Возврат денег')
-  await page.locator('.returnsPage .seg').getByText('Сегодня', { exact: true }).click()
+  await page.getByLabel('Период возвратов').selectOption('Сегодня')
   await page.locator('.returnEntry').click()
   page.once('dialog', (d) => d.accept())
   await page.getByLabel('Удалить возврат').click()

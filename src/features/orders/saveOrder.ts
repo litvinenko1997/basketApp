@@ -22,6 +22,7 @@ import { applyVisit } from '@/features/clients/applyVisit'
 export async function saveOrder(raw: Order, previous?: Order, action: OrderAction = 'edit') {
   guardOrderChange(raw, previous, action)
   const order = Order.parse({ ...raw, paymentChanges: recordPayment(previous, raw.paid) })
+  if (action === 'cancel') delete order.includedReturnIds
   if (
     new Set(order.lines.map((l) => l.productId)).size !== order.lines.length ||
     order.lines.some(
@@ -50,12 +51,13 @@ export async function saveOrder(raw: Order, previous?: Order, action: OrderActio
   }
   const ids = [...new Set([order.clientId, previous?.clientId ?? order.clientId])]
   const originals = await db.orders.where('clientId').anyOf(ids).toArray()
+  const returnHistory = await db.returns.where('clientId').anyOf(ids).toArray()
   if (action === 'ship' && previous && order.shippedOn) {
     const due = balance(shippingPreview(originals, previous, order.shippedOn))
     if (order.paid > sum([previous.paid, Math.max(0, due)]))
       throw Error('Оплата превышает остаток после зачёта. Обновите заявку.')
   }
-  const changes = await prepareDocuments(originals, [order])
+  const prepared = await prepareDocuments(originals, [order], returnHistory)
   await db.transaction(
     'rw',
     [db.orders, db.products, db.invoices, db.returns, db.clients, db.settings],
@@ -66,6 +68,8 @@ export async function saveOrder(raw: Order, previous?: Order, action: OrderActio
       guardOrderChange(raw, current, action)
       const client = await db.clients.get(order.clientId)
       if (!client) throw Error('Выберите клиента')
+      if (JSON.stringify(await db.returns.where('clientId').anyOf(ids).toArray()) !== JSON.stringify(returnHistory))
+        throw Error('Возвраты клиента изменились. Откройте заявку заново.')
       if (action !== 'payment') {
         if (posted(order) && (action === 'edit' || action === 'confirm')) {
           const settings = await db.settings.get('profile')
@@ -84,7 +88,12 @@ export async function saveOrder(raw: Order, previous?: Order, action: OrderActio
         }
         await reserveOrder(order, current)
       }
-      await commitDocuments(ids, originals, changes)
+      await commitDocuments(ids, originals, prepared.changes)
+      for (const record of prepared.returns) {
+        const before = returnHistory.find((item) => item.id === record.id)
+        if (before && JSON.stringify(before) !== JSON.stringify(record))
+          await db.returns.put(record)
+      }
       if (!current || current.clientId !== order.clientId || action === 'confirm' || action === 'ship')
         await applyVisit(order)
       if (!current) await db.settings.delete('workspace')

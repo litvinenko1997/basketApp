@@ -25,8 +25,10 @@ export const Order = z
     total: z.number().nonnegative(),
     refunded: z.number().nonnegative().optional(),
     adjustment: z.number().nonnegative().optional(),
+    returnCredit: z.number().nonnegative().optional(),
     paid: z.number().nonnegative(),
     transfers: z.array(CreditTransfer).optional(),
+    includedReturnIds: z.array(z.string().min(1)).optional(),
     paymentChanges: z.array(PaymentChange).optional(),
     comment: z.string(),
   })

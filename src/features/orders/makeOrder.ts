@@ -19,6 +19,7 @@ export function makeOrder(
   const adjustment = previous?.adjustment ?? 0
   return {
     ...cart,
+    includedReturnIds: previous?.includedReturnIds,
     id,
     number: previous?.number ?? 'З-' + id.slice(0, 6).toUpperCase(),
     created: previous?.created ?? new Date().toISOString(),
@@ -39,6 +40,7 @@ export function makeOrder(
     paid: previous?.paid ?? 0,
     adjustment,
     refunded: previous?.refunded ?? 0,
+    returnCredit: previous?.returnCredit ?? 0,
     status,
   }
 }

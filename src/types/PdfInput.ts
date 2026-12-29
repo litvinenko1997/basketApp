@@ -11,7 +11,7 @@ export type PdfInput = {
   total: number
   acts?: ReadonlyMap<string, string[]>
 } & (
-  | { kind: 'order'; order: Order }
-  | { kind: 'summary'; orders: Order[]; period: string }
+  | { kind: 'order'; order: Order; relatedReturns?: ReturnRecord[] }
+  | { kind: 'summary'; orders: Order[]; period: string; relatedReturns?: ReturnRecord[] }
   | { kind: 'return'; record: ReturnRecord; sources: Order[] }
 )

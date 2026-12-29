@@ -18,19 +18,46 @@ import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { Choice } from '@/shared/ui/Choice'
 import { Minus, Plus, ChevronRight } from 'lucide-react'
 import { clientTitle } from '@/entities/clients/clientTitle'
-export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }) {
+import { posted } from '@/entities/orders/posted'
+export function ReturnEditor({
+  param,
+  delivery,
+  edit,
+}: {
+  param?: string
+  delivery?: string
+  edit?: boolean
+}) {
   const { clients, orders, returns, settings, today, products } = useData()
   const [previous] = useState(edit ? returns.find((r) => r.id === param) : undefined)
   const source = !edit ? orders.find((o) => o.id === param) : undefined
+  const currentDeliveryOrder = delivery
+    ? orders.find((o) => o.id === delivery && posted(o) && !shipmentDay(o))
+    : undefined
+  const previousSettlementOrder = previous?.settlementOrderId
+    ? orders.find((o) => o.id === previous.settlementOrderId && posted(o))
+    : undefined
+  const deliveryOrder = currentDeliveryOrder
+    ? currentDeliveryOrder
+    : previous
+      ? orders.find((o) => o.includedReturnIds?.includes(previous.id) && posted(o))
+      : undefined
   const originals = [...new Set(previous?.lines.map((l) => l.sourceId))]
   const multi = originals.length > 1
   const [clientId, choose] = useState(previous?.clientId ?? source?.clientId ?? param ?? ''),
     [orderId, select] = useState(previous?.orderId ?? source?.id ?? originals[0] ?? '')
+  const [settlementOrderId, setSettlementOrderId] = useState(
+    currentDeliveryOrder?.id ?? previousSettlementOrder?.id ?? '',
+  )
   const [resolution, resolve] = useState<NonNullable<ReturnRecord['resolution']>>(
       previous?.resolution ?? 'Возврат денег',
     ),
-    [discount, amount] = useState(String(previous?.credit || '')),
-    [percent, mode] = useState(false)
+    [discount, amount] = useState(String(previous?.discountRate ?? previous?.credit ?? '')),
+    [percent, mode] = useState(previous?.discountRate !== undefined)
+  const [deliveryMode, chooseDeliveryMode] = useState<NonNullable<ReturnRecord['deliveryMode']>>(
+      previous?.deliveryMode ?? (deliveryOrder ? 'nextOrder' : previous ? 'delivered' : 'nextOrder'),
+    ),
+    [deliveryDate, scheduleDelivery] = useState(previous?.deliveryDate ?? today)
   const [qty, set] = useState<Record<string, number>>(() =>
       Object.fromEntries(
         (previous?.lines ?? []).map((l) => [JSON.stringify([l.sourceId, l.productId]), l.qty]),
@@ -43,6 +70,17 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
     date = previous?.date ?? today
   const history = returns.filter((r) => r.id !== previous?.id)
   const available = orders.filter((o) => returnable(o, clientId, date))
+  const settlementTargets = orders
+    .filter(
+      (o) =>
+        o.clientId === clientId &&
+        o.date >= date &&
+        posted(o) &&
+        (!shipmentDay(o) || o.id === previous?.settlementOrderId),
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created))
+  const settlementTarget =
+    orders.find((o) => o.id === settlementOrderId) ?? settlementTargets.find((o) => o.id === settlementOrderId)
   const selected = available.find((o) => o.id === orderId)
   const options = available
     .filter((o) => (multi ? originals.includes(o.id) : o.id === orderId))
@@ -52,9 +90,10 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
         l,
         key: JSON.stringify([o.id, l.productId]),
         max: remaining(o.id, l, history).qty,
-        other: previous?.lines.some((row) => row.sourceId === o.id && row.productId === l.productId)
-          ? undefined
-          : linkedReturn(history, o.id, l.productId),
+        other:
+          remaining(o.id, l, history).qty > 0
+            ? undefined
+            : linkedReturn(history, o.id, l.productId),
       })),
     )
   const lines = options
@@ -64,12 +103,19 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
     c?.exchange === false ||
     lines.some((l) => products.find((p) => p.id === l.productId)?.exchange === false)
   const total = sum(lines.map((l) => l.lineTotal))
-  const initial = sum([
-    selected?.total ?? 0,
-    previous?.resolution === 'Скидка' && previous.orderId === orderId ? (previous.credit ?? 0) : 0,
-  ])
+  const initial = settlementTarget
+    ? sum(settlementTarget.lines.map((l) => l.lineTotal))
+    : selected?.total ?? 0
   const credit =
-    resolution === 'Скидка' ? round(percent ? (Number(discount) * initial) / 100 : Number(discount)) : 0
+    resolution === 'Скидка'
+      ? round(
+          percent
+            ? settlementTarget
+              ? (Number(discount) * initial) / 100
+              : 0
+            : Number(discount),
+        )
+      : 0
   return (
     <form
       className="stack editor returnForm"
@@ -89,6 +135,12 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
                 buyer: previous?.buyer ?? toParty(c),
                 seller: previous?.seller ?? settings,
                 orderId: multi ? undefined : orderId,
+                ...(settlementOrderId ? { settlementOrderId } : {}),
+                deliveryMode,
+                ...(deliveryMode === 'standalone' ? { deliveryDate } : {}),
+                ...(deliveryMode === 'delivered'
+                  ? { deliveredOn: previous?.deliveredOn ?? today }
+                  : {}),
                 reason: String(data.get('reason') ?? ''),
                 comment: String(data.get('comment')),
                 photo,
@@ -96,6 +148,7 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
                 total,
                 resolution,
                 credit,
+                ...(percent && resolution === 'Скидка' ? { discountRate: Number(discount) } : {}),
                 restock,
               },
               previous,
@@ -112,11 +165,12 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
             Клиент *
             <select
               required
-              disabled={!!(source || previous)}
+              disabled={!!(source || previous || currentDeliveryOrder)}
               value={clientId}
               onChange={(e) => {
                 choose(e.target.value)
                 select('')
+                setSettlementOrderId('')
                 set({})
                 amount('')
               }}
@@ -156,6 +210,79 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
         </div>
       </section>
       <section className="panel stack">
+        <h2>Доставка и зачёт возврата</h2>
+        {deliveryOrder ? (
+          <div className="notice">
+            {currentDeliveryOrder
+              ? 'Возврат добавляется при доставке по текущей заявке № '
+              : 'Возврат доставляется вместе с заявкой № '}
+            {deliveryOrder.number}
+            {currentDeliveryOrder ? '. Сумма акта будет учтена в этой накладной.' : '.'}
+          </div>
+        ) : null}
+        {!currentDeliveryOrder && (
+          <>
+            <label>
+              Как доставить возвращённый товар?
+              <select
+                value={deliveryMode}
+                onChange={(e) =>
+                  chooseDeliveryMode(e.target.value as NonNullable<ReturnRecord['deliveryMode']>)
+                }
+              >
+                <option value="nextOrder">С ближайшей подтверждённой заявкой</option>
+                <option value="standalone">Отдельной доставкой без товарного заказа</option>
+                {previous && <option value="delivered">Уже доставлен</option>}
+              </select>
+            </label>
+            {deliveryMode === 'standalone' && (
+              <label>
+                Дата отдельной доставки *
+                <input
+                  type="date"
+                  required
+                  min={date}
+                  value={deliveryDate}
+                  onChange={(e) => scheduleDelivery(e.target.value)}
+                />
+              </label>
+            )}
+            {deliveryMode === 'nextOrder' && (
+              <small>
+                Акт автоматически прикрепится к ближайшей подтверждённой заявке этого клиента.
+                Сумма зачёта рассчитывается отдельно и автоматически.
+              </small>
+            )}
+            {deliveryMode === 'delivered' && (
+              <small>
+                Возвращённый товар уже доставлен. Акт не попадёт в будущие доставки, а зачёт будет
+                отнесён к выбранной или ближайшей накладной.
+              </small>
+            )}
+          </>
+        )}
+        {!currentDeliveryOrder && (
+          <label>
+            Накладная для зачёта
+            <select
+              value={settlementOrderId}
+              onChange={(e) => setSettlementOrderId(e.target.value)}
+            >
+              <option value="">Автоматически к ближайшей подтверждённой заявке</option>
+              {settlementTargets.map((o) => (
+                <option key={o.id} value={o.id}>
+                  № {o.number} · {shortDate(o.date)} · {money(sum(o.lines.map((l) => l.lineTotal)))}
+                </option>
+              ))}
+            </select>
+            <small>
+              Если возврат обнаружен при доставке, выберите текущую заявку: акт будет вычтен из неё
+              один раз.
+            </small>
+          </label>
+        )}
+      </section>
+      <section className="panel stack">
         <h2>Товары к возврату</h2>
         <div className="returnRows">
           {options.map(({ l, key, max, other }) => (
@@ -163,7 +290,9 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
               <div className="grow">
                 <b>{l.name}</b>
                 <small>
-                  {l.sku} · отгружено {l.qty} {l.unit} · {money(l.lineTotal)}
+                  {[l.sku, 'отгружено ' + l.qty + ' ' + l.unit, money(l.lineTotal)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </small>
                 {other ? (
                   <a className="link" href={'#/returns/edit/' + other.id}>
@@ -262,13 +391,13 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
           <div className="stack">
             <div className="fields">
               <label>
-                Скидка на всю накладную
+                Скидка, сумма или процент
                 <input
                   type="number"
                   step=".01"
                   min=".01"
                   required
-                  max={percent ? 100 : initial}
+                  max={percent ? 100 : undefined}
                   value={discount}
                   onChange={(e) => amount(e.target.value)}
                 />
@@ -281,12 +410,16 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
                 </select>
               </label>
             </div>
-            {selected && (
+            {settlementTarget && (
               <b>
-                Итог накладной {money(initial)} − {money(credit)} = {money(round(initial - credit))}
+                Накладная № {settlementTarget.number}: {money(initial)} − {money(credit)} ={' '}
+                {money(round(initial - credit))}
               </b>
             )}
-            <small>Из суммы заказа вычтется только скидка.</small>
+            {!settlementTarget && percent && (
+              <small>Процент будет рассчитан от суммы накладной, к которой прикрепится акт.</small>
+            )}
+            <small>Сумма в ₽ остаётся фиксированной; процент рассчитывается от выбранной накладной.</small>
           </div>
         )}
         {resolution === 'Обмен' && (
@@ -311,8 +444,8 @@ export function ReturnEditor({ param, edit }: { param?: string; edit?: boolean }
         </label>
         {resolution !== 'Обмен' && (
           <small>
-            Сначала уменьшится долг по исходной накладной и другим отгрузкам. Остаток зачтётся в
-            следующей подтверждённой заявке. Отдельная выдача наличных не регистрируется.
+            Стоимость акта будет учтена один раз в выбранной или ближайшей подтверждённой накладной.
+            Отдельная выдача наличных не регистрируется.
           </small>
         )}
         <PhotoField value={photo} change={picture} />

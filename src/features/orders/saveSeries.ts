@@ -31,6 +31,7 @@ export async function saveSeries(
   )
     throw Error('Проверьте даты повторения')
   const originals = await db.orders.where('clientId').equals(c.id).toArray()
+  const returnHistory = await db.returns.where('clientId').equals(c.id).toArray()
   const duplicates = dates.filter((d) => originals.some((o) => posted(o) && o.date === d))
   if (duplicates.length)
     throw Error(
@@ -68,17 +69,24 @@ export async function saveSeries(
     if (!draft && o.total < minimumFor(settings, c)) throw Error('Сумма меньше минимального заказа')
     return o
   })
-  const changes = await prepareDocuments(originals, copies)
+  const prepared = await prepareDocuments(originals, copies, returnHistory)
   await db.transaction('rw', db.tables, async () => {
     if (JSON.stringify(await db.clients.get(c.id)) !== JSON.stringify(c))
       throw Error('Данные клиента изменились')
+    if (JSON.stringify(await db.returns.where('clientId').equals(c.id).toArray()) !== JSON.stringify(returnHistory))
+      throw Error('Возвраты клиента изменились. Откройте заявку заново.')
     if (
       JSON.stringify(await db.products.bulkGet(cart.lines.map((l) => l.productId))) !==
       JSON.stringify(products)
     )
       throw Error('Изменились товары или остатки')
     for (const copy of copies) await reserveOrder(copy)
-    await commitDocuments([c.id], originals, changes)
+    await commitDocuments([c.id], originals, prepared.changes)
+    for (const record of prepared.returns) {
+      const before = returnHistory.find((item) => item.id === record.id)
+      if (before && JSON.stringify(before) !== JSON.stringify(record))
+        await db.returns.put(record)
+    }
     for (const o of copies) await applyVisit(o)
     await db.settings.delete('workspace')
   })

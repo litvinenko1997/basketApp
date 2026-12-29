@@ -25,11 +25,14 @@ export async function importCatalog(file: File) {
   const current = await db.products.toArray()
   const rows = input.map((v: unknown) => {
     if (!v || typeof v !== 'object') throw Error('Проверьте строки каталога')
-    const p = Product.parse({ ...v, id: crypto.randomUUID() })
-    const prev = current.find((i) => i.sku.toLowerCase() === p.sku.toLowerCase())
+    const source = v as Record<string, unknown>
+    const p = Product.parse({ ...source, id: crypto.randomUUID() })
+    const prev =
+      (p.sku ? current.find((i) => i.sku.toLowerCase() === p.sku.toLowerCase()) : undefined) ??
+      (typeof source.id === 'string' ? current.find((i) => i.id === source.id) : undefined)
     return { ...p, exchange: p.exchange ?? prev?.exchange ?? true, id: prev?.id ?? p.id }
   })
-  const codes = rows.map((p) => p.sku.toLowerCase())
+  const codes = rows.map((p) => p.sku.toLowerCase()).filter(Boolean)
   const barcodes = [...current.filter((c) => !codes.includes(c.sku.toLowerCase())), ...rows]
     .map((p) => p.barcode)
     .filter(Boolean)

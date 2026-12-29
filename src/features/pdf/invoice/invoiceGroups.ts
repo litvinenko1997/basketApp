@@ -5,7 +5,17 @@ import { shortDate } from '@/shared/lib/shortDate'
 import { pdfMoney } from './pdfMoney'
 import { balance } from '@/entities/orders/balance'
 export function invoiceGroups(input: PdfInput): InvoiceGroup[] {
-  if (input.kind === 'order') return [{ lines: input.order.lines }]
+  if (input.kind === 'order') {
+    const groups: InvoiceGroup[] = [{ lines: input.order.lines }]
+    for (const record of input.relatedReturns ?? []) {
+      if (!input.order.includedReturnIds?.includes(record.id)) continue
+      groups.push({
+        caption: 'Возврат по акту № ' + record.number + ' · ' + (record.resolution ?? 'Возврат денег'),
+        lines: record.lines.map((line) => ({ ...line, lineTotal: -line.lineTotal })),
+      })
+    }
+    return groups
+  }
   if (input.kind === 'return') {
     const groups = [...new Set(input.record.lines.map((l) => l.sourceId))]
     return groups.map((id) => {

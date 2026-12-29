@@ -9,6 +9,100 @@
 .shell .insights.stack {
   gap: 14px;
 }
+.clientFinanceDashboard {
+  gap: 10px;
+}
+.clientFinanceHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.clientFinanceHeader h2 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(12px, 4vw, 16px);
+  white-space: nowrap;
+}
+.clientPeriodFilter {
+  position: relative;
+  flex: 0 0 auto;
+}
+.clientPeriodFilter > .icon {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 6px;
+}
+.clientPeriodPopover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 10px;
+  width: min(220px, calc(100vw - 32px));
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 24px #28235920;
+}
+.clientPeriodPopover > label,
+.clientPeriodDates > label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #656c86;
+  font-size: 11px;
+}
+.clientPeriodPopover select,
+.clientPeriodDates input {
+  width: 100%;
+  min-width: 0;
+}
+.clientPeriodDates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.clientPeriodDone {
+  justify-self: end;
+}
+.clientFinanceDashboard .insightStats > div {
+  padding: 10px 12px;
+}
+.clientFinanceDashboard .insightStats strong {
+  font-size: 17px;
+}
+.clientSales .resultTools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, auto);
+  align-items: center;
+}
+.clientSales .resultTools .search {
+  max-width: none;
+  min-width: 0;
+}
+.clientSales .resultTools select {
+  width: 175px;
+  max-width: 100%;
+  min-width: 0;
+}
+.shell .content .clientSales > .sectionSwitch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-wrap: nowrap;
+}
+.shell .content .clientSales > .sectionSwitch button {
+  min-width: 0;
+  padding-inline: 2px;
+  white-space: nowrap;
+}
 .reportSwitch,
 .insightStats {
   background: white;
@@ -214,9 +308,13 @@
   max-width: 350px;
   flex: 1;
 }
+.tableScrollHint {
+  display: none;
+}
 .resultScroll {
   overflow: auto;
   max-height: 70vh;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
 }
@@ -491,6 +589,26 @@
   height: 13px;
   width: 13px;
 }
+.orderReturnMarker {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--deep);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.orderReturnIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--deep);
+  white-space: nowrap;
+}
+.orderReturnIcon svg {
+  width: 14px;
+  height: 14px;
+}
 .shell .salesRow .salesAmount strong {
   font-weight: 670;
   font-size: 14px;
@@ -561,6 +679,16 @@
   .shell .insights.stack {
     gap: 10px;
   }
+  .clientFinanceHeader {
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  .clientSales .resultTools {
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 0.8fr);
+  }
+  .clientSales .resultTools select {
+    width: 100%;
+  }
   .reportSwitch {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -629,6 +757,16 @@
   .resultTools .search {
     max-width: 100%;
   }
+  .tableScrollHint {
+    display: block;
+    color: #656c86;
+  }
+  .clientFinanceDashboard .insightStats > div {
+    padding: 9px 10px;
+  }
+  .clientFinanceDashboard .insightStats strong {
+    font-size: 15px;
+  }
   .resultScroll tr > th:first-child {
     min-width: 130px;
     max-width: 150px;
@@ -681,6 +819,12 @@
   }
 }
 @media (max-width: 380px) {
+  .clientFinanceHeader h2 {
+    font-size: 12px;
+  }
+  .shell .content .clientSales > .sectionSwitch button {
+    font-size: 10px;
+  }
   .shell .profileLink > a.reportShortcut.withLabel span {
     display: none;
   }
@@ -692,6 +836,11 @@
   }
   .shell .salesAmount .tag {
     max-width: 90px;
+  }
+}
+@media (max-width: 360px) {
+  .clientSales .resultTools {
+    grid-template-columns: minmax(0, 1fr) minmax(116px, 0.8fr);
   }
 }
 

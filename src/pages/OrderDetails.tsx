@@ -14,7 +14,7 @@ import { outstanding } from '@/entities/orders/outstanding'
 import { SettlementAction } from '@/features/orders/SettlementAction'
 import { CreditList } from '@/entities/orders/CreditList'
 
-import { Ban, Undo2, Edit3, Copy, LockKeyhole, ChevronRight } from 'lucide-react'
+import { Ban, Undo2, Edit3, Copy, LockKeyhole, ChevronRight, Check } from 'lucide-react'
 
 import { repeatOrder } from '@/features/orders/repeatOrder'
 import { editable } from '@/entities/orders/editable'
@@ -22,7 +22,9 @@ import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { dueDate } from '@/entities/orders/dueDate'
 import { ClientActions } from '@/entities/clients/ClientActions'
-import { linkedReturn } from '@/entities/orders/linkedReturn'
+import { remaining } from '@/entities/orders/remaining'
+import { returnable } from '@/entities/orders/returnable'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { RemoveButton } from '@/features/removal/RemoveButton'
 export function OrderDetails({ id }: { id: string }) {
@@ -32,13 +34,29 @@ export function OrderDetails({ id }: { id: string }) {
   const due = outstanding(o, returns),
     shipped = shipmentDay(o),
     canEdit = editable(o, today)
-  const records = returns.filter((r) => r.lines.some((l) => l.sourceId === id)),
+  const records = returns.filter(
+      (r) =>
+        r.lines.some((l) => l.sourceId === id) &&
+        !o.includedReturnIds?.includes(r.id),
+    ),
+    includedReturns = returns.filter(
+      (r) => r.settlementOrderId === id || o.includedReturnIds?.includes(r.id),
+    ),
     client = clients.find((c) => c.id === o.clientId)
-  const available = o.lines.some((l) => !linkedReturn(returns, id, l.productId))
+  const available = o.lines.some((line) => remaining(id, line, returns).qty > 0)
+  const canAddOnDelivery =
+    posted(o) &&
+    !shipped &&
+    orders.some(
+      (order) =>
+        order.clientId === o.clientId &&
+        returnable(order, o.clientId, today) &&
+        order.lines.some((line) => remaining(order.id, line, returns).qty > 0),
+    )
   return (
     <div className="editor stack">
-      <section className="panel stack docCard">
-        <div className="row spread wrap">
+      <section className="panel stack docCard orderSummaryCard">
+        <div className="row spread wrap orderDetailHeading">
           <div>
             <small>Заявка № {o.number}</small>
             <h2>
@@ -61,33 +79,38 @@ export function OrderDetails({ id }: { id: string }) {
             )}
           </div>
         </div>
-        <div className="row spread">
+        <div className="row spread orderDetailAddress">
           <p>
             {o.buyer.outlet} · {o.buyer.address}
           </p>
           {client && <ClientActions client={client} order={false} />}
         </div>
-        <OrderTimeline order={o} />
-        <dl className="facts horizontal">
-          <div>
-            <dt>Условия оплаты</dt>
-            <dd>
-              {paymentLabel(o)}
-              {o.days > 0 && shipped ? ' · до ' + shortDate(dueDate(o)) : ''}
-            </dd>
-          </div>
-        </dl>
+        <div className="orderMetaPanel">
+          <OrderTimeline order={o} />
+          <dl className="facts horizontal orderPaymentMeta">
+            <div>
+              <dt>Условия оплаты</dt>
+              <dd>
+                {paymentLabel(o)}
+                {o.days > 0 && shipped ? ' · до ' + shortDate(dueDate(o)) : ''}
+              </dd>
+            </div>
+          </dl>
+        </div>
         {!canEdit && o.status !== 'Отменён' && (
           <small>
             <LockKeyhole size={14} /> Изменение состава доступно только в день создания.
           </small>
         )}
-        <div className="docActions">
+        <div className="docActions orderDetailActions">
           <InvoiceMessage order={o} client={client} />
           <RemoveButton kind="order" id={id} />
           {o.status === 'Черновик' && (
             <button
-              className="primary"
+              type="button"
+              className="icon primary"
+              title="Подтвердить заявку"
+              aria-label="Подтвердить заявку"
               onClick={() =>
                 void task(
                   () => saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm'),
@@ -95,14 +118,28 @@ export function OrderDetails({ id }: { id: string }) {
                 )
               }
             >
-              Подтвердить
+              <Check />
             </button>
           )}
-          {posted(o) && <SettlementAction order={o} />}
+          {posted(o) && <SettlementAction order={o} iconOnly />}
           {shipped && available && (
-            <a className="btn" href={'#/returns/new/' + id}>
+            <a
+              className="icon"
+              href={'#/returns/new/' + id}
+              aria-label="Оформить возврат"
+              title="Оформить возврат"
+            >
               <Undo2 />
-              Оформить возврат
+            </a>
+          )}
+          {canAddOnDelivery && (
+            <a
+              className="icon"
+              href={'#/returns/new/' + o.clientId + '/' + o.id}
+              aria-label="Добавить возврат к этой поставке"
+              title="Добавить возврат к этой поставке"
+            >
+              <Undo2 />
             </a>
           )}
           {posted(o) && (
@@ -143,9 +180,15 @@ export function OrderDetails({ id }: { id: string }) {
             <b>−{money(o.adjustment)}</b>
           </div>
         )}
+        {!!o.returnCredit && (
+          <div className="row spread">
+            <span>Зачёт возвратов по актам</span>
+            <b>−{money(o.returnCredit)}</b>
+          </div>
+        )}
         <div className="row spread">
-          <h2>Итого</h2>
-          <h2>{money(o.total)}</h2>
+          <h2>Итого с учётом возвратов</h2>
+          <h2>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</h2>
         </div>
         {records.map((r) => (
           <a key={r.id} className="item" href={'#/returns/' + r.id}>
@@ -155,11 +198,33 @@ export function OrderDetails({ id }: { id: string }) {
             <ChevronRight size={16} />
           </a>
         ))}
+        {!!includedReturns.length && (
+          <div className="stack">
+            <h3>Возвраты, учтённые в накладной</h3>
+            {includedReturns.map((r) => (
+              <a key={r.id} className="item" href={'#/returns/' + r.id}>
+                <span>
+                  {r.resolution ?? 'Возврат денег'} ·{' '}
+                  {r.lines.map((line) => line.qty + ' ' + line.unit).join(', ')} · −
+                  {money(returnSettlementAmount(r, o))} · Акт № {r.number} · {shortDate(r.date)}
+                </span>
+                <ChevronRight size={16} />
+              </a>
+            ))}
+          </div>
+        )}
         {shipped && !available && (
           <small>По всем позициям уже есть возвраты. Для исправления откройте нужный акт выше.</small>
         )}
         <PdfActions
-          key={o.status + o.paid + o.total + (o.refunded ?? 0) + JSON.stringify(o.transfers)}
+          key={
+            o.status +
+            o.paid +
+            o.total +
+            (o.refunded ?? 0) +
+            JSON.stringify(o.transfers) +
+            JSON.stringify(o.includedReturnIds)
+          }
           id={id}
         />
       </section>

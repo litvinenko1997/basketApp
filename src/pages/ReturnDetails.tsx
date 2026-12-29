@@ -9,6 +9,7 @@ import { PdfActions } from '@/features/pdf/PdfActions'
 import { ZoomImage } from '@/shared/ui/ZoomImage'
 import { Edit3, ChevronRight } from 'lucide-react'
 import { RemoveButton } from '@/features/removal/RemoveButton'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function ReturnDetails({ id }: { id: string }) {
   const { returns, orders } = useData(),
     r = returns.find((v) => v.id === id)
@@ -38,7 +39,12 @@ export function ReturnDetails({ id }: { id: string }) {
           <div>
             <dt>Решение</dt>
             <dd>
-              {r.resolution ?? 'Возврат денег'} {r.credit ? money(r.credit) : ''}
+              {r.resolution ?? 'Возврат денег'}{' '}
+              {r.discountRate !== undefined
+                ? r.discountRate + '%'
+                : r.credit
+                  ? money(r.credit)
+                  : ''}
             </dd>
           </div>
           <div>
@@ -56,6 +62,16 @@ export function ReturnDetails({ id }: { id: string }) {
             <ChevronRight />
           </a>
         ))}
+        {r.settlementOrderId &&
+          (() => {
+            const order = orders.find((o) => o.id === r.settlementOrderId)
+            return order ? (
+              <a className="link" href={'#/orders/' + order.id}>
+                Зачтено по накладной № {order.number} · {money(returnSettlementAmount(r, order))}
+                <ChevronRight />
+              </a>
+            ) : null
+          })()}
         {r.resolution !== 'Обмен' &&
           orders
             .filter((o) => r.lines.some((l) => l.sourceId === o.id))

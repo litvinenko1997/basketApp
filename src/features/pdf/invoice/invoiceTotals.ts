@@ -6,15 +6,33 @@ import { balance } from '@/entities/orders/balance'
 import { transferred } from '@/entities/orders/transferred'
 import { round } from '@/shared/lib/round'
 import { sum } from '@/shared/lib/sum'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function invoiceTotals(input: PdfInput): InvoiceTotals {
   const items: InvoiceAmount[] = []
   if (input.kind === 'return') {
     const r = input.record
+    const settlement = input.sources.find((order) => order.id === r.settlementOrderId)
+    const amount = settlement
+      ? returnSettlementAmount(r, settlement)
+      : r.resolution === 'Скидка'
+        ? (r.credit ?? 0)
+        : r.total
     items.push({ label: 'Стоимость возврата', amount: r.total, strong: true })
-    if (r.resolution === 'Обмен') return { items, result: { label: 'Доплата', amount: 0 } }
     if (r.resolution === 'Скидка')
-      return { items, result: { label: 'Скидка по акту', amount: r.credit ?? 0 } }
-    return { items, result: { label: 'К зачёту', amount: r.total } }
+      return {
+        items,
+        result: {
+          label: r.discountRate !== undefined ? 'Скидка ' + r.discountRate + '%' : 'Скидка по акту',
+          amount,
+        },
+      }
+    return {
+      items,
+      result: {
+        label: r.resolution === 'Обмен' ? 'К вычету из накладной' : 'К зачёту',
+        amount,
+      },
+    }
   }
   const orders = input.kind === 'order' ? [input.order] : input.orders
   const lines = orders.flatMap((o) => o.lines)
@@ -22,6 +40,8 @@ export function invoiceTotals(input: PdfInput): InvoiceTotals {
   const discount = sum([full, ...lines.map((l) => -l.lineTotal)])
   const adjustment = sum(orders.map((o) => o.adjustment ?? 0))
   const refund = sum(orders.map((o) => o.refunded ?? 0))
+  const returnCredit = sum(orders.map((o) => o.returnCredit ?? 0))
+  const effectiveTotal = sum([input.total, -returnCredit])
   const paid = sum(orders.map((o) => o.paid))
   const applied = sum(orders.map((o) => Math.max(0, transferred(o))))
   const carried = sum(orders.map((o) => Math.max(0, -transferred(o))))
@@ -38,10 +58,11 @@ export function invoiceTotals(input: PdfInput): InvoiceTotals {
         amount: input.total,
       },
     }
-  if (paid || refund || applied || carried) {
+  if (returnCredit) items.push({ label: 'Зачёт возвратов по актам', amount: -returnCredit })
+  if (paid || refund || returnCredit || applied || carried) {
     items.push({
       label: input.kind === 'summary' ? 'Итого за период' : 'Итого по накладной',
-      amount: input.total,
+      amount: effectiveTotal,
       strong: true,
     })
     if (refund) items.push({ label: 'Возврат денег', amount: -refund })

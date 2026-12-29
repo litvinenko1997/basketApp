@@ -15,6 +15,8 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
   const other = history.filter((r) => r.id !== raw.id)
   const ids = new Set([...raw.lines, ...(previous?.lines ?? [])].map((l) => l.sourceId))
   const orders = await db.orders.where('clientId').anyOf([raw.clientId]).toArray()
+  for (const order of orders)
+    if (order.includedReturnIds?.includes(raw.id)) ids.add(order.id)
   const productIds = [
     ...new Set(
       [...raw.lines, ...(previous?.lines ?? []), ...(previous?.replacements ?? [])].map(
@@ -24,8 +26,9 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
   ]
   const products = (await db.products.bulkGet(productIds)).filter((p) => p !== undefined)
   const record = prepareReturn(raw, other, orders, products, previous)
-  const doc = await createDocument(record)
-  const changes = await reconcileReturn(orders, [...other, record], ids)
+  const prepared = await reconcileReturn(orders, [...other, record], ids)
+  const savedRecord = prepared.returns.find((item) => item.id === record.id) ?? record
+  const doc = await createDocument(savedRecord, prepared.returns)
   // Генерация PDF идёт вне транзакции. При записи повторно сверяем все задействованные документы.
   await db.transaction('rw', [db.orders, db.returns, db.products, db.invoices, db.clients], async () => {
     if (record.resolution === 'Обмен' && (await db.clients.get(record.clientId))?.exchange === false)
@@ -48,9 +51,12 @@ export async function saveReturn(raw: ReturnRecord, previous?: ReturnRecord) {
         throw Error('Не хватает остатка для корректировки товара «' + p.name + '»')
       if (delta) await db.products.update(id, { stock: p.stock + delta })
     }
-    await commitDocuments([record.clientId], orders, changes)
-    if (previous) await db.returns.put(record)
-    else await db.returns.add(record)
+    await commitDocuments([record.clientId], orders, prepared.changes)
+    for (const updated of prepared.returns) {
+      const before = history.find((item) => item.id === updated.id)
+      if (!before) await db.returns.add(updated)
+      else if (JSON.stringify(before) !== JSON.stringify(updated)) await db.returns.put(updated)
+    }
     await db.invoices.put(doc)
   })
 }

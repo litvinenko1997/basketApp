@@ -7,6 +7,8 @@ import { linkedReturn } from '@/entities/orders/linkedReturn'
 import { returnable } from '@/entities/orders/returnable'
 import { sum } from '@/shared/lib/sum'
 import { snapshotLine } from '@/entities/orders/snapshotLine'
+import { posted } from '@/entities/orders/posted'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 export function prepareReturn(
   raw: ReturnRecord,
   history: ReturnRecord[],
@@ -24,6 +26,23 @@ export function prepareReturn(
       previous.date !== record.date)
   )
     throw Error('Нельзя изменить реквизиты акта')
+  if (!previous && !record.deliveryMode) record.deliveryMode = 'nextOrder'
+  if (!previous && record.deliveryMode === 'delivered')
+    throw Error('Новый возврат нельзя отметить уже доставленным')
+  if (record.deliveryMode === 'standalone') {
+    if (!record.deliveryDate || record.deliveryDate < record.date)
+      throw Error('Выберите дату отдельной доставки не раньше даты акта')
+  } else if (record.deliveryMode !== 'delivered') delete record.deliveryDate
+  if (record.settlementOrderId) {
+    const target = orders.find((order) => order.id === record.settlementOrderId)
+    if (
+      !target ||
+      target.clientId !== record.clientId ||
+      !posted(target) ||
+      (shipmentDay(target) && previous?.settlementOrderId !== target.id)
+    )
+      throw Error('Выберите подтверждённую заявку клиента, которая ещё не отгружена')
+  }
   const legacy = previous && !previous.orderId && new Set(previous.lines.map((l) => l.sourceId)).size > 1
   if (!record.orderId && !legacy) throw Error('Выберите исходную накладную')
   const seen = new Set<string>()
@@ -43,20 +62,28 @@ export function prepareReturn(
     if (seen.has(key)) throw Error('В акте повторяется один и тот же товар')
     seen.add(key)
     const other = linkedReturn(history, order.id, source.productId)
+    const available = remaining(order.id, source, history).qty
     if (
       other &&
+      available === 0 &&
       !previous?.lines.some((l) => l.sourceId === order.id && l.productId === source.productId)
     )
       throw Error('Товар уже возвращали. Измените акт № ' + other.number)
-    if (line.qty > remaining(order.id, source, history).qty)
-      throw Error('Количество больше отгруженного')
+    if (line.qty > available) throw Error('Количество больше отгруженного')
     return returnLine(order.id, source, line.qty, history)
   })
   record.total = sum(record.lines.map((l) => l.lineTotal))
   if (record.resolution === 'Скидка') {
-    if (!record.orderId || !record.credit || record.credit <= 0)
+    if (
+      !record.orderId ||
+      ((!record.credit || record.credit <= 0) &&
+        (record.discountRate === undefined || record.discountRate <= 0))
+    )
       throw Error('Укажите сумму скидки на одну накладную')
-  } else record.credit = 0
+  } else {
+    record.credit = 0
+    delete record.discountRate
+  }
   if (record.resolution === 'Обмен') {
     record.replacements = record.lines.map((line) => {
       const p = products.find((item) => item.id === line.productId)

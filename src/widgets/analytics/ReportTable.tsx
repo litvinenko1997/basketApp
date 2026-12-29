@@ -1,6 +1,7 @@
 import type { Report } from '@/types/Report'
 import type { ReportRow } from '@/types/ReportRow'
 import type { Period } from '@/types/Period'
+import type { ReactNode } from 'react'
 import { Search } from '@/shared/ui/Search'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
 import { useState } from 'react'
@@ -14,10 +15,16 @@ export function ReportTable({
   report: r,
   period,
   open,
+  rowAction,
+  groupFilterLabel,
+  groupAllLabel,
 }: {
   report: Report
   period: Period
   open: (row: ReportRow) => void
+  rowAction?: (row: ReportRow) => ReactNode
+  groupFilterLabel?: string
+  groupAllLabel?: string
 }) {
   const [q, query] = useState(''),
     [group, filter] = useState(''),
@@ -43,6 +50,7 @@ export function ReportTable({
     })
   const last = Math.max(0, Math.ceil(rows.length / 25) - 1),
     current = Math.min(last, page)
+  const visibleRows = rows.slice(current * 25, current * 25 + 25)
   return (
     <section className="panel resultsPanel">
       <div className="row spread wrap">
@@ -70,7 +78,8 @@ export function ReportTable({
         />
         {groups.length > 0 && (
           <SelectFilter
-            label="Все группы"
+            label={groupFilterLabel ?? 'Все группы'}
+            allLabel={groupAllLabel}
             values={groups}
             value={group}
             change={(v) => {
@@ -80,6 +89,11 @@ export function ReportTable({
           />
         )}
       </div>
+      {r.columns.length > 3 && (
+        <small className="tableScrollHint">
+          Прокручивайте таблицу по горизонтали — название товара закреплено
+        </small>
+      )}
       {rows.length ? (
         <div className="resultScroll" tabIndex={0} role="region" aria-label="Подробная таблица">
           <table>
@@ -104,10 +118,11 @@ export function ReportTable({
                     </button>
                   </th>
                 ))}
+                {rowAction && <th scope="col">Действие</th>}
               </tr>
             </thead>
             <tbody>
-              {rows.slice(current * 25, current * 25 + 25).map((row) => (
+              {visibleRows.map((row) => (
                 <tr key={row.id} onClick={() => open(row)}>
                   <th scope="row">
                     <button className="link" title={row.note}>
@@ -126,6 +141,9 @@ export function ReportTable({
                       {reportValue(row.values[i], c)}
                     </td>
                   ))}
+                  {rowAction && (
+                    <td onClick={(event) => event.stopPropagation()}>{rowAction(row)}</td>
+                  )}
                 </tr>
               ))}
             </tbody>

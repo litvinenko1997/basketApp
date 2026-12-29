@@ -9,9 +9,16 @@ import { posted } from '@/entities/orders/posted'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { SettlementAction } from '@/features/orders/SettlementAction'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
+import { useData } from '@/shared/db/useData'
+import { ArrowLeftRight, DollarSign, Percent } from 'lucide-react'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
+  const { returns } = useData()
   const date = shipmentDay(o),
-    due = balance(o)
+    due = balance(o),
+    attached = returns.filter(
+      (r) => r.settlementOrderId === o.id || o.includedReturnIds?.includes(r.id),
+    )
   return (
     <article className="salesRow">
       <a href={'#/orders/' + o.id} className="orderRow">
@@ -24,7 +31,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
           </small>
         </div>
         <div className="salesAmount">
-          <strong>{money(o.total)}</strong>
+          <strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
           {posted(o) && (due !== o.total || date) && due !== 0 && (
             <small>
               {due < 0 ? 'Зачёт ' : date ? 'Долг ' : 'Осталось '}
@@ -32,6 +39,45 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
             </small>
           )}
           <Tag value={o.status} />
+          {!!attached.length && (
+            <div className="orderReturnMarker" aria-label="К заявке прикреплён возврат">
+              {attached.map((record) => {
+                const resolution = record.resolution ?? 'Возврат денег'
+                const quantity = record.lines.map((line) => line.qty + ' ' + line.unit).join(', ')
+                const amount = returnSettlementAmount(record, o)
+                const label =
+                  resolution === 'Возврат денег'
+                    ? 'Возврат'
+                    : resolution === 'Обмен'
+                      ? 'Обмен'
+                      : 'Скидка'
+                const accessibleLabel =
+                  resolution === 'Возврат денег'
+                    ? 'Возврат $'
+                    : resolution === 'Скидка'
+                      ? 'Скидка %'
+                      : 'Обмен'
+                return (
+                  <span
+                    className="orderReturnIcon"
+                    key={record.id}
+                    title={label + ' · ' + quantity + ' · ' + money(amount)}
+                    aria-label={accessibleLabel + ' · ' + quantity}
+                  >
+                    {resolution === 'Обмен' ? (
+                      <ArrowLeftRight />
+                    ) : resolution === 'Скидка' ? (
+                      <Percent />
+                    ) : (
+                      <DollarSign />
+                    )}
+                    <span>{label}</span>
+                    <span>{quantity}</span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
         </div>
       </a>
       <div className="row smallGap saleActions">

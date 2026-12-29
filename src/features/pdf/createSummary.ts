@@ -1,4 +1,5 @@
 import { relatedActs } from './invoice/relatedActs'
+import { relatedReturns } from './invoice/relatedReturns'
 import type { Order } from '@/types/Order'
 import type { Invoice } from '@/types/Invoice'
 import type { Client } from '@/types/Client'
@@ -43,10 +44,12 @@ export async function createSummary(
     seller: issuer,
     received,
   }
+  const related = await relatedReturns(ordered)
   doc.pdf = await buildInvoicePdf({
     kind: 'summary',
     orders: ordered,
-    acts: await relatedActs(ordered),
+    relatedReturns: related,
+    acts: await relatedActs(ordered, related),
     period,
     title: 'Сводная накладная',
     number: doc.number,

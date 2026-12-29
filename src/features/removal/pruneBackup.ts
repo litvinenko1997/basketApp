@@ -5,8 +5,9 @@ import { returnStock } from '@/features/returns/returnStock'
 import { posted } from '@/entities/orders/posted'
 import { sum } from '@/shared/lib/sum'
 import { allocateCredits } from '@/entities/orders/allocateCredits'
-import { cashRefund } from '@/entities/orders/cashRefund'
 import { documentMeta } from '@/features/pdf/documentMeta'
+import { attachPendingReturns } from '@/features/returns/attachPendingReturns'
+import { reconcileReturnCredits } from '@/entities/returns/reconcileReturnCredits'
 export function pruneBackup(source: Backup, changes: Removal[]) {
   const data = structuredClone(source)
   const removed = new Set(changes.map((r) => r.kind + ':' + r.id))
@@ -21,8 +22,10 @@ export function pruneBackup(source: Backup, changes: Removal[]) {
       r.lines.some((l) => ids.has(l.sourceId ?? '')),
   )
   const actIds = new Set(acts.map((r) => r.id))
-  const affected = new Set(acts.flatMap((r) => r.lines.map((l) => l.sourceId)))
-  const clients = new Set([...acts, ...orders].map((d) => d.clientId))
+  const affected = new Set([
+    ...acts.flatMap((r) => r.lines.map((l) => l.sourceId)),
+    ...acts.map((r) => r.settlementOrderId),
+  ])
   const removedClients = data.clients.filter((c) => removed.has('client:' + c.id))
   data.clients = data.clients.filter((c) => !removed.has('client:' + c.id))
   data.products = data.products.filter((p) => !removed.has('product:' + p.id))
@@ -51,6 +54,26 @@ export function pruneBackup(source: Backup, changes: Removal[]) {
       data.workspace.lines = data.workspace.lines.filter((l) => !removed.has('product:' + l.productId))
   }
   data.returns = data.returns.filter((r) => !actIds.has(r.id))
+  const returnById = new Map(data.returns.map((r) => [r.id, r])),
+    detached = new Set<string>()
+  if (data.workspace?.includedReturnIds) {
+    data.workspace.includedReturnIds = data.workspace.includedReturnIds.filter(
+      (id) => returnById.get(id)?.clientId === data.workspace?.clientId,
+    )
+    if (!data.workspace.includedReturnIds.length) delete data.workspace.includedReturnIds
+  }
+  data.orders = data.orders.map((o) => {
+    if (!o.includedReturnIds) return o
+    const includedReturnIds = o.includedReturnIds.filter(
+      (id) => returnById.get(id)?.clientId === o.clientId,
+    )
+    if (includedReturnIds.length === o.includedReturnIds.length) return o
+    detached.add(o.id)
+    const order = { ...o }
+    if (includedReturnIds.length) order.includedReturnIds = includedReturnIds
+    else delete order.includedReturnIds
+    return order
+  })
   for (const client of data.clients) {
     const deletedNumbers = new Set(
       orders.filter((o) => o.clientId === client.id).map((o) => 'Принята заявка № ' + o.number),
@@ -60,31 +83,29 @@ export function pruneBackup(source: Backup, changes: Removal[]) {
         a.orderId ? !ids.has(a.orderId) : !deletedNumbers.has(a.result),
       )
   }
-  const remaining = data.orders.filter((o) => !ids.has(o.id))
-  const revised = allocateCredits(
-    remaining
-      .filter((o) => clients.has(o.clientId))
-      .map((o) => {
-        if (!affected.has(o.id)) return o
-        const adjustment = sum(
-          data.returns
-            .filter((r) => r.orderId === o.id && r.resolution === 'Скидка')
-            .map((r) => r.credit ?? 0),
-        )
-        return {
-          ...o,
-          adjustment,
-          total: sum([...o.lines.map((l) => l.lineTotal), -adjustment]),
-          refunded: cashRefund(o.id, data.returns),
-        }
-      }),
+  const beforeAssignment = new Map(data.orders.map((o) => [o.id, o]))
+  const attached = attachPendingReturns(
+    data.orders.filter((o) => !ids.has(o.id)),
+    data.returns,
   )
+  data.orders = attached.orders
+  data.returns = attached.records
+  for (const order of data.orders)
+    if (JSON.stringify(beforeAssignment.get(order.id)) !== JSON.stringify(order))
+      detached.add(order.id)
+  const remaining = data.orders
+  const revised = allocateCredits(reconcileReturnCredits(remaining, data.returns))
   const updated = new Map(revised.map((o) => [o.id, o]))
   data.orders = remaining.map((o) => updated.get(o.id) ?? o)
   const kept = new Map(data.orders.map((o) => [o.id, o]))
   const changed = new Set(
     remaining
-      .filter((o) => affected.has(o.id) || JSON.stringify(o) !== JSON.stringify(kept.get(o.id)))
+      .filter(
+        (o) =>
+          detached.has(o.id) ||
+          affected.has(o.id) ||
+          JSON.stringify(o) !== JSON.stringify(kept.get(o.id)),
+      )
       .map((o) => o.id),
   )
   data.invoices = data.invoices

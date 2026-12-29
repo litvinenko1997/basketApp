@@ -6,6 +6,7 @@ import { invoiceTerms } from '@/features/pdf/invoice/invoiceTerms'
 import { invoiceNotes } from '@/features/pdf/invoice/invoiceNotes'
 import { invoiceGroups } from '@/features/pdf/invoice/invoiceGroups'
 import { invoiceText } from '@/features/orders/invoiceText'
+import { relatedActs } from '@/features/pdf/invoice/relatedActs'
 import { netRevenue } from '@/entities/metrics/netRevenue'
 import { buildInvoicePdf } from '@/features/pdf/buildInvoicePdf'
 import { profile } from '@/shared/db/profile'
@@ -99,6 +100,38 @@ test('Денежные суммы и окончания', () => {
   expect(amountInWords(0)).toBe('Ноль рублей 00 копеек')
   expect(amountInWords(2021.02)).toBe('Две тысячи двадцать один рубль 02 копейки')
   expect(amountInWords(1100012.11)).toBe('Один миллион сто тысяч двенадцать рублей 11 копеек')
+})
+test('Отмеченный акт возврата отображается в накладной новой заявки', async () => {
+  const order: Order = { ...o, id: 'new', number: 'З-02', includedReturnIds: [act.id] }
+  const value: PdfInput = { ...input, order, acts: await relatedActs([order], [act]) }
+  const notes = invoiceNotes(value, invoiceGroups(value)).flat().join(' ')
+  expect(notes).toContain('Приложён акт № В-1')
+})
+test('Возвращённые позиции и разовый зачёт видны в итогах текущей накладной', async () => {
+  const order: Order = {
+    ...o,
+    id: 'new',
+    number: 'З-02',
+    paid: 0,
+    returnCredit: 45,
+    includedReturnIds: [act.id],
+  }
+  const linked = { ...act, settlementOrderId: order.id, deliveryMode: 'nextOrder' as const }
+  const value: PdfInput = {
+    ...input,
+    order,
+    relatedReturns: [linked],
+    acts: await relatedActs([order], [linked]),
+  }
+  const groups = invoiceGroups(value)
+  expect(groups[1].caption).toContain('Возврат по акту № В-1')
+  expect(groups[1].lines[0].lineTotal).toBe(-45)
+  expect(invoiceTotals(value).items).toContainEqual({
+    label: 'Зачёт возвратов по актам',
+    amount: -45,
+  })
+  expect(invoiceTotals(value).result).toEqual({ label: 'К оплате', amount: 45 })
+  expect(invoiceNotes(value, groups).flat().join(' ')).toContain('Приложён акт № В-1')
 })
 test('Реквизиты, скидка, зачёт, долг и дата отгрузки совпадают в документах', () => {
   const value: PdfInput = {

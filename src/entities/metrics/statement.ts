@@ -5,6 +5,7 @@ import type { ReturnRecord } from '@/types/ReturnRecord'
 import { posted } from '@/entities/orders/posted'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { sum } from '@/shared/lib/sum'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function statement(
   clientId: string,
   orders: Order[],
@@ -49,14 +50,36 @@ export function statement(
   }
   for (const r of acts) {
     if (r.clientId !== clientId || r.date > range.to) continue
+    if (
+      !r.settlementOrderId &&
+      r.deliveryMode !== undefined &&
+      r.deliveryMode !== 'delivered'
+    )
+      continue
+    const settlement = r.settlementOrderId
+      ? sales.find((order) => order.id === r.settlementOrderId)
+      : undefined
+    if (r.settlementOrderId && !settlement) continue
+    if (settlement && !shipmentDay(settlement)) continue
     const source = new Set(
       r.lines.map((l) => l.sourceId ?? r.orderId).filter((id): id is string => !!id),
     )
-    const documents = [...source].map((id) => numbers.get(id)).filter(Boolean)
+    const documents = settlement
+      ? [settlement.number]
+      : [...source].map((id) => numbers.get(id)).filter(Boolean)
     const label = r.resolution ?? 'Возврат денег'
-    const amount = label === 'Обмен' ? 0 : label === 'Скидка' ? (r.credit ?? 0) : r.total
+    const amount = settlement
+      ? returnSettlementAmount(r, settlement)
+      : label === 'Обмен'
+        ? 0
+        : label === 'Скидка'
+          ? (r.credit ?? 0)
+          : r.total
+    const settledOn = settlement ? shipmentDay(settlement)! : r.date
+    const eventDate = settledOn > r.date ? settledOn : r.date
+    if (eventDate > range.to) continue
     events.push({
-      date: r.date,
+      date: eventDate,
       title:
         label + ' · акт № ' + r.number + (documents.length ? ' / накл. ' + documents.join(', ') : ''),
       amount: amount ? -amount : 0,

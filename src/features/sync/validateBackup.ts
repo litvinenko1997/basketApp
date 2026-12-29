@@ -6,6 +6,9 @@ import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
 import { remaining } from '@/entities/orders/remaining'
 import { repriceLine } from '@/entities/orders/repriceLine'
+import { attachPendingReturns } from '@/features/returns/attachPendingReturns'
+import { reconcileReturnCredits } from '@/entities/returns/reconcileReturnCredits'
+import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function validateBackup(input: unknown) {
   const parsed = Backup.safeParse(input)
   if (!parsed.success)
@@ -13,6 +16,35 @@ export function validateBackup(input: unknown) {
       'Неверный формат копии. Проверьте раздел ' + (parsed.error.issues[0]?.path.join('.') || 'basket'),
     )
   const data = parsed.data
+  const migrateSettlementLinks = data.returns.some(
+    (record) =>
+      (!record.settlementOrderId &&
+        (record.deliveryMode === 'nextOrder' ||
+          record.deliveryMode === 'standalone' ||
+          record.deliveryMode === 'delivered')) ||
+      (record.deliveryMode === 'delivered' && !!record.deliveryDate),
+  )
+  if (migrateSettlementLinks) {
+    const previousOrders = new Map(data.orders.map((order) => [order.id, JSON.stringify(order)]))
+    for (const record of data.returns)
+      if (record.deliveryMode === 'delivered' && record.deliveryDate) {
+        record.deliveryMode = 'standalone'
+        record.deliveredOn ??= record.deliveryDate
+      }
+    const attached = attachPendingReturns(data.orders, data.returns)
+    data.orders = allocateCredits(reconcileReturnCredits(attached.orders, attached.records))
+    data.returns = attached.records
+    const changed = new Set(
+      data.orders
+        .filter((order) => previousOrders.get(order.id) !== JSON.stringify(order))
+        .map((order) => order.id),
+    )
+    data.invoices = data.invoices.map((invoice) =>
+      changed.has(invoice.id) || invoice.orderIds.some((id) => changed.has(id))
+        ? { ...invoice, pdf: undefined }
+        : invoice,
+    )
+  }
   for (const table of [
     data.clients,
     data.orders,
@@ -23,11 +55,66 @@ export function validateBackup(input: unknown) {
   ])
     if (new Set(table.map((x) => x.id)).size !== table.length)
       throw Error('Повторяющиеся идентификаторы')
-  if (new Set(data.products.map((p) => p.sku)).size !== data.products.length)
-    throw Error('Повторяющиеся артикулы')
+  const productCodes = data.products.map((p) => p.sku.toLowerCase()).filter(Boolean)
+  if (new Set(productCodes).size !== productCodes.length) throw Error('Повторяющиеся артикулы')
   const clients = new Set(data.clients.map((c) => c.id)),
-    orders = new Map(data.orders.map((o) => [o.id, o]))
+    orders = new Map(data.orders.map((o) => [o.id, o])),
+    returns = new Map(data.returns.map((r) => [r.id, r])),
+    assignedReturns = new Set<string>()
   validateReturnLinks(data.returns, orders)
+  for (const record of data.returns)
+    if (
+      record.deliveryMode === 'standalone' &&
+      (!record.deliveryDate || record.deliveryDate < record.date)
+    )
+      throw Error('Не указана дата отдельной доставки возврата')
+    else if (
+      record.deliveredOn &&
+      record.deliveryMode !== 'standalone' &&
+      record.deliveryMode !== 'delivered'
+    )
+      throw Error('Неверная дата доставки возврата')
+    else if (record.settlementOrderId) {
+      const target = orders.get(record.settlementOrderId)
+      if (
+        !target ||
+        target.clientId !== record.clientId ||
+        !posted(target) ||
+        (record.deliveryMode === 'nextOrder' && !target.includedReturnIds?.includes(record.id))
+      )
+        throw Error('Неверная накладная зачёта возврата')
+    }
+  for (const order of data.orders) {
+    const included = order.includedReturnIds ?? []
+    if (
+      new Set(included).size !== included.length ||
+      included.some((id) => {
+        const record = returns.get(id)
+        if (
+          !record ||
+          record.clientId !== order.clientId ||
+          (record.settlementOrderId && record.settlementOrderId !== order.id) ||
+          record.deliveryMode === 'standalone' ||
+          record.deliveryMode === 'delivered' ||
+          (record.deliveryMode === 'nextOrder' && !posted(order)) ||
+          assignedReturns.has(id)
+        )
+          return true
+        assignedReturns.add(id)
+        return false
+      })
+    )
+      throw Error('Неверная связь возврата с накладной')
+  }
+  const workspace = data.workspace
+  if (workspace) {
+    const included = workspace.includedReturnIds ?? []
+    if (
+      new Set(included).size !== included.length ||
+      included.some((id) => returns.get(id)?.clientId !== workspace.clientId)
+    )
+      throw Error('Неверная связь возврата с черновиком')
+  }
   const docs = new Map(data.invoices.map((i) => [i.id, i]))
   for (const r of [...data.orders, ...data.returns]) {
     const invoice = docs.get(r.id)
@@ -60,10 +147,22 @@ export function validateBackup(input: unknown) {
       if (
         sum(
           data.returns
-            .filter((x) => x.orderId === r.id && x.resolution === 'Скидка')
+            .filter(
+              (x) =>
+                x.orderId === r.id &&
+                !x.settlementOrderId &&
+                (x.deliveryMode === undefined || x.deliveryMode === 'delivered') &&
+                x.resolution === 'Скидка',
+            )
             .map((x) => x.credit ?? 0),
         ) !== (r.adjustment ?? 0) ||
         (r.refunded ?? 0) !== cashRefund(r.id, data.returns) ||
+        (r.returnCredit ?? 0) !==
+          sum(
+            data.returns
+              .filter((x) => x.settlementOrderId === r.id)
+              .map((x) => returnSettlementAmount(x, r)),
+          ) ||
         (r.refunded ?? 0) > r.total ||
         r.paid > r.total + (r.adjustment ?? 0) + 0.001 ||
         new Set(r.lines.map((l) => l.productId)).size !== r.lines.length

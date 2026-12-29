@@ -75,6 +75,22 @@ input[type='time'] {
 input[type='date']::-webkit-date-and-time-value {
   text-align: center;
 }
+@media (max-width: 640px) {
+  .shell input[type='date'],
+  .shell input[type='time'],
+  .shell .content .calendarPanel .dateSelect input {
+    appearance: auto;
+    font-family:
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+  }
+}
 .shell .content :is(.repeatBox, .phoneFields) {
   background: #f8f9fd;
   border: 1px solid var(--line);
@@ -130,6 +146,20 @@ dialog:not(.lightbox) {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+@media (max-width: 640px) {
+  body .shell dialog:not(.lightbox),
+  body dialog:not(.lightbox) {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin-inline: 0;
+  }
+  body .shell dialog:not(.lightbox) > .dialogBody,
+  body dialog:not(.lightbox) > .dialogBody {
+    height: 100%;
+  }
+}
 dialog .dialogBody {
   min-width: 0;
   gap: 15px;
@@ -145,6 +175,14 @@ dialog .dialogBody > div:first-child {
 }
 dialog .dialogBody iframe {
   min-height: 72dvh;
+}
+dialog .dialogBody iframe.productionPdf {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+.productionActions {
+  gap: 7px;
 }
 .smsText {
   font-size: 14px;
@@ -198,8 +236,14 @@ dialog .dialogBody iframe {
   }
 }
 @media (max-width: 640px) {
+  .shell .content .ordersPage .calendarPanel {
+    border: 1px solid #e8eaf2;
+    border-radius: 14px;
+    box-shadow: none;
+  }
   .shell .content .calendarPanel .dateSelect {
-    width: 100%;
+    width: min(100%, 268px);
+    margin-inline: auto;
   }
   .shell .content .calendarPanel > .row > .seg {
     width: 100%;
@@ -230,7 +274,24 @@ dialog .dialogBody iframe {
     flex-basis: 100%;
   }
   .shell .clientPage .clientActions {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .shell .clientPage .clientHeader > h2 {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .shell .clientPage .clientHeader .quick {
+    gap: 4px;
+  }
+  .shell .clientPage .clientHeader .icon,
+  .shell .clientPage .clientHeader .periodCompactButton {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
   }
   .shell .clientPage .docCard h2 {
     overflow-wrap: anywhere;
@@ -240,6 +301,18 @@ dialog .dialogBody iframe {
     flex-wrap: wrap;
     gap: 6px;
   }
+  .shell .content .orderSummaryCard .orderDetailActions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .shell .content .orderSummaryCard .orderDetailActions > :is(a, button, .closedMark) {
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
   .shell .content .clientPeriod > .range,
   .shell .content .range > .row {
     max-width: 100%;
@@ -248,6 +321,10 @@ dialog .dialogBody iframe {
     flex: 1;
     min-width: 0;
     padding-inline: 4px;
+  }
+  .shell .content .clientHeader .periodCompactDates {
+    width: min(340px, 88vw);
+    max-width: 88vw;
   }
   .shell .insights .reportSwitch .link {
     padding: 8px 1px;
@@ -281,23 +358,23 @@ dialog .dialogBody textarea.smsText {
   line-height: 1.55;
 }
 .shell .content .returnsPage .slimTools select.auto {
-  max-width: min(23vw, 250px);
+  max-width: min(20vw, 210px);
 }
 @media (max-width: 720px) {
   .shell .content .returnsPage > .toolbar.slimTools {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     align-items: center;
   }
   .shell .content .returnsPage > .toolbar.slimTools .search {
-    grid-area: 1/1/2/-1;
+    grid-area: 1/1/2/4;
     margin-right: 44px;
     width: calc(100% - 44px);
     max-width: calc(100% - 44px);
   }
   .shell .content .returnsPage > .toolbar.slimTools .shortAction {
-    grid-area: 1/2/2/-1;
+    grid-area: 1/3/2/4;
     justify-self: end;
     width: 36px;
     padding: 0;
@@ -311,32 +388,17 @@ dialog .dialogBody textarea.smsText {
     font-size: 12px;
     padding-inline: 7px;
   }
-  .shell .content .returnsPage > .range {
+  .shell .content .returnsPage > .returnsDateRange {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .shell .content .returnsPage > .range > .seg {
+  .shell .content .returnsPage > .returnsDateRange label {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-  }
-  .shell .content .returnsPage > .range > .seg button {
-    font-size: 11.5px;
+    gap: 4px;
     min-width: 0;
-    padding: 6px 1px;
   }
-  .shell .content .returnsPage > .range > .periodSelect {
-    display: none;
-  }
-  .shell .content .returnsPage > .range > .row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 3px;
-  }
-  .shell .content .returnsPage > .range > .row input {
+  .shell .content .returnsPage > .returnsDateRange input {
     max-width: 100%;
     width: 100%;
     font-size: 12px;
@@ -352,5 +414,111 @@ dialog .dialogBody textarea.smsText {
   }
   .shell .content .sectionSwitch button {
     font-size: 11px;
+  }
+}
+.ordersPage .datePresetSelect,
+.ordersPage .orderTabSelect {
+  display: none;
+}
+.ordersPage .ordersStatusFilter > svg {
+  display: none;
+}
+@media (max-width: 720px) {
+  .shell .content .ordersPage .calendarPanel > .row > .datePresetButtons,
+  .shell .content .ordersPage .calendarPanel .orderTabs {
+    display: none;
+  }
+  .shell .content .ordersPage .datePresetSelect,
+  .shell .content .ordersPage .orderTabSelect {
+    display: block;
+    flex: 0 0 auto;
+    height: var(--control);
+    max-width: 100%;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) 76px 88px;
+    gap: 6px;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .search {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersStatusFilter {
+    position: relative;
+    grid-column: 1;
+    width: 36px;
+    height: var(--control);
+    min-width: 36px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+    display: grid;
+    place-items: center;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersStatusFilter > svg {
+    display: block;
+    width: 17px;
+    height: 17px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersStatusFilter.active {
+    background: var(--soft);
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersStatusFilter select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: transparent;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersStatusFilter option {
+    color: var(--ink);
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersStatusFilter:focus-within {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersToolbarActions {
+    grid-column: 2;
+    justify-self: start;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersToolbarActions > .shortAction {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    flex: 0 0 32px;
+    padding: 0;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .ordersToolbarActions > .shortAction svg {
+    width: 16px;
+    height: 16px;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .datePresetSelect {
+    grid-column: 3;
+    width: 76px;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools > .orderTabSelect {
+    grid-column: 4;
+    width: 88px;
+    min-width: 0;
+    padding-inline: 4px;
   }
 }

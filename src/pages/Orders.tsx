@@ -1,4 +1,3 @@
-import { Production } from '@/widgets/Production'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -9,14 +8,18 @@ import { Status } from '@/types/Status'
 import { matches } from '@/shared/lib/matches'
 import { OrdersList } from '@/widgets/OrdersList'
 import { shiftDate } from '@/shared/lib/shiftDate'
-import { Plus, ChevronLeft, ChevronRight, ShoppingBasket } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, ShoppingBasket, Filter } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
 import { isOpen } from '@/entities/orders/isOpen'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { visitQueue } from '@/entities/clients/visitQueue'
+import { ProductionActions } from '@/features/pdf/ProductionActions'
+import { VisitQueue } from '@/widgets/VisitQueue'
+import { ReturnDeliveryTasks } from '@/widgets/ReturnDeliveryTasks'
 export function Orders() {
-  const { orders, today, clients } = useData(),
+  const { orders, returns, today, clients } = useData(),
     buyers = new Map(clients.map((c) => [c.id, c])),
     cart = useLiveQuery(getCart, [])
   const [q, search] = useState(''),
@@ -24,11 +27,21 @@ export function Orders() {
     [date, set] = useState<string>(),
     [tab, switchTo] = useState('В работе')
   const d = date ?? today
+  const tomorrow = shiftDate(today, 1)
+  const datePreset = !d ? 'all' : d === today ? 'today' : d === tomorrow ? 'tomorrow' : 'custom'
+  const productionOrders =
+    d && tab === 'В работе' ? orders.filter((o) => posted(o) && isOpen(o) && o.date === d) : []
+  const pending = d && tab === 'В работе' ? visitQueue(clients, orders, today, d) : []
   const active = orders.filter((o) => isOpen(o) && (!d || d === o.date))
   const completed = orders
     .filter((o) => shipmentDay(o) && (!d || d === shipmentDay(o)))
     .sort((a, b) => shipmentDay(b)!.localeCompare(shipmentDay(a)!))
   const cancelled = orders.filter((o) => o.status === 'Отменён' && (!d || d === o.date))
+  const tabOptions = [
+    { name: 'В работе', count: active.length },
+    { name: 'Выполнены', count: completed.length },
+    { name: 'Отменены', count: cancelled.length },
+  ]
   const rows = (tab === 'Выполнены' ? completed : tab === 'Отменены' ? cancelled : active).filter(
     (o) =>
       (!status || o.status === status) &&
@@ -47,7 +60,11 @@ export function Orders() {
     <div className="stack ordersPage">
       <div className="row wrap toolbar slimTools">
         <Search value={q} change={search} placeholder="Поиск заявок" />
-        <div className="auto">
+        <div
+          className={'auto ordersStatusFilter' + (status ? ' active' : '')}
+          title={status || 'Фильтр по статусу'}
+        >
+          <Filter aria-hidden="true" />
           <SelectFilter
             label="Все статусы"
             values={Status.options.filter((s) =>
@@ -61,15 +78,55 @@ export function Orders() {
             change={filter}
           />
         </div>
-        <a
-          className="btn primary shortAction"
-          title="Новый заказ"
-          aria-label="Новый заказ"
-          href="#/orders/new"
+        <div className="row ordersToolbarActions">
+          {!!(productionOrders.length || pending.length) && (
+            <ProductionActions
+              key={d}
+              date={d}
+              orders={productionOrders}
+              blocked={!!pending.length}
+            />
+          )}
+          <a
+            className="btn primary shortAction"
+            title="Новый заказ"
+            aria-label="Новый заказ"
+            href={d ? '#/orders/new?date=' + d : '#/orders/new'}
+          >
+            <Plus />
+            <span>Новый заказ</span>
+          </a>
+        </div>
+        <select
+          className="datePresetSelect"
+          aria-label="Период заявок"
+          value={datePreset}
+          onChange={(e) => {
+            if (e.target.value === 'today') set(undefined)
+            else if (e.target.value === 'tomorrow') set(tomorrow)
+            else if (e.target.value === 'all') set('')
+          }}
         >
-          <Plus />
-          <span>Новый заказ</span>
-        </a>
+          <option value="today">Сегодня</option>
+          <option value="tomorrow">Завтра</option>
+          <option value="all">Все даты</option>
+          {datePreset === 'custom' && <option value="custom">Выбранная дата</option>}
+        </select>
+        <select
+          className="orderTabSelect"
+          aria-label="Раздел заявок"
+          value={tab}
+          onChange={(e) => {
+            switchTo(e.target.value)
+            filter('')
+          }}
+        >
+          {tabOptions.map(({ name }) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
       </div>
       {!!cart?.lines.length && (
         <a href="#/orders/new" className="btn tint">
@@ -101,13 +158,13 @@ export function Orders() {
               <ChevronRight />
             </button>
           </div>
-          <div className="seg">
+          <div className="seg datePresetButtons">
             <button className={d === today ? 'active' : ''} onClick={() => set(undefined)}>
               Сегодня
             </button>
             <button
-              className={d === shiftDate(today, 1) ? 'active' : ''}
-              onClick={() => set(shiftDate(today, 1))}
+              className={d === tomorrow ? 'active' : ''}
+              onClick={() => set(tomorrow)}
             >
               Завтра
             </button>
@@ -117,33 +174,47 @@ export function Orders() {
           </div>
         </div>
         <div className="seg orderTabs">
-          {['В работе', 'Выполнены', 'Отменены'].map((t, i) => (
+          {tabOptions.map(({ name, count }) => (
             <button
-              key={t}
-              className={tab === t ? 'active' : ''}
+              key={name}
+              className={tab === name ? 'active' : ''}
               onClick={() => {
-                switchTo(t)
+                switchTo(name)
                 filter('')
               }}
             >
-              {t} <span>{[active, completed, cancelled][i].length}</span>
+              {name} <span>{count}</span>
             </button>
           ))}
         </div>
         {tab === 'Выполнены' && <small>Выбрана фактическая дата отгрузки.</small>}
       </section>
-      {d && tab === 'В работе' && (
-        <>
-          <Production key={d} date={d} orders={orders} />
-        </>
-      )}
+      {d && tab === 'В работе' && <VisitQueue key={d} rows={pending} plan />}
       <section className="panel stack">
         <div className="row spread">
           <h2>Заявки · {rows.length}</h2>
-          <b>{money(sum(rows.filter(posted).map((o) => o.total)))}</b>
+          <b>
+            {money(sum(rows.filter(posted).map((o) => Math.max(0, o.total - (o.returnCredit ?? 0)))))}
+          </b>
         </div>
         <OrdersList orders={rows} />
       </section>
+      {tab === 'В работе' && (
+        <ReturnDeliveryTasks
+          records={returns
+            .filter(
+              (record) =>
+                record.deliveryMode === 'standalone' &&
+                !record.deliveredOn &&
+                (!d || record.deliveryDate === d),
+            )
+            .sort(
+              (a, b) =>
+                (a.deliveryDate ?? '').localeCompare(b.deliveryDate ?? '') ||
+                a.number.localeCompare(b.number, 'ru'),
+            )}
+        />
+      )}
     </div>
   )
 }

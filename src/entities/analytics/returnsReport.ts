@@ -5,6 +5,7 @@ import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { docLink } from '@/entities/analytics/docLink'
 import { groupRows } from '@/entities/analytics/groupRows'
+import { reportReturnAmount } from '@/entities/analytics/reportReturnAmount'
 export function returnsReport(s: AnalyticsScope, mode: string): Report {
   const list = s.refunds,
     items = mode === 'По товарам',
@@ -27,7 +28,7 @@ export function returnsReport(s: AnalyticsScope, mode: string): Report {
       ...acts.map((a) =>
         docLink(
           a,
-          money(a.resolution === 'Скидка' ? (a.credit ?? 0) : a.total),
+          money(reportReturnAmount(s, a)),
           a.resolution ?? 'Возврат денег',
         ),
       ),
@@ -49,7 +50,13 @@ export function returnsReport(s: AnalyticsScope, mode: string): Report {
       values: [
         value,
         cash,
-        items ? '—' : sum(acts.map((a) => a.credit ?? 0)),
+        items
+          ? '—'
+          : sum(
+              acts
+                .filter((a) => a.resolution === 'Скидка')
+                .map((act) => reportReturnAmount(s, act)),
+            ),
         acts.filter((a) => a.resolution === 'Обмен').length,
         acts.length,
         items ? sum(group.map((x) => x.l.qty)) : '—',
@@ -73,7 +80,7 @@ export function returnsReport(s: AnalyticsScope, mode: string): Report {
     ],
     sumColumns: items ? [0, 1] : [0, 1, 2, 3, 4],
     explanation:
-      'По актам показана стоимость товара. Скидка относится ко всей накладной. При обмене выручка не меняется. Нажмите на строку для перехода к актам и отгрузкам.',
+      'По актам показана стоимость товара. Сумма возврата или скидки уменьшает связанную следующую накладную один раз; обмен также вычитается, а товар взамен указывается отдельно. Нажмите на строку для перехода к актам и отгрузкам.',
     stats: [
       {
         label: 'Возвраты · ' + list.length,
@@ -83,13 +90,19 @@ export function returnsReport(s: AnalyticsScope, mode: string): Report {
       { label: 'Возврат денег', value: money(s.current.cash), hint: 'В счёт расчётов' },
       {
         label: 'Скидки',
-        value: money(sum(list.map((a) => a.credit ?? 0))),
-        hint: 'На исходные накладные',
+        value: money(
+          sum(
+            list
+              .filter((a) => a.resolution === 'Скидка')
+              .map((act) => reportReturnAmount(s, act)),
+          ),
+        ),
+        hint: 'На накладные поставки',
       },
       {
         label: 'Обмены',
         value: String(list.filter((a) => a.resolution === 'Обмен').length),
-        hint: 'Без вычета',
+        hint: 'Стоимость вычтена из поставки',
       },
     ],
   }

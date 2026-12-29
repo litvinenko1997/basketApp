@@ -1282,6 +1282,74 @@ summary.btn::-webkit-details-marker {
   border-top: 1px solid var(--line);
   padding-top: 18px;
 }
+.clientInvoice {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.clientInvoiceHeading {
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.clientInvoiceTitle,
+.clientInvoiceTitle:visited {
+  display: block;
+  min-width: 0;
+  color: var(--deep);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clientInvoiceMeta {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 0;
+}
+.clientInvoiceMeta .tag {
+  white-space: nowrap;
+}
+.clientInvoiceFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 8px;
+}
+.clientInvoiceFooter > small {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.clientInvoiceFooterMeta {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.clientInvoiceFooterMeta > strong {
+  white-space: nowrap;
+}
+.clientInvoiceFooterMeta .pdfActions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.clientInvoiceFooterMeta .pdfActions > .icon {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 4px;
+}
+.clientInvoiceReturns {
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+}
 .qty {
   gap: 5px;
 }

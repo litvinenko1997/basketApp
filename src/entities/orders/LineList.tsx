@@ -9,7 +9,9 @@ export function LineList({ lines }: { lines: Line[] }) {
     <div className="lines">
       {lines.map((l, i) => {
         const p = products.find((p) => p.id === l.productId)
-        const sub = l.sku + ' · ' + l.qty + ' ' + l.unit + ' × ' + money(l.priceAtOrder)
+        const sub = [l.sku, l.qty + ' ' + l.unit + ' × ' + money(l.priceAtOrder)]
+          .filter(Boolean)
+          .join(' · ')
         return (
           <div className="lineItem" key={i}>
             {p ? (

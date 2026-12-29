@@ -13,6 +13,7 @@ export function SalesSettings() {
         settings.mapProvider,
         settings.monthlyGoal,
         settings.inactivityDays,
+        settings.productInactivityDays,
       ])}
       id="sales"
       className="panel stack"
@@ -27,6 +28,7 @@ export function SalesSettings() {
                 minimumOrder: Number(f.get('minimumOrder')),
                 monthlyGoal: Number(f.get('monthlyGoal')),
                 inactivityDays: Number(f.get('inactivityDays')),
+                productInactivityDays: Number(f.get('productInactivityDays')),
                 commission: Number(f.get('commission')),
                 deductReturns: f.has('deductReturns'),
                 mapProvider: f.get('mapProvider'),
@@ -82,7 +84,7 @@ export function SalesSettings() {
           />
         </label>
         <label>
-          Без заказов, дней
+          Клиент без заказов, дней
           <input
             name="inactivityDays"
             type="number"
@@ -98,6 +100,25 @@ export function SalesSettings() {
               <option key={n}>{n}</option>
             ))}
           </datalist>
+        </label>
+        <label>
+          Повтор позиции, дней
+          <input
+            name="productInactivityDays"
+            type="number"
+            list="productInactivityDaysList"
+            min={1}
+            max={3650}
+            inputMode="numeric"
+            defaultValue={settings.productInactivityDays ?? 14}
+            required
+          />
+          <datalist id="productInactivityDaysList">
+            {[7, 14, 21, 30, 60, 90].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </datalist>
+          <small>Товар попадёт в «Что предложить», если его не заказывали столько дней.</small>
         </label>
         <label className="wide">
           Навигатор

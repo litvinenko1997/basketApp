@@ -25,7 +25,7 @@ export function ProductPeek({
         <ProductImage product={product} />
         <span>
           <b>{title ?? product.name}</b>
-          <small>{subtitle ?? product.sku}</small>
+          <small>{subtitle ?? (product.sku || product.category)}</small>
         </span>
       </button>
       {visible && (

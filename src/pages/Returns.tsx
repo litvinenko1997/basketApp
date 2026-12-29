@@ -8,7 +8,6 @@ import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { makePeriod } from '@/shared/lib/makePeriod'
 import { within } from '@/shared/lib/within'
-import { PeriodPicker } from '@/shared/ui/PeriodPicker'
 import { clientTitle } from '@/entities/clients/clientTitle'
 export function Returns() {
   const { returns, clients, today } = useData()
@@ -62,6 +61,16 @@ export function Returns() {
             <option key={k}>{k}</option>
           ))}
         </select>
+        <select
+          className="auto returnsPeriodFilter"
+          aria-label="Период возвратов"
+          value={p.mode}
+          onChange={(e) => set(makePeriod(e.target.value, today))}
+        >
+          {['Всё время', 'Сегодня', '7 дней', '30 дней', 'Месяц', 'Период'].map((mode) => (
+            <option key={mode}>{mode}</option>
+          ))}
+        </select>
         <a
           className="btn primary shortAction"
           aria-label="Новый возврат"
@@ -72,7 +81,44 @@ export function Returns() {
           <span>Новый возврат</span>
         </a>
       </div>
-      <PeriodPicker all value={p} change={set} />
+      {p.mode === 'Период' && (
+        <div className="row returnsDateRange">
+          <label>
+            С
+            <input
+              type="date"
+              aria-label="С"
+              value={p.from}
+              max={p.to}
+              onChange={(e) =>
+                e.target.value &&
+                set({
+                  ...p,
+                  from: e.target.value,
+                  to: e.target.value > p.to ? e.target.value : p.to,
+                })
+              }
+            />
+          </label>
+          <label>
+            По
+            <input
+              type="date"
+              aria-label="По"
+              value={p.to}
+              min={p.from}
+              onChange={(e) =>
+                e.target.value &&
+                set({
+                  ...p,
+                  to: e.target.value,
+                  from: e.target.value < p.from ? e.target.value : p.from,
+                })
+              }
+            />
+          </label>
+        </div>
+      )}
       <section className="panel stack">
         <div className="row spread">
           <h2>Акты · {records.length}</h2>

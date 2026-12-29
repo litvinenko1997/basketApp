@@ -53,7 +53,7 @@ export function Router({
       return !id ? (
         <Returns />
       ) : id === 'new' || id === 'edit' ? (
-        <ReturnEditor param={param} edit={id === 'edit'} />
+        <ReturnEditor param={param} delivery={delivery} edit={id === 'edit'} />
       ) : (
         <ReturnDetails id={id} />
       )

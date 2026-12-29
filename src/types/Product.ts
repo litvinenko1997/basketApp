@@ -3,7 +3,7 @@ import { Photo } from '@/types/Photo'
 export const Product = z
   .object({
     id: z.string().min(1),
-    sku: z.string().trim().min(1),
+    sku: z.string().trim().default(''),
     name: z.string().trim().min(1),
     category: z.string().trim().min(1),
     unit: z.string().trim().min(1),

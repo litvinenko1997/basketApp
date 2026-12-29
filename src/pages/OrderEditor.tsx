@@ -70,14 +70,16 @@ export function OrderEditor({
         comment: previous.comment,
         date: previous.date,
       }
-    : client
-      ? {
-          ...(reset ? newWorkspace() : cart),
-          clientId: client.id,
-          ...(delivery && /^\d{4}-\d{2}-\d{2}$/.test(delivery) ? { date: delivery } : {}),
-          days: client.days,
-          term: paymentTerm(client),
-        }
-      : cart
+    : {
+        ...(reset ? newWorkspace() : cart),
+        ...(delivery && /^\d{4}-\d{2}-\d{2}$/.test(delivery) ? { date: delivery } : {}),
+        ...(client
+          ? {
+              clientId: client.id,
+              days: client.days,
+              term: paymentTerm(client),
+            }
+          : {}),
+      }
   return <CartEditor initial={init} previous={previous} />
 }

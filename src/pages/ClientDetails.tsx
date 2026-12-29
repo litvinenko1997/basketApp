@@ -1,17 +1,22 @@
 import { income } from '@/entities/metrics/income'
-import { OrderTimeline } from '@/entities/orders/OrderTimeline'
-import { PaymentHistory } from '@/entities/orders/PaymentHistory'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { minimumFor } from '@/entities/orders/minimumFor'
 import { ZoomImage } from '@/shared/ui/ZoomImage'
-import { ContactHistory } from '@/features/clients/ContactHistory'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
 import { Empty } from '@/shared/ui/Empty'
-import { Save, Edit3, FileText, Undo2, ChevronRight } from 'lucide-react'
+import {
+  Save,
+  Edit3,
+  FileText,
+  Undo2,
+  ArrowLeftRight,
+  DollarSign,
+  Percent,
+} from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
 import { makePeriod } from '@/shared/lib/makePeriod'
@@ -23,12 +28,12 @@ import { outstanding } from '@/entities/orders/outstanding'
 import { createSummary } from '@/features/pdf/createSummary'
 import { PdfActions } from '@/features/pdf/PdfActions'
 import { task } from '@/shared/lib/task'
-import { LineList } from '@/entities/orders/LineList'
 import { ReturnsList } from '@/widgets/ReturnsList'
 
 import { posted } from '@/entities/orders/posted'
 import { Tag } from '@/shared/ui/Tag'
 import { payments } from '@/entities/metrics/payments'
+import { settleStatus } from '@/entities/orders/settleStatus'
 import { Sections } from '@/shared/ui/Sections'
 import { ClientSales } from '@/widgets/analytics/ClientSales'
 import { VisitQueue } from '@/widgets/VisitQueue'
@@ -61,20 +66,34 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
     refunds = returns.filter((o) => o.clientId === id)
   const m = metrics(sales, refunds, [], p, today, settings.deductReturns)
   const { debt, credit } = payments(sales, refunds, today)
-  const list = sales.filter(
-    (o) =>
-      within(shipmentDay(o) ?? o.date, p) &&
-      (pay === 'Все' ||
-        (posted(o) &&
-          (pay === 'Оплаченные' ? outstanding(o, returns) <= 0 : outstanding(o, returns) > 0))),
-  )
+  const list = sales
+    .filter((o) => {
+      const date = shipmentDay(o)
+      return (
+        date !== null &&
+        within(date, p) &&
+        (pay === 'Все' ||
+          (posted(o) &&
+            (pay === 'Оплаченные'
+              ? outstanding(o, returns) <= 0
+              : outstanding(o, returns) > 0)))
+      )
+    })
+    .sort(
+    (a, b) =>
+      (shipmentDay(b) ?? '').localeCompare(shipmentDay(a) ?? '') ||
+      b.created.localeCompare(a.created),
+    )
   return (
     <div className="stack editor clientPage">
       <section className="panel stack docCard">
-        <div className="row spread wrap">
+        <div className="row spread clientHeader">
           <h2>{c.name}</h2>
-          <div className="row wrap clientActions">
+          <div className="row clientActions">
             <ClientActions client={c} />
+            {tab !== 'Визиты' && tab !== 'Контакты' && tab !== 'Аналитика' && (
+              <PeriodPicker value={p} change={set} all compact />
+            )}
             <RemoveButton kind="client" id={id} />
             <a aria-label="Изменить клиента" className="icon" href={'#/clients/edit/' + id}>
               <Edit3 />
@@ -201,39 +220,35 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
         <>
           <VisitSchedule client={c} />
           <VisitQueue rows={visitQueue([c], sales, today)} />
-          <ContactHistory client={c} />
         </>
       )}
       {tab !== 'Визиты' && tab !== 'Контакты' && (
         <>
-          <div className="row spread wrap clientPeriod">
-            <PeriodPicker value={p} change={set} all />
-            {tab === 'Обзор' && (
-              <div className="row wrap statementActions">
-                <ClientStatement client={c} orders={sales} returns={refunds} period={p} change={set} />
-                <button
-                  className="primary"
-                  disabled={!m.count}
-                  onClick={() =>
-                    void task(
-                      () =>
-                        createSummary(
-                          m.sales,
-                          c,
-                          settings,
-                          p.mode === 'Всё время' ? p.mode : shortDate(p.from) + ' — ' + shortDate(p.to),
-                        ),
-                      'Сводная накладная сохранена',
-                    )
-                  }
-                >
-                  <FileText />
-                  Сводная накладная
-                </button>
-              </div>
-            )}
-          </div>
-          {tab === 'Аналитика' && <ClientSales period={p} id={id} />}
+          {tab === 'Обзор' && (
+            <div className="row wrap statementActions">
+              <ClientStatement client={c} orders={sales} returns={refunds} period={p} change={set} />
+              <button
+                className="primary"
+                disabled={!m.count}
+                onClick={() =>
+                  void task(
+                    () =>
+                      createSummary(
+                        m.sales,
+                        c,
+                        settings,
+                        p.mode === 'Всё время' ? p.mode : shortDate(p.from) + ' — ' + shortDate(p.to),
+                      ),
+                    'Сводная накладная сохранена',
+                  )
+                }
+              >
+                <FileText />
+                Сводная накладная
+              </button>
+            </div>
+          )}
+          {tab === 'Аналитика' && <ClientSales period={p} id={id} changePeriod={set} />}
           {tab === 'Обзор' && (
             <section className="panel stats">
               {[
@@ -284,9 +299,9 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
           {tab === 'Заказы' && (
             <section className="panel stack">
               <div className="row spread wrap">
-                <h2>История заказов · {list.length}</h2>
+                <h2>Накладные · {list.length}</h2>
                 <select
-                  aria-label="Оплаты"
+                  aria-label="Статус накладной"
                   className="auto"
                   value={pay}
                   onChange={(e) => filter(e.target.value)}
@@ -296,38 +311,83 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                   ))}
                 </select>
               </div>
-              {list.map((o) => (
-                <div key={o.id} className="history">
-                  <div className="row spread wrap">
-                    <a className="link" href={'#/orders/' + o.id}>
-                      № {o.number} · {shipmentDay(o) ? 'Отгрузка' : 'План'}{' '}
-                      {shortDate(shipmentDay(o) ?? o.date)}
-                    </a>
-                    <Tag value={o.status} />
-                    <b>{money(o.total)}</b>
-                  </div>
-                  <div className="row wrap">
-                    <PdfActions
-                      key={JSON.stringify([o.status, o.paid, o.total, o.transfers, o.refunded])}
-                      id={o.id}
-                      compact
-                    />
-                    {posted(o) && outstanding(o, returns) > 0 && (
-                      <a href={'#/orders/' + o.id} className="link">
-                        К оплате {money(outstanding(o, returns))}
-                        <ChevronRight />
+              {list.map((o) => {
+                const paymentStatus = settleStatus(o)
+                const statusLabel =
+                  paymentStatus === 'Оплачен'
+                    ? 'Оплачена'
+                    : paymentStatus === 'Частично оплачен'
+                      ? 'Частично оплачена'
+                      : paymentStatus === 'Отгружен'
+                        ? 'Не оплачена'
+                        : paymentStatus === 'Подтверждён'
+                          ? 'Ожидает отгрузки'
+                          : paymentStatus === 'Отменён'
+                            ? 'Отменена'
+                            : 'Черновик'
+                const attachedReturns = refunds.filter(
+                  (record) =>
+                    record.settlementOrderId === o.id || o.includedReturnIds?.includes(record.id),
+                )
+                return (
+                  <article key={o.id} className="clientInvoice">
+                    <div className="row spread clientInvoiceHeading">
+                      <a className="clientInvoiceTitle" href={'#/orders/' + o.id}>
+                        Накладная № {o.number}
                       </a>
+                      <div className="row clientInvoiceMeta">
+                        <Tag value={statusLabel} />
+                      </div>
+                    </div>
+                    <div className="clientInvoiceFooter">
+                      <small>{shortDate(shipmentDay(o) ?? o.date)}</small>
+                      <div className="row clientInvoiceFooterMeta">
+                        <PdfActions
+                          key={JSON.stringify([o.status, o.paid, o.total, o.transfers, o.refunded])}
+                          id={o.id}
+                          compact
+                        />
+                        <strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
+                      </div>
+                    </div>
+                    {!!attachedReturns.length && (
+                      <div className="row clientInvoiceReturns" aria-label="Возвраты по накладной">
+                        {attachedReturns.map((record) => {
+                          const resolution = record.resolution ?? 'Возврат денег'
+                          const quantity = record.lines
+                            .map((line) => line.qty + ' ' + line.unit)
+                            .join(', ')
+                          const label =
+                            resolution === 'Возврат денег'
+                              ? 'Возврат $'
+                              : resolution === 'Обмен'
+                                ? 'Обмен'
+                                : 'Скидка %'
+                          return (
+                            <span
+                              className="orderReturnIcon"
+                              key={record.id}
+                              title={label + ' · ' + quantity}
+                              aria-label={label + ' · ' + quantity}
+                            >
+                              {resolution === 'Обмен' ? (
+                                <ArrowLeftRight />
+                              ) : resolution === 'Скидка' ? (
+                                <Percent />
+                              ) : (
+                                <DollarSign />
+                              )}
+                              <span>{label}</span>
+                              <span>{quantity}</span>
+                            </span>
+                          )
+                        })}
+                      </div>
                     )}
-                  </div>
-                  <OrderTimeline order={o} />
-                  <PaymentHistory order={o} />
-                  <details>
-                    <summary>Состав заказа · {o.lines.length}</summary>
-                    <LineList lines={o.lines} />
-                  </details>
-                </div>
-              ))}
-              {list.length === 0 && <Empty text="Нет заявок" />}
+                  </article>
+                )
+              })}
+              {list.length === 0 && <Empty text="Нет накладных" />}
             </section>
           )}
           {tab === 'Возвраты' && (

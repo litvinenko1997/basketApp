@@ -31,12 +31,13 @@ test('Планирование, остатки, фильтры адреса и �
   for (const [name, value] of Object.entries({
     name: 'Test',
     sku: '1',
-    category: 'Test',
     stock: '12',
     price: '12.5',
     pack: '3',
   }))
     await page.locator('[name=' + name + ']').fill(value)
+  await page.locator('select[name=category]').selectOption('__add_category__')
+  await page.locator('input[name=category]').fill('Test')
   await page.getByLabel('Годен до').fill(day(1))
   await page.getByText('Сохранить товар').click()
   await page.locator('.productLink').waitFor()

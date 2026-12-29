@@ -198,14 +198,12 @@ button:disabled:hover {
 .calendarPanel {
   align-items: stretch;
 }
-.content .calendarPanel,
-.content .production {
+.content .calendarPanel {
   gap: 13px;
 }
 .orderTabs:not(.seg) {
   display: flex;
 }
-.production .glyph,
 .returnGlyph {
   display: inline-grid;
   width: 38px;
@@ -216,12 +214,6 @@ button:disabled:hover {
   background: var(--tint);
   color: var(--violet);
 }
-.production > div:last-child {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  align-items: flex-start;
-}
-.production summary,
 .stops summary {
   display: flex;
   align-items: center;
@@ -229,7 +221,6 @@ button:disabled:hover {
   min-height: 36px;
   font-size: 13px;
 }
-.production summary:before,
 .stops summary:after {
   content: '';
   border-right: 1.75px solid currentColor;
@@ -240,7 +231,6 @@ button:disabled:hover {
   margin: 0 3px 4px;
   flex: none;
 }
-.production details[open] summary:before,
 .stops[open] summary:after {
   transform: rotate(225deg);
   margin-bottom: -2px;
@@ -351,10 +341,40 @@ button:disabled:hover {
   position: relative;
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto 1fr;
 }
 .productCard .productLink {
   align-items: center;
+}
+.productCard .productHeading {
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.productCard .productHeading h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.productCard .productHeading .tag {
+  flex: 0 0 auto;
+}
+.productCard .productCategory {
+  display: block;
+  min-width: 0;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.productCard .productInventory {
+  gap: 2px 6px;
+  line-height: 1.2;
+}
+.productCard .productInventory > small {
+  white-space: nowrap;
+  font-size: 11px;
 }
 .productCard .productLink:hover h3 {
   color: var(--violet);
@@ -370,8 +390,8 @@ button:disabled:hover {
 }
 .productCard > .row:last-child {
   border-top: 1px solid var(--line);
-  padding-top: 12px;
-  grid-row: 4;
+  padding-top: 6px;
+  grid-row: auto;
 }
 .productInfo {
   display: grid;
@@ -494,6 +514,89 @@ button:disabled:hover {
 .docCard > .row p {
   min-width: 0;
 }
+.orderSummaryCard {
+  gap: 12px;
+}
+.orderDetailHeading {
+  align-items: center;
+  gap: 10px;
+}
+.orderDetailHeading > div:first-child {
+  min-width: 0;
+}
+.orderDetailAddress {
+  align-items: center;
+  gap: 8px;
+}
+.orderDetailAddress p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.orderMetaPanel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: var(--soft);
+}
+.orderMetaPanel .orderTimeline {
+  grid-column: span 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.orderMetaPanel .orderTimeline > div,
+.orderPaymentMeta > div {
+  min-width: 0;
+}
+.orderPaymentMeta {
+  display: grid;
+  grid-column: 3;
+  gap: 0;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.orderPaymentMeta > div {
+  display: block;
+  border: 0;
+  padding: 0;
+}
+.orderPaymentMeta dd {
+  text-align: left;
+  font-size: 13px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.orderDetailActions {
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.orderDetailActions::-webkit-scrollbar {
+  display: none;
+}
+.orderSummaryCard .orderDetailActions > .danger {
+  margin-left: 0;
+}
+.orderDetailActions > :is(a, button, .closedMark) {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}
 .content .clientPage > .stats {
   align-items: start;
 }
@@ -506,6 +609,69 @@ button:disabled:hover {
 }
 .content .clientPeriod {
   gap: 10px;
+}
+.clientHeader {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.clientHeader > h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clientHeader .clientActions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.clientHeader .clientActions .quick {
+  gap: 4px;
+}
+.clientHeader .clientActions .icon,
+.clientHeader .periodCompactButton {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+}
+.periodCompact {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  overflow: visible;
+}
+.periodCompactButton {
+  position: relative;
+}
+.periodCompact .periodCompactSelect {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.periodCompactDates {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(340px, 88vw);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 24px #28235920;
+}
+.periodCompactDates input {
+  flex: 1;
+  min-width: 0;
 }
 .content .clientPeriod .range {
   min-width: 0;
@@ -1094,36 +1260,6 @@ dialog.lightbox {
   .orderRow .tag {
     font-size: 10px;
   }
-  .production .glyph {
-    display: none;
-  }
-  .production h3 {
-    font-size: 14px;
-  }
-  .production small {
-    font-size: 11px;
-  }
-  .content .production button:not(.icon) {
-    padding-inline: 9px;
-    font-size: 12px;
-  }
-  .production > div:first-child {
-    gap: 5px;
-  }
-  .production > div:last-child {
-    gap: 7px;
-  }
-  .production details {
-    flex-basis: auto;
-  }
-  .production details[open] {
-    flex-basis: 100%;
-  }
-  .production summary,
-  .production .check {
-    font-size: 12px;
-    gap: 6px;
-  }
   .clientActions .quick {
     gap: 7px;
   }
@@ -1175,10 +1311,6 @@ dialog.lightbox {
   }
   .content .counter {
     grid-template-columns: 35px 48px 35px;
-  }
-  .content .production > div:first-child > div {
-    flex: 1;
-    min-width: 140px;
   }
   .forecast > div > span {
     font-size: 11.5px;

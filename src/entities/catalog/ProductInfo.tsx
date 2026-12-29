@@ -13,9 +13,7 @@ export function ProductInfo({ product: p }: { product: Product }) {
       </div>
       <div className="stack infoCopy">
         <div className="row spread wrap">
-          <small>
-            {p.category} · {p.sku}
-          </small>
+          <small>{[p.category, p.sku].filter(Boolean).join(' · ')}</small>
           <Tag value={p.active ? 'Активен' : 'Архив'} />
         </div>
         <h2>{p.name}</h2>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Eye, Download, RefreshCw, Share2 } from 'lucide-react'
+import { Eye, Download, ExternalLink, RefreshCw, Share2 } from 'lucide-react'
 import { getDocument } from '@/features/pdf/getDocument'
 import { pdfFile } from '@/features/pdf/pdfFile'
 import { download } from '@/shared/lib/download'
@@ -18,12 +18,12 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
   return (
     <div className="row wrap pdfActions">
       <button
+        className="icon"
         title="Открыть PDF"
         aria-label="Открыть PDF"
         onClick={() => void task(async () => set(pdfFile(await getDocument(id))))}
       >
         <Eye />
-        PDF
       </button>
       <button
         className="icon"
@@ -79,16 +79,31 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
           }}
         >
           <div className="row wrap">
-            <a className="btn" href={url} target="_blank" rel="noreferrer">
-              Открыть отдельно
+            <a
+              className="icon"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Открыть отдельно"
+              title="Открыть отдельно"
+            >
+              <ExternalLink />
             </a>
-            <button onClick={() => download(file, file.name)}>
+            <button
+              className="icon"
+              aria-label="Скачать"
+              title="Скачать"
+              onClick={() => download(file, file.name)}
+            >
               <Download />
-              Скачать
             </button>
-            <button className="primary" onClick={() => void task(() => sharePdf(file))}>
+            <button
+              className="icon primary"
+              aria-label="Поделиться"
+              title="Поделиться"
+              onClick={() => void task(() => sharePdf(file))}
+            >
               <Share2 />
-              Поделиться
             </button>
           </div>
           <iframe

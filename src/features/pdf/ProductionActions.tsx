@@ -4,7 +4,10 @@ import { task } from '@/shared/lib/task'
 import { Modal } from '@/shared/ui/Modal'
 import { sharePdf } from '@/features/pdf/sharePdf'
 import { download } from '@/shared/lib/download'
-import { FileText, Share2, Download } from 'lucide-react'
+import { FileText, Share2, Download, Copy, ExternalLink } from 'lucide-react'
+import { productionRows } from '@/entities/orders/productionRows'
+import { productionPlanText } from './productionPlanText'
+import Papa from 'papaparse'
 export function ProductionActions({
   date,
   orders,
@@ -16,6 +19,7 @@ export function ProductionActions({
 }) {
   const [file, set] = useState<File>(),
     [url, show] = useState('')
+  const rows = productionRows(orders)
   useEffect(() => {
     if (!file) return
     const u = URL.createObjectURL(file)
@@ -25,8 +29,10 @@ export function ProductionActions({
   return (
     <>
       <button
-        className="primary"
+        className="primary shortAction"
         disabled={blocked || !orders.length}
+        title="Открыть план производства в PDF"
+        aria-label="Открыть план производства в PDF"
         onClick={() =>
           void task(async () => {
             const { buildProductionPdf } = await import('./buildProductionPdf')
@@ -35,8 +41,37 @@ export function ProductionActions({
         }
       >
         <FileText />
-        План в PDF
       </button>
+      {!blocked && !!rows.length && (
+        <button
+          className="icon shortAction"
+          title="Скачать план производства CSV"
+          aria-label="Скачать план производства CSV"
+          onClick={() =>
+            download(
+              new Blob(
+                [
+                  '\uFEFF' +
+                    Papa.unparse(
+                      rows.map((row) => ({
+                        Артикул: row.sku,
+                        Товар: row.name,
+                        Количество: row.qty,
+                        Единица: row.unit,
+                        Заявок: row.orders,
+                      })),
+                      { delimiter: ';', escapeFormulae: true },
+                    ),
+                ],
+                { type: 'text/csv;charset=utf-8' },
+              ),
+              'production-' + date + '.csv',
+            )
+          }
+        >
+          <Download />
+        </button>
+      )}
       {!blocked && file && url && (
         <Modal
           title={file.name}
@@ -45,20 +80,48 @@ export function ProductionActions({
             show('')
           }}
         >
-          <div className="row wrap">
-            <a className="btn" href={url} target="_blank" rel="noreferrer">
-              Открыть отдельно
+          <div className="row productionActions">
+            <a
+              className="icon"
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              title="Открыть PDF отдельно"
+              aria-label="Открыть PDF отдельно"
+            >
+              <ExternalLink />
             </a>
-            <button onClick={() => download(file, file.name)}>
+            <button
+              className="icon"
+              title="Скачать PDF"
+              aria-label="Скачать PDF"
+              onClick={() => download(file, file.name)}
+            >
               <Download />
-              Скачать PDF
             </button>
-            <button className="primary" onClick={() => void task(() => sharePdf(file))}>
+            <button
+              className="icon primary"
+              title="Поделиться PDF"
+              aria-label="Поделиться PDF"
+              onClick={() => void task(() => sharePdf(file))}
+            >
               <Share2 />
-              Поделиться
+            </button>
+            <button
+              className="icon"
+              title="Скопировать план текстом"
+              aria-label="Скопировать план текстом"
+              onClick={() =>
+                void task(
+                  () => navigator.clipboard.writeText(productionPlanText(date, orders)),
+                  'План производства скопирован',
+                )
+              }
+            >
+              <Copy />
             </button>
           </div>
-          <iframe title="План на день" src={url} />
+          <iframe className="productionPdf" title="План на день" src={url} />
         </Modal>
       )}
     </>

@@ -33,7 +33,10 @@ export function PickerRow({
           : ''
   return (
     <div className="pickRow">
-      <ProductPeek product={p} subtitle={p.sku + ' · ' + money(p.price) + ' / ' + p.unit} />
+      <ProductPeek
+        product={p}
+        subtitle={[p.sku, money(p.price) + ' / ' + p.unit].filter(Boolean).join(' · ')}
+      />
       <button
         type="button"
         className="icon tint"

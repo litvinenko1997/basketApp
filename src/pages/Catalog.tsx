@@ -109,21 +109,25 @@ export function Catalog() {
               <a href={'#/catalog/' + p.id} className="row productLink">
                 <ProductImage product={p} />
                 <div className="grow">
-                  <h3>{p.name}</h3>
-                  <span className="tag blue">{p.exchange === false ? 'Без обмена' : 'Обмен'}</span>
-                  <small>
-                    {p.category} · {p.sku}
+                  <div className="row productHeading">
+                    <h3>{p.name}</h3>
+                    <span className="tag blue">{p.exchange === false ? 'Без обмена' : 'Обмен'}</span>
+                  </div>
+                  <small className="productCategory">
+                    {[p.category, p.sku].filter(Boolean).join(' · ')}
                   </small>
                 </div>
               </a>
-              <div className="row spread wrap">
+              <div className="row spread wrap productInventory">
                 <small>
                   {stockLabel(p)} · по {p.pack}
                 </small>
                 {status && <Tag value={status} />}
+                {!!p.shelfDays && !p.expires && (
+                  <small>Хранение · {p.shelfDays} дн.</small>
+                )}
+                {p.expires && <small>Годен до {shortDate(p.expires)}</small>}
               </div>
-              {!!p.shelfDays && !p.expires && <small>Срок хранения {p.shelfDays} дн.</small>}
-              {p.expires && <small>Годен до {shortDate(p.expires)}</small>}
               <div className="row spread">
                 <h2>
                   {money(p.price)} <small>/ {p.unit}</small>

@@ -1,4 +1,5 @@
 import { relatedActs } from './invoice/relatedActs'
+import { relatedReturns } from './invoice/relatedReturns'
 import { documentMeta } from '@/features/pdf/documentMeta'
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
@@ -9,15 +10,22 @@ export async function createDocument(entry: Order | ReturnRecord, records?: Retu
   const { number, buyer, seller, total } = entry
   const base = { number, buyer, seller, total, date: invoice.date }
   if ('status' in entry) {
+    const related = await relatedReturns([entry], records)
     invoice.pdf = await buildInvoicePdf({
       ...base,
       kind: 'order',
       order: entry,
-      acts: await relatedActs([entry], records),
+      relatedReturns: related,
+      acts: await relatedActs([entry], related),
       title: 'Товарная накладная',
     })
   } else {
-    const sources = (await db.orders.bulkGet(invoice.orderIds)).filter((o) => o !== undefined)
+    const sources = (
+      await db.orders.bulkGet([
+        ...invoice.orderIds,
+        ...(entry.settlementOrderId ? [entry.settlementOrderId] : []),
+      ])
+    ).filter((o) => o !== undefined)
     invoice.pdf = await buildInvoicePdf({
       ...base,
       kind: 'return',
