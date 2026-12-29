@@ -22,6 +22,18 @@ test('поиск не сжимается, выбранная дата сохра
         (calendarBox!.x + calendarBox!.width / 2),
     ),
   ).toBeLessThanOrEqual(1)
+  const displayedDate = dateNavigator.locator('.dateValue > span')
+  await expect(displayedDate).toHaveText('07.07.2026')
+  const displayedDateBox = await displayedDate.boundingBox()
+  const dateFieldBox = await dateNavigator.locator('.dateValue').boundingBox()
+  expect(displayedDateBox && dateFieldBox).toBeTruthy()
+  expect(
+    Math.abs(
+      displayedDateBox!.x +
+        displayedDateBox!.width / 2 -
+        (dateFieldBox!.x + dateFieldBox!.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1)
   const [previousBox, dateBox, nextBox] = await dateNavigator.locator(':scope > *').evaluateAll(
     (elements) => elements.map((element) => element.getBoundingClientRect().toJSON()),
   )
@@ -40,15 +52,15 @@ test('поиск не сжимается, выбранная дата сохра
   await expect(page.locator('.datePresetButtons')).not.toBeVisible()
   await expect(page.locator('.orderTabs')).not.toBeVisible()
   const actionsBox = await toolbar.locator('.ordersToolbarActions').boundingBox()
+  const buttonsBox = await toolbar.locator('.ordersToolbarButtons').boundingBox()
   const statusFilterBox = await toolbar.locator('.ordersStatusFilter').boundingBox()
   const datePresetBox = await datePreset.boundingBox()
   const orderTabBox = await orderTab.boundingBox()
-  expect(actionsBox && statusFilterBox && datePresetBox && orderTabBox).toBeTruthy()
-  expect(Math.abs(datePresetBox!.y - actionsBox!.y)).toBeLessThan(5)
-  expect(Math.abs(orderTabBox!.y - actionsBox!.y)).toBeLessThan(5)
-  expect(statusFilterBox!.x).toBeLessThan(actionsBox!.x)
-  expect(datePresetBox!.x).toBeGreaterThanOrEqual(actionsBox!.x + actionsBox!.width)
-  expect(orderTabBox!.x).toBeGreaterThanOrEqual(datePresetBox!.x + datePresetBox!.width)
+  expect(actionsBox && buttonsBox && statusFilterBox && datePresetBox && orderTabBox).toBeTruthy()
+  expect(Math.abs(statusFilterBox!.y - actionsBox!.y)).toBeLessThan(5)
+  expect(Math.abs(orderTabBox!.y - datePresetBox!.y)).toBeLessThan(5)
+  expect(datePresetBox!.width).toBeGreaterThanOrEqual(140)
+  expect(orderTabBox!.width).toBeGreaterThanOrEqual(140)
 
   await statusFilter.selectOption('Черновик')
   await expect(toolbar.locator('.ordersStatusFilter')).toHaveClass(/active/)
@@ -60,8 +72,10 @@ test('поиск не сжимается, выбранная дата сохра
   const search = toolbar.locator('.search')
   const toolbarBox = await toolbar.boundingBox()
   const searchBox = await search.boundingBox()
-  expect(toolbarBox && searchBox).toBeTruthy()
-  expect(searchBox!.width).toBeGreaterThan(toolbarBox!.width * 0.8)
+  expect(toolbarBox && searchBox && buttonsBox).toBeTruthy()
+  expect(searchBox!.width).toBeGreaterThan(toolbarBox!.width * 0.6)
+  expect(Math.abs(searchBox!.y - buttonsBox!.y)).toBeLessThan(5)
+  expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(buttonsBox!.x)
 
   await page.getByLabel('Дата заявки').fill('2026-07-10')
   await expect(datePreset).toHaveValue('custom')

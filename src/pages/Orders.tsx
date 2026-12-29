@@ -8,7 +8,14 @@ import { Status } from '@/types/Status'
 import { matches } from '@/shared/lib/matches'
 import { OrdersList } from '@/widgets/OrdersList'
 import { shiftDate } from '@/shared/lib/shiftDate'
-import { Plus, ChevronLeft, ChevronRight, ShoppingBasket, Filter } from 'lucide-react'
+import {
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  ShoppingBasket,
+  Filter,
+  CalendarDays,
+} from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
@@ -18,6 +25,7 @@ import { visitQueue } from '@/entities/clients/visitQueue'
 import { ProductionActions } from '@/features/pdf/ProductionActions'
 import { VisitQueue } from '@/widgets/VisitQueue'
 import { ReturnDeliveryTasks } from '@/widgets/ReturnDeliveryTasks'
+import { shortDate } from '@/shared/lib/shortDate'
 export function Orders() {
   const { orders, returns, today, clients } = useData(),
     buyers = new Map(clients.map((c) => [c.id, c])),
@@ -60,73 +68,77 @@ export function Orders() {
     <div className="stack ordersPage">
       <div className="row wrap toolbar slimTools">
         <Search value={q} change={search} placeholder="Поиск заявок" />
-        <div
-          className={'auto ordersStatusFilter' + (status ? ' active' : '')}
-          title={status || 'Фильтр по статусу'}
-        >
-          <Filter aria-hidden="true" />
-          <SelectFilter
-            label="Все статусы"
-            values={Status.options.filter((s) =>
-              tab === 'В работе'
-                ? !['Отгружен', 'Отменён'].includes(s)
-                : tab === 'Выполнены'
-                  ? ['Отгружен', 'Оплачен', 'Частично оплачен'].includes(s)
-                  : s === 'Отменён',
-            )}
-            value={status}
-            change={filter}
-          />
-        </div>
-        <div className="row ordersToolbarActions">
-          {!!(productionOrders.length || pending.length) && (
-            <ProductionActions
-              key={d}
-              date={d}
-              orders={productionOrders}
-              blocked={!!pending.length}
-            />
-          )}
-          <a
-            className="btn primary shortAction"
-            title="Новый заказ"
-            aria-label="Новый заказ"
-            href={d ? '#/orders/new?date=' + d : '#/orders/new'}
+        <div className="ordersToolbarButtons">
+          <div
+            className={'auto ordersStatusFilter' + (status ? ' active' : '')}
+            title={status || 'Фильтр по статусу'}
           >
-            <Plus />
-            <span>Новый заказ</span>
-          </a>
+            <Filter aria-hidden="true" />
+            <SelectFilter
+              label="Все статусы"
+              values={Status.options.filter((s) =>
+                tab === 'В работе'
+                  ? !['Отгружен', 'Отменён'].includes(s)
+                  : tab === 'Выполнены'
+                    ? ['Отгружен', 'Оплачен', 'Частично оплачен'].includes(s)
+                    : s === 'Отменён',
+              )}
+              value={status}
+              change={filter}
+            />
+          </div>
+          <div className="row ordersToolbarActions">
+            {!!(productionOrders.length || pending.length) && (
+              <ProductionActions
+                key={d}
+                date={d}
+                orders={productionOrders}
+                blocked={!!pending.length}
+              />
+            )}
+            <a
+              className="btn primary shortAction"
+              title="Новый заказ"
+              aria-label="Новый заказ"
+              href={d ? '#/orders/new?date=' + d : '#/orders/new'}
+            >
+              <Plus />
+              <span>Новый заказ</span>
+            </a>
+          </div>
         </div>
-        <select
-          className="datePresetSelect"
-          aria-label="Период заявок"
-          value={datePreset}
-          onChange={(e) => {
-            if (e.target.value === 'today') set(undefined)
-            else if (e.target.value === 'tomorrow') set(tomorrow)
-            else if (e.target.value === 'all') set('')
-          }}
-        >
-          <option value="today">Сегодня</option>
-          <option value="tomorrow">Завтра</option>
-          <option value="all">Все даты</option>
-          {datePreset === 'custom' && <option value="custom">Выбранная дата</option>}
-        </select>
-        <select
-          className="orderTabSelect"
-          aria-label="Раздел заявок"
-          value={tab}
-          onChange={(e) => {
-            switchTo(e.target.value)
-            filter('')
-          }}
-        >
-          {tabOptions.map(({ name }) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <div className="ordersToolbarFilters">
+          <select
+            className="datePresetSelect"
+            aria-label="Период заявок"
+            value={datePreset}
+            onChange={(e) => {
+              if (e.target.value === 'today') set(undefined)
+              else if (e.target.value === 'tomorrow') set(tomorrow)
+              else if (e.target.value === 'all') set('')
+            }}
+          >
+            <option value="today">Сегодня</option>
+            <option value="tomorrow">Завтра</option>
+            <option value="all">Все даты</option>
+            {datePreset === 'custom' && <option value="custom">Выбранная дата</option>}
+          </select>
+          <select
+            className="orderTabSelect"
+            aria-label="Раздел заявок"
+            value={tab}
+            onChange={(e) => {
+              switchTo(e.target.value)
+              filter('')
+            }}
+          >
+            {tabOptions.map(({ name }) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       {!!cart?.lines.length && (
         <a href="#/orders/new" className="btn tint">
@@ -138,19 +150,25 @@ export function Orders() {
         <div className="row spread wrap">
           <div className="row dateSelect">
             <button
+              type="button"
               className="icon"
               aria-label="Предыдущий день"
               onClick={() => set(shiftDate(d || today, -1))}
             >
               <ChevronLeft />
             </button>
-            <input
-              type="date"
-              aria-label="Дата заявки"
-              value={d}
-              onChange={(e) => set(e.target.value)}
-            />
+            <label className="dateValue">
+              <CalendarDays aria-hidden="true" />
+              <span>{d ? shortDate(d) : 'Все даты'}</span>
+              <input
+                type="date"
+                aria-label="Дата заявки"
+                value={d}
+                onChange={(e) => set(e.target.value)}
+              />
+            </label>
             <button
+              type="button"
               className="icon"
               aria-label="Следующий день"
               onClick={() => set(shiftDate(d || today, 1))}
