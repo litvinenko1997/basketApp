@@ -555,6 +555,32 @@ input[type='checkbox'] {
   grid-column: 1/-1;
   grid-row: 2;
 }
+.modal .repeatToggle,
+.clientConfirmationActions .repeatToggle,
+.stack .repeatToggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 8px;
+}
+.modal .repeatToggle input,
+.clientConfirmationActions .repeatToggle input,
+.stack .repeatToggle input {
+  margin: 0;
+  align-self: center;
+}
+.modal .repeatToggle svg,
+.clientConfirmationActions .repeatToggle svg,
+.stack .repeatToggle svg {
+  flex: 0 0 auto;
+  align-self: center;
+}
 .clientOrderTotals {
   display: grid;
   gap: 7px;
