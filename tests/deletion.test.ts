@@ -254,6 +254,22 @@ test('График, перенос, пауза, заявки и пропуски
   ])
   expect(deliveryDates('2026-07-03', '2026-07-07', 3, false)).toEqual(['2026-07-03', '2026-07-06'])
 })
+test('Удаление сводной накладной не пересчитывает другие документы и заказы', () => {
+  const summaryInvoice = {
+    ...documentMeta(order),
+    id: 'summary-only',
+    kind: 'summary',
+    period: 'Всё время',
+  } as const
+  const snapshot = {
+    ...data,
+    invoices: [...data.invoices, summaryInvoice],
+  }
+  const removed = pruneBackup(snapshot, [{ kind: 'summary', id: 'summary-only' }])
+  expect(removed.invoices.some((invoice) => invoice.id === 'summary-only')).toBe(false)
+  expect(removed.orders).toHaveLength(1)
+  expect(removed.returns).toHaveLength(1)
+})
 test('Удаление акта, накладной, сводки и клиента не оставляет ссылок. Склад корректируется один раз', () => {
   const first = pruneBackup(data, [{ kind: 'return', id: 'a' }])
   expect(first.returns).toHaveLength(0)

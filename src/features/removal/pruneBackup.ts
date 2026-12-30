@@ -11,6 +11,15 @@ import { reconcileReturnCredits } from '@/entities/returns/reconcileReturnCredit
 export function pruneBackup(source: Backup, changes: Removal[]) {
   const data = structuredClone(source)
   const removed = new Set(changes.map((r) => r.kind + ':' + r.id))
+  if (
+    changes.every((change) => change.kind === 'summary' || change.kind === 'statement') &&
+    changes.length
+  ) {
+    data.invoices = data.invoices.filter(
+      (invoice) => !changes.some((change) => change.id === invoice.id),
+    )
+    return validateBackup(data)
+  }
   const orders = data.orders.filter(
     (o) => removed.has('client:' + o.clientId) || removed.has('order:' + o.id),
   )

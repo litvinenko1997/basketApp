@@ -9,8 +9,62 @@ import { repriceLine } from '@/entities/orders/repriceLine'
 import { attachPendingReturns } from '@/features/returns/attachPendingReturns'
 import { reconcileReturnCredits } from '@/entities/returns/reconcileReturnCredits'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
+import { Settings } from '@/types/Settings'
 export function validateBackup(input: unknown) {
-  const parsed = Backup.safeParse(input)
+  const normalized =
+    input && typeof input === 'object'
+      ? (() => {
+          const value = input as Record<string, unknown>
+          const settings = Settings.safeParse(value.settings)
+          const rawSettings =
+            value.settings && typeof value.settings === 'object'
+              ? (value.settings as Record<string, unknown>)
+              : {}
+          const normalizedSettings = Settings.parse({
+            id: 'profile',
+            invoiceShareTarget:
+              rawSettings.invoiceShareTarget === 'share' ||
+              rawSettings.invoiceShareTarget === 'telegram' ||
+              rawSettings.invoiceShareTarget === 'whatsapp' ||
+              rawSettings.invoiceShareTarget === 'max'
+                ? rawSettings.invoiceShareTarget
+                : undefined,
+            agent: typeof rawSettings.agent === 'string' ? rawSettings.agent : '',
+            monthlyGoal: typeof rawSettings.monthlyGoal === 'number' ? rawSettings.monthlyGoal : undefined,
+            inactivityDays:
+              typeof rawSettings.inactivityDays === 'number' ? rawSettings.inactivityDays : undefined,
+            productInactivityDays:
+              typeof rawSettings.productInactivityDays === 'number'
+                ? rawSettings.productInactivityDays
+                : undefined,
+            deductReturns:
+              typeof rawSettings.deductReturns === 'boolean'
+                ? rawSettings.deductReturns
+                : undefined,
+            commission:
+              typeof rawSettings.commission === 'number' ? rawSettings.commission : undefined,
+            minimumOrder:
+              typeof rawSettings.minimumOrder === 'number' ? rawSettings.minimumOrder : undefined,
+            mapProvider:
+              rawSettings.mapProvider === 'google' || rawSettings.mapProvider === 'yandex'
+                ? rawSettings.mapProvider
+                : undefined,
+            position: typeof rawSettings.position === 'string' ? rawSettings.position : undefined,
+            address: typeof rawSettings.address === 'string' ? rawSettings.address : undefined,
+            phone: typeof rawSettings.phone === 'string' ? rawSettings.phone : undefined,
+            company: typeof rawSettings.company === 'string' ? rawSettings.company : '',
+            inn: typeof rawSettings.inn === 'string' ? rawSettings.inn : '',
+            details: typeof rawSettings.details === 'string' ? rawSettings.details : '',
+          })
+          return {
+            ...value,
+            settings: settings.success
+              ? settings.data
+              : normalizedSettings,
+          }
+        })()
+      : input
+  const parsed = Backup.safeParse(normalized)
   if (!parsed.success)
     throw Error(
       'Неверный формат копии. Проверьте раздел ' + (parsed.error.issues[0]?.path.join('.') || 'basket'),
