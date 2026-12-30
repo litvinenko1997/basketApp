@@ -27,7 +27,12 @@ import { returnable } from '@/entities/orders/returnable'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { CourierTrackingAction } from '@/features/orders/CourierTrackingAction'
+import { useState } from 'react'
+import { Modal } from '@/shared/ui/Modal'
+import { Choice } from '@/shared/ui/Choice'
+import { cancellationReasons } from '@/entities/orders/cancellationReasons'
 export function OrderDetails({ id }: { id: string }) {
+  const [cancellationOpen, setCancellationOpen] = useState(false)
   const { clients, orders, products, returns, today } = useData(),
     o = orders.find((v) => v.id === id)
   if (!o) return <Empty text="Заявка не найдена" />
@@ -85,6 +90,9 @@ export function OrderDetails({ id }: { id: string }) {
           </p>
           {client && <ClientActions client={client} order={false} />}
         </div>
+        {o.status === 'Отменён' && o.cancellationReason && (
+          <p className="warning">Причина отмены · {o.cancellationReason}</p>
+        )}
         <div className="orderMetaPanel">
           <OrderTimeline order={o} />
           <dl className="facts horizontal orderPaymentMeta">
@@ -152,15 +160,12 @@ export function OrderDetails({ id }: { id: string }) {
               <Copy />
             </button>
           )}
-          {canEdit && !shipped && !o.paid && (
+          {!shipped && !o.paid && o.status !== 'Отменён' && (
             <button
               className="icon danger"
               title="Отменить заказ"
               aria-label="Отменить заказ"
-              onClick={() => {
-                if (confirm('Отменить заказ? Складской резерв будет снят.'))
-                  void task(() => saveOrder({ ...o, status: 'Отменён' }, o, 'cancel'), 'Заказ отменён')
-              }}
+              onClick={() => setCancellationOpen(true)}
             >
               <Ban />
             </button>
@@ -246,6 +251,39 @@ export function OrderDetails({ id }: { id: string }) {
           <CreditList order={o} />
           <PaymentHistory order={o} />
         </section>
+      )}
+      {cancellationOpen && (
+        <Modal title="Отменить заявку" close={() => setCancellationOpen(false)}>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const reason = String(new FormData(event.currentTarget).get('cancellationReason') ?? '').trim()
+              if (!reason) return
+              setCancellationOpen(false)
+              void task(
+                () =>
+                  saveOrder(
+                    { ...o, status: 'Отменён', cancellationReason: reason },
+                    o,
+                    'cancel',
+                  ),
+                'Заявка отменена',
+              )
+            }}
+          >
+            <small>Складской резерв будет снят.</small>
+            <Choice
+              name="cancellationReason"
+              label="Причина отмены *"
+              required
+              options={[...cancellationReasons]}
+            />
+            <button className="danger" type="submit">
+              Отменить заявку
+            </button>
+          </form>
+        </Modal>
       )}
     </div>
   )

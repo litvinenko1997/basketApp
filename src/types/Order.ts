@@ -46,6 +46,7 @@ export const Order = z
       })
       .strict()
       .optional(),
+    cancellationReason: z.string().trim().max(500).optional(),
     comment: z.string(),
   })
   .strict()

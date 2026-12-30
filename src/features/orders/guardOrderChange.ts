@@ -24,7 +24,7 @@ export function guardOrderChange(order: Order, previous: Order | undefined, acti
     previous.status === 'Отменён'
   )
     throw Error('Заявка недоступна для изменения')
-  if ((action === 'edit' || action === 'cancel') && !editable(previous))
+  if (action === 'edit' && !editable(previous))
     throw Error('Состав и дату заявки можно менять только в день создания')
   if (action === 'edit') {
     if (
@@ -55,4 +55,6 @@ export function guardOrderChange(order: Order, previous: Order | undefined, acti
     throw Error('Заказ уже подтверждён')
   if (action === 'cancel' && (previous.paid || shipmentDay(previous) || order.status !== 'Отменён'))
     throw Error('Отгруженный или оплаченный заказ нельзя отменить')
+  if (action === 'cancel' && !order.cancellationReason?.trim())
+    throw Error('Укажите причину отмены заявки')
 }

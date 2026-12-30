@@ -14,7 +14,6 @@ import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { Check, Repeat } from 'lucide-react'
 import { saveOrder } from '@/features/orders/saveOrder'
 import { task } from '@/shared/lib/task'
-import { RemoveButton } from '@/features/removal/RemoveButton'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const { returns } = useData()
   const date = shipmentDay(o),
@@ -80,7 +79,6 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
           )}
         <InvoiceMessage client={client} order={o} />
         {posted(o) && <SettlementAction order={o} compact />}
-        <RemoveButton kind="order" id={o.id} />
       </div>
     </article>
   )

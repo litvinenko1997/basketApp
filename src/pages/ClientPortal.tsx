@@ -69,6 +69,7 @@ type ClientOrderPreview = {
   comment: string
   adjustment?: number
   returnCredit?: number
+  cancellationReason?: string
   document?: Order
   documentReturns?: ReturnRecord[]
 }
@@ -650,6 +651,7 @@ export function ClientPortal() {
                                 comment: order.comment,
                                 adjustment: order.adjustment,
                                 returnCredit: order.returnCredit,
+                                cancellationReason: order.cancellationReason,
                                 document: order,
                                 documentReturns: returns,
                               })
@@ -662,6 +664,9 @@ export function ClientPortal() {
                               <small aria-label="Повторяющаяся заявка">
                                 <Repeat size={14} /> Повтор · каждые {order.repeat.step} дн.
                               </small>
+                            )}
+                            {order.status === 'Отменён' && order.cancellationReason && (
+                              <small className="warning">Причина отмены · {order.cancellationReason}</small>
                             )}
                           </button>
                           <div className="clientOrderCardStatus">
@@ -1047,6 +1052,9 @@ export function ClientPortal() {
             <Tag value={orderPreview.status} />
             <p>Доставка · {shortDate(orderPreview.deliveryDate)}</p>
             {orderPreview.address && <p>Адрес · {orderPreview.address}</p>}
+            {orderPreview.status === 'Отменена' && orderPreview.cancellationReason && (
+              <p className="warning">Причина отмены · {orderPreview.cancellationReason}</p>
+            )}
             <section className="panel stack docCard">
               <div className="row spread">
                 <h2>Состав заказа</h2>
