@@ -1,7 +1,8 @@
 import type { Client } from '@/types/Client'
-import { Navigation, Phone, Plus } from 'lucide-react'
+import { Navigation, Plus } from 'lucide-react'
 import { useData } from '@/shared/db/useData'
 import { routeUrl } from '@/features/clients/routeUrl'
+import { PhoneAction } from '@/shared/ui/PhoneAction'
 export function ClientActions({ client: c, order = true }: { client: Client; order?: boolean }) {
   const { settings } = useData()
   return (
@@ -19,14 +20,7 @@ export function ClientActions({ client: c, order = true }: { client: Client; ord
         </a>
       )}
       {c.phone && (
-        <a
-          className="icon"
-          title="Позвонить"
-          href={'tel:' + c.phone.replace(/[^\d+]/g, '')}
-          aria-label="Позвонить"
-        >
-          <Phone />
-        </a>
+        <PhoneAction phone={c.phone} />
       )}
       {order && (
         <a

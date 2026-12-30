@@ -9,13 +9,21 @@ import { sum } from '@/shared/lib/sum'
 import { makePeriod } from '@/shared/lib/makePeriod'
 import { within } from '@/shared/lib/within'
 import { clientTitle } from '@/entities/clients/clientTitle'
+import { useClientReturnRequests } from '@/features/clients/useClientReturnRequests'
+import { Tag } from '@/shared/ui/Tag'
+import { shortDate } from '@/shared/lib/shortDate'
+import { LineList } from '@/entities/orders/LineList'
 export function Returns() {
-  const { returns, clients, today } = useData()
+  const { returns, clients, orders, products, today } = useData()
   const buyers = new Map(clients.map((c) => [c.id, c]))
   const [q, search] = useState(''),
     [p, set] = useState(makePeriod('Всё время', today)),
     [id, choose] = useState(''),
     [type, kind] = useState('')
+  const { requests: clientRequests, error: clientRequestsError } = useClientReturnRequests()
+  const pendingClientRequests = clientRequests.filter(
+    (request) => !returns.some((record) => record.id === request.id),
+  )
   const records = returns.filter(
     (r) =>
       within(r.date, p.mode === 'Период' ? p : makePeriod(p.mode, today)) &&
@@ -35,6 +43,61 @@ export function Returns() {
   )
   return (
     <div className="stack returnsPage">
+      {clientRequestsError && (
+        <p className="notice" role="alert">
+          Не удалось обновить заявки клиентов: {clientRequestsError}
+        </p>
+      )}
+      {!!pendingClientRequests.length && (
+        <section className="panel stack">
+          <h2>Заявки клиентов на возврат · {pendingClientRequests.length}</h2>
+          {pendingClientRequests.map((request) => {
+            const buyer = buyers.get(request.clientId)
+            const order = orders.find((item) => item.id === request.orderId)
+            const lines =
+              order?.lines.flatMap((line) => {
+                const item = request.items.find((entry) => entry.productId === line.productId)
+                return item
+                  ? [
+                      {
+                        ...line,
+                        qty: item.qty,
+                        lineTotal: (line.lineTotal * item.qty) / line.qty,
+                      },
+                    ]
+                  : []
+              }) ?? []
+            return (
+              <article className="panel stack" key={request.id}>
+                <div className="row spread wrap">
+                  <b>{buyer ? clientTitle(buyer) : request.clientId}</b>
+                  <Tag value="Ожидает подтверждения" />
+                </div>
+                <small>
+                  Накладная {order?.number ?? request.orderId} ·{' '}
+                  {shortDate(request.createdAt.slice(0, 10))}
+                </small>
+                <div className="row wrap">
+                  <Tag value={request.resolution} />
+                  <Tag value={request.reason} />
+                </div>
+                {request.comment && <p>{request.comment}</p>}
+                {lines.length ? (
+                  <LineList lines={lines} products={products} editable={false} />
+                ) : (
+                  <p className="notice">Позиции заявки не найдены в исходной накладной.</p>
+                )}
+                <a
+                  className="btn primary"
+                  href={`#/returns/new/${request.orderId}?clientReturn=${encodeURIComponent(request.id)}`}
+                >
+                  Проверить и оформить возврат
+                </a>
+              </article>
+            )
+          })}
+        </section>
+      )}
       <div className="row wrap toolbar slimTools">
         <Search value={q} change={search} placeholder="Поиск" />
         <select

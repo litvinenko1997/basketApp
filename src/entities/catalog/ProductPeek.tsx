@@ -8,10 +8,12 @@ export function ProductPeek({
   product,
   subtitle,
   title,
+  editable = true,
 }: {
   product: Product
   subtitle?: string
   title?: string
+  editable?: boolean
 }) {
   const [visible, show] = useState(false)
   return (
@@ -32,14 +34,16 @@ export function ProductPeek({
         <Modal title="О товаре" close={() => show(false)}>
           <ProductInfo product={product} />
           <div className="formActions">
-            <a
-              className="icon"
-              title="Изменить товар"
-              aria-label="Изменить товар"
-              href={'#/catalog/edit/' + product.id}
-            >
-              <Edit3 />
-            </a>
+            {editable && (
+              <a
+                className="icon"
+                title="Изменить товар"
+                aria-label="Изменить товар"
+                href={'#/catalog/edit/' + product.id}
+              >
+                <Edit3 />
+              </a>
+            )}
             <button type="button" className="primary" onClick={() => show(false)}>
               Вернуться
             </button>

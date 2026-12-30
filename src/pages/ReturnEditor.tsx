@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { remaining } from '@/entities/orders/remaining'
 import { returnLine } from '@/entities/orders/returnLine'
@@ -13,6 +13,7 @@ import { Empty } from '@/shared/ui/Empty'
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { round } from '@/shared/lib/round'
 import { returnable } from '@/entities/orders/returnable'
+import { returnEligibility } from '@/entities/orders/returnEligibility'
 import { linkedReturn } from '@/entities/orders/linkedReturn'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { Choice } from '@/shared/ui/Choice'
@@ -23,6 +24,9 @@ import { posted } from '@/entities/orders/posted'
 import { SearchablePicker } from '@/shared/ui/SearchablePicker'
 import type { Order } from '@/types/Order'
 import { notify } from '@/shared/lib/notify'
+import { requestClientReturnInbox } from '@/features/clients/requestClientReturnInbox'
+import { acknowledgeClientReturn } from '@/features/clients/acknowledgeClientReturn'
+import type { ClientReturnRequest } from '@/types/ClientReturnRequest'
 export function ReturnEditor({
   param,
   delivery,
@@ -33,6 +37,11 @@ export function ReturnEditor({
   edit?: boolean
 }) {
   const { clients, orders, returns, settings, today, products } = useData()
+  const clientRequestId =
+    new URLSearchParams(location.hash.split('?')[1] ?? '').get('clientReturn') ?? ''
+  const [clientRequest, setClientRequest] = useState<ClientReturnRequest>()
+  const [requestLoading, setRequestLoading] = useState(!!clientRequestId)
+  const [requestError, setRequestError] = useState('')
   const [previous] = useState(edit ? returns.find((r) => r.id === param) : undefined)
   const source = !edit ? orders.find((o) => o.id === param) : undefined
   const currentDeliveryOrder = delivery
@@ -68,12 +77,48 @@ export function ReturnEditor({
       ),
     ),
     [photo, picture] = useState(previous?.photo ?? ''),
-    [restock, receive] = useState(previous?.restock ?? true)
+    [restock, receive] = useState(previous?.restock ?? true),
+    [comment, setComment] = useState(previous?.comment ?? '')
+  useEffect(() => {
+    if (!clientRequestId) return
+    let active = true
+    void requestClientReturnInbox()
+      .then((requests) => {
+        const request = requests.find((item) => item.id === clientRequestId)
+        if (!request) throw Error('Заявка на возврат не найдена или уже обработана')
+        if (!active) return
+        setClientRequest(request)
+        choose(request.clientId)
+        select(request.orderId)
+        set(Object.fromEntries(request.items.map((item) => [
+          JSON.stringify([request.orderId, item.productId]),
+          item.qty,
+        ])))
+        resolve(request.resolution)
+        setComment(request.comment)
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setRequestError(
+            error instanceof Error ? error.message : 'Не удалось загрузить заявку на возврат',
+          )
+      })
+      .finally(() => {
+        if (active) setRequestLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [clientRequestId])
   if (edit && !previous) return <Empty text="Акт не найден" />
   const c = clients.find((c) => c.id === clientId),
     date = previous?.date ?? today
   const history = returns.filter((r) => r.id !== previous?.id)
   const available = orders.filter((o) => returnable(o, clientId, date))
+  const hasShippedOrder = orders.some((o) => {
+    const shipped = shipmentDay(o)
+    return o.clientId === clientId && !!shipped && shipped <= date
+  })
   const settlementTargets = orders
     .filter(
       (o) =>
@@ -94,13 +139,21 @@ export function ReturnEditor({
         o,
         l,
         key: JSON.stringify([o.id, l.productId]),
+        eligibility: returnEligibility(l, shipmentDay(o)!, date),
         max: remaining(o.id, l, history).qty,
         other:
           remaining(o.id, l, history).qty > 0 ? undefined : linkedReturn(history, o.id, l.productId),
       })),
     )
   const lines = options
-    .filter((x) => !x.other && qty[x.key] > 0 && Number.isInteger(qty[x.key]) && qty[x.key] <= x.max)
+    .filter(
+      (x) =>
+        x.eligibility.eligible &&
+        !x.other &&
+        qty[x.key] > 0 &&
+        Number.isInteger(qty[x.key]) &&
+        qty[x.key] <= x.max,
+    )
     .map((x) => returnLine(x.o.id, x.l, qty[x.key], history))
   const restricted =
     c?.exchange === false ||
@@ -113,6 +166,16 @@ export function ReturnEditor({
     resolution === 'Скидка'
       ? round(percent ? (settlementTarget ? (Number(discount) * initial) / 100 : 0) : Number(discount))
       : 0
+  if (requestLoading) return <div className="loading">Загружаем заявку на возврат…</div>
+  if (clientRequestId && !clientRequest)
+    return (
+      <section className="panel stack" role="alert">
+        <p>{requestError || 'Заявка на возврат недоступна.'}</p>
+        <a className="btn" href="#/returns">
+          К возвратам
+        </a>
+      </section>
+    )
   return (
     <form
       className="stack editor returnForm"
@@ -122,10 +185,10 @@ export function ReturnEditor({
         if (!multi && !selected) return notify('Выберите накладную', true)
         if (!lines.length) return notify('Выберите товары к возврату', true)
         const data = new FormData(e.currentTarget),
-          id = previous?.id ?? crypto.randomUUID()
+          id = previous?.id ?? clientRequestId ?? crypto.randomUUID()
         void task(
-          () =>
-            saveReturn(
+          async () => {
+            await saveReturn(
               {
                 id,
                 number: previous?.number ?? 'В-' + id.slice(0, 6).toUpperCase(),
@@ -139,7 +202,7 @@ export function ReturnEditor({
                 ...(deliveryMode === 'standalone' ? { deliveryDate } : {}),
                 ...(deliveryMode === 'delivered' ? { deliveredOn: previous?.deliveredOn ?? today } : {}),
                 reason: String(data.get('reason') ?? ''),
-                comment: String(data.get('comment')),
+                comment,
                 photo,
                 lines,
                 total,
@@ -149,7 +212,19 @@ export function ReturnEditor({
                 restock,
               },
               previous,
-            ),
+            )
+            if (clientRequestId) {
+              try {
+                await acknowledgeClientReturn(clientRequestId)
+              } catch (error) {
+                notify(
+                  'Акт сохранён, но заявку клиента не удалось убрать из очереди. ' +
+                    (error instanceof Error ? error.message : ''),
+                  true,
+                )
+              }
+            }
+          },
           previous ? 'Возврат обновлён' : 'Акт возврата сохранён',
           'returns/' + id,
         )
@@ -157,6 +232,12 @@ export function ReturnEditor({
     >
       <section className="panel stack">
         <h2>Исходная продажа</h2>
+        {clientRequest && (
+          <div className="notice">
+            Заявка от клиента · {clientRequest.reason} · {clientRequest.resolution}. Проверьте
+            позиции и оформите акт возврата.
+          </div>
+        )}
         <div className="fields">
           <SearchablePicker
             label="Клиент *"
@@ -301,7 +382,7 @@ export function ReturnEditor({
       <section className="panel stack">
         <h2>Товары к возврату</h2>
         <div className="returnRows">
-          {options.map(({ l, key, max, other }) => (
+          {options.map(({ l, key, max, other, eligibility }) => (
             <div className="item refundLine" key={key}>
               <div className="grow">
                 <b>{l.name}</b>
@@ -310,7 +391,12 @@ export function ReturnEditor({
                     .filter(Boolean)
                     .join(' · ')}
                 </small>
-                {other ? (
+                {!eligibility.eligible ? (
+                  <small>
+                    Доступно для возврата с{' '}
+                    {eligibility.availableDate ? shortDate(eligibility.availableDate) : ''}
+                  </small>
+                ) : other ? (
                   <a className="link" href={'#/returns/edit/' + other.id}>
                     Уже в акте № {other.number} · изменить <ChevronRight />
                   </a>
@@ -321,12 +407,12 @@ export function ReturnEditor({
                   </small>
                 )}
               </div>
-              {!other && (
+              {!other && eligibility.eligible && (
                 <div className="counter">
                   <button
                     type="button"
                     aria-label="Уменьшить возврат"
-                    disabled={!qty[key]}
+                    disabled={!qty[key] || !eligibility.eligible}
                     onClick={() => set({ ...qty, [key]: qty[key] - 1 })}
                   >
                     <Minus />
@@ -340,12 +426,13 @@ export function ReturnEditor({
                     max={max}
                     value={qty[key] || ''}
                     placeholder="0"
+                    disabled={!eligibility.eligible}
                     onChange={(e) => set({ ...qty, [key]: Number(e.target.value) })}
                   />
                   <button
                     type="button"
                     aria-label="Увеличить возврат"
-                    disabled={qty[key] >= max}
+                    disabled={!eligibility.eligible || qty[key] >= max}
                     onClick={() => set({ ...qty, [key]: (qty[key] || 0) + 1 })}
                   >
                     <Plus />
@@ -360,7 +447,9 @@ export function ReturnEditor({
                 !c
                   ? 'Выберите клиента'
                   : !available.length
-                    ? 'У клиента ещё нет отгруженных заказов'
+                    ? hasShippedOrder
+                      ? 'Срок хранения товаров в отгрузках ещё не истёк'
+                      : 'У клиента ещё нет отгруженных заказов'
                     : 'Выберите накладную'
               }
             />
@@ -386,7 +475,8 @@ export function ReturnEditor({
             name="reason"
             label="Причина возврата *"
             required
-            initial={previous?.reason}
+            key={clientRequest?.id ?? 'return-reason'}
+            initial={previous?.reason ?? clientRequest?.reason}
             options={[
               'Брак',
               'Повреждение упаковки',
@@ -458,7 +548,7 @@ export function ReturnEditor({
         </label>
         <label>
           Комментарий
-          <textarea name="comment" defaultValue={previous?.comment} />
+          <textarea name="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
         </label>
         {resolution !== 'Обмен' && (
           <small>

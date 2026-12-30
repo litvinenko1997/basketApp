@@ -66,7 +66,12 @@ export function Shell() {
         } as Record<string, string>
       )[active.key] ?? active.label)
     : active.label
-  const count = orders.filter((o) => o.date === today && isOpen(o)).length
+  const count = orders.filter(
+    (o) =>
+      (o.date === today && isOpen(o)) ||
+      (o.status === 'Черновик' &&
+        o.comment === 'Заявка отправлена клиентом через личный кабинет'),
+  ).length
   const badge =
     visitQueue(clients, orders, today).length ||
     products.some((p) => p.active && inventoryFlag(p, today)) ||

@@ -196,6 +196,9 @@
     margin: 0;
     gap: 0;
   }
+  .clientShell nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   nav a {
     border-radius: 0;
     font-size: 11px;

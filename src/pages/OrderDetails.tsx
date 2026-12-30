@@ -28,7 +28,7 @@ import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmoun
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { RemoveButton } from '@/features/removal/RemoveButton'
 export function OrderDetails({ id }: { id: string }) {
-  const { clients, orders, returns, today } = useData(),
+  const { clients, orders, products, returns, today } = useData(),
     o = orders.find((v) => v.id === id)
   if (!o) return <Empty text="Заявка не найдена" />
   const due = outstanding(o, returns),
@@ -172,7 +172,7 @@ export function OrderDetails({ id }: { id: string }) {
           <h2>Состав заказа</h2>
           <small>{o.lines.length} поз.</small>
         </div>
-        <LineList lines={o.lines} />
+        <LineList lines={o.lines} products={products} />
         {o.comment && <p>{o.comment}</p>}
         {!!o.adjustment && (
           <div className="row spread">

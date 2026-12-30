@@ -351,6 +351,225 @@ input[type='checkbox'] {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
+.clientPortal {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 18px;
+  padding: 24px;
+  text-align: left;
+  background: #f6f7fb;
+}
+.clientPortal p {
+  color: var(--dim);
+}
+.clientPortalContent {
+  width: min(100%, 900px);
+  margin: 0 auto;
+}
+.clientPortalHeader,
+.clientHistoryCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.clientPortalHeader h1,
+.clientHistoryCardHeader h3 {
+  margin: 0;
+}
+.clientHistorySection {
+  margin-top: 24px;
+}
+.clientHistoryList {
+  display: grid;
+  gap: 12px;
+}
+.clientHistoryCard {
+  padding: 16px;
+  border: 1px solid #e4e7ee;
+  border-radius: 14px;
+  background: #fff;
+}
+.clientHistoryCard ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+}
+.clientHistoryCard p {
+  margin: 10px 0;
+}
+.clientOrderListHeading h2 {
+  margin: 0;
+}
+.clientOrderCard {
+  display: grid;
+  gap: 12px;
+}
+.clientOrderCardHeading {
+  align-items: flex-start;
+  gap: 12px;
+}
+.clientOrderCardHeading h3 {
+  margin: 0 0 4px;
+}
+.clientOrderTitle {
+  display: grid;
+  justify-items: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.clientOrderTitle:hover {
+  background: transparent;
+  color: var(--violet);
+}
+.clientOrderTitle h3 {
+  margin: 0 0 4px;
+}
+.clientOrderCardStatus {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  text-align: right;
+}
+.clientOrderCard ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.clientOrderCard li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.clientOrderCard li > span {
+  min-width: 0;
+}
+.clientOrderCard li > b {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.clientOrderCardActions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.shell .content .clientOrderCardActions > .icon:not(.peek, .zoomThumb) {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.clientOrderReturns {
+  display: grid;
+  gap: 4px;
+  color: var(--dim);
+}
+.clientOrderReturns small {
+  color: inherit;
+}
+.clientCatalogToolbar,
+.clientCatalogToolbar .search {
+  width: 100%;
+  min-width: 0;
+}
+.clientCatalogToolbar .search {
+  max-width: none;
+}
+.shell .content .panel .formActions.clientProductDetailActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shell .content .panel .formActions.clientProductDetailActions > :is(a, button):not(.icon) {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  padding-inline: 6px;
+}
+.clientRequestNotice {
+  margin: 0;
+}
+.clientProductQuantity {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 11px;
+}
+.clientProductQuantity .clientQuantityStep {
+  width: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--violet);
+}
+.clientProductQuantity .clientQuantityStep:hover {
+  background: #fff9;
+  border-color: transparent;
+}
+.clientProductQuantity b {
+  min-width: 30px;
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: center;
+}
+.clientOrderActions {
+  display: grid;
+  gap: 12px;
+}
+.clientOrderActions .primary {
+  width: 100%;
+}
+.clientOrderTotals {
+  display: grid;
+  gap: 7px;
+}
+.clientOrderTotals p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.clientOrderTotals small {
+  color: var(--dim);
+}
+.clientDeliveryDate {
+  margin: 0;
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--tint);
+  color: var(--violet) !important;
+  font-weight: 700;
+  text-align: center;
+}
+.clientConfirmationItems {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+.clientConfirmationActions {
+  display: grid;
+  gap: 8px;
+}
+.clientConfirmationActions > button {
+  width: 100%;
+}
 .showcase {
   position: relative;
   isolation: isolate;

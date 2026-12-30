@@ -2,12 +2,14 @@ import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { localUserDatabase } from './scripts/localUserDatabase'
 
 export default defineConfig({
   base: './',
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     react(),
+    localUserDatabase(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',

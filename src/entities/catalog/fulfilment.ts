@@ -5,7 +5,10 @@ export function fulfilment(line: Line, product: Product | undefined, date: strin
   if (!product) return line
   const produced = product.stockMode === 'daily' ? date : product.produced
   const expires =
-    product.expires || (produced && product.shelfDays ? shiftDate(produced, product.shelfDays) : '')
+    product.expires ||
+    ((produced || date) && product.shelfDays
+      ? shiftDate(produced || date, product.shelfDays)
+      : '')
   return {
     ...line,
     daily: product.stockMode === 'daily',

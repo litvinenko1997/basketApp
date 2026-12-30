@@ -1,4 +1,3 @@
-import { stockLabel } from '@/entities/catalog/stockLabel'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useData } from '@/shared/db/useData'
@@ -12,11 +11,9 @@ import { SelectFilter } from '@/shared/ui/SelectFilter'
 import { Plus, ShoppingBasket, Download, Upload, ArrowDownUp } from 'lucide-react'
 import { matches } from '@/shared/lib/matches'
 import { money } from '@/shared/lib/money'
-import { shortDate } from '@/shared/lib/shortDate'
-import { ProductImage } from '@/entities/catalog/ProductImage'
-import { Tag } from '@/shared/ui/Tag'
 import { Empty } from '@/shared/ui/Empty'
 import { task } from '@/shared/lib/task'
+import { ProductCard } from '@/entities/catalog/ProductCard'
 export function Catalog() {
   const { products, today } = useData(),
     cart = useLiveQuery(getCart, [])
@@ -105,47 +102,23 @@ export function Catalog() {
           const status = inventoryFlag(p, today)
           const line = cart?.lines.find((l) => l.productId === p.id)
           return (
-            <article key={p.id} className="panel productCard stack">
-              <a href={'#/catalog/' + p.id} className="row productLink">
-                <ProductImage product={p} />
-                <div className="grow">
-                  <div className="row productHeading">
-                    <h3>{p.name}</h3>
-                    <span className="tag blue">{p.exchange === false ? 'Без обмена' : 'Обмен'}</span>
-                  </div>
-                  <small className="productCategory">
-                    {[p.category, p.sku].filter(Boolean).join(' · ')}
-                  </small>
-                </div>
-              </a>
-              <div className="row spread wrap productInventory">
-                <small>
-                  {stockLabel(p)} · по {p.pack}
-                </small>
-                {status && <Tag value={status} />}
-                {!!p.shelfDays && !p.expires && (
-                  <small>Хранение · {p.shelfDays} дн.</small>
-                )}
-                {p.expires && <small>Годен до {shortDate(p.expires)}</small>}
-              </div>
-              <div className="row spread">
-                <h2>
-                  {money(p.price)} <small>/ {p.unit}</small>
-                </h2>
-                <button
-                  className="tint"
-                  disabled={
-                    !p.active ||
-                    status === 'Просрочено' ||
-                    (p.stockMode === 'tracked' && p.stock < (line?.qty ?? 0) + p.pack)
-                  }
-                  onClick={() => void task(() => addToCart(p), 'Добавлено в черновик')}
-                >
-                  <Plus />
-                  {line ? line.qty + ' ' + p.unit : 'В заказ'}
-                </button>
-              </div>
-            </article>
+            <ProductCard key={p.id} product={p} status={status}>
+              <h2>
+                {money(p.price)} <small>/ {p.unit}</small>
+              </h2>
+              <button
+                className="tint"
+                disabled={
+                  !p.active ||
+                  status === 'Просрочено' ||
+                  (p.stockMode === 'tracked' && p.stock < (line?.qty ?? 0) + p.pack)
+                }
+                onClick={() => void task(() => addToCart(p), 'Добавлено в черновик')}
+              >
+                <Plus />
+                {line ? line.qty + ' ' + p.unit : 'В заказ'}
+              </button>
+            </ProductCard>
           )
         })}
       </div>

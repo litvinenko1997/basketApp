@@ -5,6 +5,7 @@ import { task } from '@/shared/lib/task'
 import { Settings } from '@/types/Settings'
 import { signOut } from '@/features/auth/signOut'
 import { changePassword } from '@/features/auth/changePassword'
+import { removeAuthWhitespace } from '@/features/auth/removeAuthWhitespace'
 import { SalesSettings } from '@/features/orders/SalesSettings'
 import { BackupPanel } from '@/features/sync/BackupPanel'
 
@@ -120,7 +121,16 @@ export function Profile({ anchor }: { anchor?: string }) {
             >
               <label className="wide">
                 Текущий пароль
-                <input name="old" type="password" autoComplete="current-password" required />
+                <input
+                  name="old"
+                  type="password"
+                  autoComplete="current-password"
+                  maxLength={128}
+                  onInput={(e) => {
+                    e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
+                  }}
+                  required
+                />
               </label>
               <label>
                 Новый пароль
@@ -130,6 +140,10 @@ export function Profile({ anchor }: { anchor?: string }) {
                   autoComplete="new-password"
                   required
                   minLength={8}
+                  maxLength={128}
+                  onInput={(e) => {
+                    e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
+                  }}
                   placeholder="Не менее 8 символов"
                 />
               </label>
@@ -140,6 +154,10 @@ export function Profile({ anchor }: { anchor?: string }) {
                   type="password"
                   autoComplete="new-password"
                   minLength={8}
+                  maxLength={128}
+                  onInput={(e) => {
+                    e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
+                  }}
                   required
                 />
               </label>

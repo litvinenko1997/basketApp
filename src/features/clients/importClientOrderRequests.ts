@@ -1,0 +1,59 @@
+import type { Data } from '@/types/Data'
+import type { Cart } from '@/types/Cart'
+import { db } from '@/shared/db/db'
+import { makeOrder } from '@/features/orders/makeOrder'
+import { saveOrder } from '@/features/orders/saveOrder'
+import { snapshotLine } from '@/entities/orders/snapshotLine'
+import { paymentTerm } from '@/entities/orders/paymentTerm'
+import { requestClientOrderInbox } from './requestClientOrderInbox'
+import { acknowledgeClientOrder } from './acknowledgeClientOrder'
+import { notify } from '@/shared/lib/notify'
+
+const failedRequests = new Map<string, string>()
+
+export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'products' | 'settings'>) {
+  const requests = await requestClientOrderInbox()
+  for (const request of requests) {
+    try {
+      const previous = await db.orders.get(request.id)
+      if (previous && previous.status !== 'Черновик') {
+        await acknowledgeClientOrder(request.id)
+        failedRequests.delete(request.id)
+        continue
+      }
+      const client = data.clients.find((item) => item.id === request.clientId)
+      if (!client) throw Error('Карточка клиента не найдена')
+      const lines = request.items.map((item) => {
+        const product = data.products.find((candidate) => candidate.id === item.productId)
+        if (!product?.active) throw Error('Товар больше недоступен в каталоге')
+        if (item.qty % product.pack) throw Error('Проверьте кратность упаковки')
+        return snapshotLine(product, item.qty)
+      })
+      const cart: Cart = {
+        clientId: client.id,
+        date: request.deliveryDate,
+        term: paymentTerm(client),
+        days: client.days,
+        discount: 0,
+        comment: 'Заявка отправлена клиентом через личный кабинет',
+        lines,
+      }
+      const order = makeOrder(cart, client, data.settings, previous?.status ?? 'Черновик', previous)
+      await saveOrder({
+        ...order,
+        id: request.id,
+        number: previous?.number ?? 'З-' + request.id.slice(0, 6).toUpperCase(),
+        created: previous?.created ?? request.createdAt,
+      }, previous)
+      await acknowledgeClientOrder(request.id)
+      notify(previous ? 'Заявка клиента обновлена' : 'Новая заявка клиента добавлена в раздел «Заявки»')
+      failedRequests.delete(request.id)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Не удалось создать заявку'
+      if (failedRequests.get(request.id) !== message) {
+        notify('Заявка клиента не добавлена в список: ' + message, true)
+        failedRequests.set(request.id, message)
+      }
+    }
+  }
+}

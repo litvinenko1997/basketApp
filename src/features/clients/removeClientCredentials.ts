@@ -1,0 +1,26 @@
+import { db } from '@/shared/db/db'
+import { deleteClientAccount } from './deleteClientAccount'
+import { getUserAccounts } from './getUserAccounts'
+import { saveClientAccount } from './saveClientAccount'
+import { saveClientDatabase } from './saveClientDatabase'
+
+export async function removeClientCredentials(clientId: string) {
+  const account = import.meta.env.DEV
+    ? (await getUserAccounts()).find((user) => user.role === 'user' && user.clientId === clientId)
+    : undefined
+  const database = import.meta.env.DEV
+    ? await deleteClientAccount(clientId, { preserveData: true })
+    : undefined
+  try {
+    const updated = await db.clients.update(clientId, {
+      portalLogin: undefined,
+      portalPassword: undefined,
+      portalCreatedAt: undefined,
+    })
+    if (!updated) throw Error('Клиент не найден')
+  } catch (error) {
+    if (account?.role === 'user') await saveClientAccount(account)
+    if (database) await saveClientDatabase(database)
+    throw error
+  }
+}

@@ -7,19 +7,21 @@ import { Login } from '@/pages/Login'
 import { Shell } from '@/app/Shell'
 import { Toast } from '@/shared/ui/Toast'
 import { day } from '@/shared/lib/day'
+import { ClientPortal } from '@/pages/ClientPortal'
+import { useClientDatabaseSync } from '@/features/clients/useClientDatabaseSync'
+import { useClientOrderInbox } from '@/features/clients/useClientOrderInbox'
 export function App() {
-  const [logged, setLogged] = useState(localStorage.getItem('basket.session') === 'admin')
+  const [session, setSession] = useState(localStorage.getItem('basket.session') ?? '')
   const [today, setToday] = useState(day())
   const [online, setOnline] = useState(navigator.onLine)
-  useNightlyBackup()
+  const admin = session === 'admin'
+  useNightlyBackup(admin)
   useEffect(() => {
     const abort = new AbortController()
     for (const event of ['basket:auth', 'storage'])
-      window.addEventListener(
-        event,
-        () => setLogged(localStorage.getItem('basket.session') === 'admin'),
-        { signal: abort.signal },
-      )
+      window.addEventListener(event, () => setSession(localStorage.getItem('basket.session') ?? ''), {
+        signal: abort.signal,
+      })
     for (const event of ['online', 'offline', 'focus', 'pageshow'])
       window.addEventListener(
         event,
@@ -35,11 +37,15 @@ export function App() {
       clearInterval(timer)
     }
   }, [])
-  const data = useLiveQuery(async () => (logged ? readData() : null), [logged])
+  const data = useLiveQuery(async () => (admin ? readData() : null), [admin])
+  useClientDatabaseSync(admin, data ?? null)
+  useClientOrderInbox(admin, data ?? null)
   return (
     <>
-      {!logged ? (
+      {!session || (session !== 'admin' && !session.startsWith('user:')) ? (
         <Login />
+      ) : session.startsWith('user:') ? (
+        <ClientPortal />
       ) : data ? (
         <dataContext.Provider value={{ ...data, today, online }}>
           <Shell />

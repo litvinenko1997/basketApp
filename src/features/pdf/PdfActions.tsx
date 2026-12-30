@@ -6,7 +6,18 @@ import { download } from '@/shared/lib/download'
 import { sharePdf } from '@/features/pdf/sharePdf'
 import { task } from '@/shared/lib/task'
 import { Modal } from '@/shared/ui/Modal'
-export function PdfActions({ id, compact = false }: { id: string; compact?: boolean }) {
+import type { Invoice } from '@/types/Invoice'
+export function PdfActions({
+  id,
+  compact = false,
+  eyeOnly = false,
+  loadDocument,
+}: {
+  id: string
+  compact?: boolean
+  eyeOnly?: boolean
+  loadDocument?: (rebuild: boolean) => Promise<Invoice>
+}) {
   const [file, set] = useState<File>(),
     [url, show] = useState('')
   useEffect(() => {
@@ -21,23 +32,29 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
         className="icon"
         title="Открыть PDF"
         aria-label="Открыть PDF"
-        onClick={() => void task(async () => set(pdfFile(await getDocument(id))))}
+        onClick={() =>
+          void task(async () =>
+            set(pdfFile(await (loadDocument ? loadDocument(false) : getDocument(id)))),
+          )
+        }
       >
         <Eye />
       </button>
-      <button
-        className="icon"
-        aria-label="Скачать PDF"
-        title="Скачать PDF"
-        onClick={() =>
-          void task(async () => {
-            const f = pdfFile(await getDocument(id))
-            download(f, f.name)
-          })
-        }
-      >
-        <Download />
-      </button>
+      {!eyeOnly && (
+        <button
+          className="icon"
+          aria-label="Скачать PDF"
+          title="Скачать PDF"
+          onClick={() =>
+            void task(async () => {
+              const f = pdfFile(await (loadDocument ? loadDocument(false) : getDocument(id)))
+              download(f, f.name)
+            })
+          }
+        >
+          <Download />
+        </button>
+      )}
       {!compact && (
         <>
           <button
@@ -46,7 +63,7 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
             title="Поделиться"
             onClick={() =>
               void task(async () => {
-                const f = pdfFile(await getDocument(id))
+                const f = pdfFile(await (loadDocument ? loadDocument(false) : getDocument(id)))
                 if (
                   navigator.userActivation?.isActive === false &&
                   typeof navigator.share === 'function'
@@ -63,7 +80,11 @@ export function PdfActions({ id, compact = false }: { id: string; compact?: bool
             aria-label="Пересоздать PDF"
             title="Пересоздать PDF"
             onClick={() =>
-              void task(async () => set(pdfFile(await getDocument(id, true))), 'PDF обновлён')
+              void task(
+                async () =>
+                  set(pdfFile(await (loadDocument ? loadDocument(true) : getDocument(id, true)))),
+                'PDF обновлён',
+              )
             }
           >
             <RefreshCw />

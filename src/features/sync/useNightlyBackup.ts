@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { nightlyBackup } from '@/features/sync/nightlyBackup'
-export function useNightlyBackup() {
+export function useNightlyBackup(enabled = true) {
   useEffect(() => {
+    if (!enabled) return
     const now = new Date()
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
     const midnight = setTimeout(nightlyBackup, next.getTime() - now.getTime() + 100)
@@ -15,5 +16,5 @@ export function useNightlyBackup() {
       window.removeEventListener('online', nightlyBackup)
       document.removeEventListener('visibilitychange', nightlyBackup)
     }
-  }, [])
+  }, [enabled])
 }

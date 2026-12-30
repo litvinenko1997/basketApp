@@ -1,0 +1,26 @@
+import { z } from 'zod'
+import { ClientOrderRequest, ClientOrderSubmission } from '@/types/ClientOrderRequest'
+
+export async function submitClientOrder(
+  clientId: string,
+  sessionId: string,
+  items: { productId: string; qty: number }[],
+) {
+  const submission = ClientOrderSubmission.parse({ clientId, sessionId, items })
+  const response = await fetch('/api/client-orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(submission),
+  })
+  let result: unknown
+  try {
+    result = await response.json()
+  } catch {
+    throw Error('Сервис заявок вернул неверный ответ')
+  }
+  if (!response.ok) {
+    const error = z.object({ error: z.string() }).safeParse(result)
+    throw Error(error.success ? error.data.error : 'Не удалось отправить заявку')
+  }
+  return z.object({ request: ClientOrderRequest }).strict().parse(result).request
+}

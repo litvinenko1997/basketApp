@@ -1,19 +1,35 @@
 import { passwordDigest } from '@/features/auth/passwordDigest'
 import { getDevice } from '@/shared/db/getDevice'
 import { updateDevice } from '@/shared/db/updateDevice'
+import { ClientAccount, LoginCredentials, adminLogin } from '@/types/UserAccount'
+import { getUserAccounts } from '@/features/clients/getUserAccounts'
+import { removeAuthWhitespace } from './removeAuthWhitespace'
+import { createClientSession } from './clientSession'
 
 export async function signIn(form: HTMLFormElement) {
   const values = new FormData(form)
-  const password = String(values.get('password'))
+  const credentials = LoginCredentials.safeParse({
+    login: removeAuthWhitespace(String(values.get('login') ?? '')),
+    password: removeAuthWhitespace(String(values.get('password') ?? '')),
+  })
+  if (!credentials.success) throw Error(credentials.error.issues[0]?.message ?? 'Проверьте данные входа')
+  const { login, password } = credentials.data
   const device = await getDevice()
   if (
-    values.get('login') !== 'litvinenko_n.v@mail.ru' ||
-    (device.digest ? await passwordDigest(password, device.salt) : password) !==
+    login === adminLogin &&
+    (device.digest ? await passwordDigest(password, device.salt) : password) ===
       (device.digest || '244383')
-  )
-    throw Error('Неверный логин или пароль')
-
-  await updateDevice({ initialized: true })
-  localStorage.setItem('basket.session', 'admin')
+  ) {
+    await updateDevice({ initialized: true })
+    if (import.meta.env.DEV) await getUserAccounts()
+    localStorage.setItem('basket.session', 'admin')
+  } else {
+    const account = (await getUserAccounts()).find(
+      (user): user is ClientAccount =>
+        user.role === 'user' && user.login === login && user.password === password,
+    )
+    if (!account) throw Error('Неверный логин или пароль')
+    localStorage.setItem('basket.session', createClientSession(account))
+  }
   window.dispatchEvent(new Event('basket:auth'))
 }

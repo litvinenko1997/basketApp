@@ -1,0 +1,924 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { ClientAccount, UserDatabase, adminLogin } from '../src/types/UserAccount'
+import {
+  ClientOrderEditSubmission,
+  ClientOrderItem,
+  ClientOrderRequest,
+  ClientOrderRequestDatabase,
+  ClientOrderSubmission,
+} from '../src/types/ClientOrderRequest'
+import {
+  ClientReturnRequest,
+  ClientReturnRequestDatabase,
+  ClientReturnSubmission,
+} from '../src/types/ClientReturnRequest'
+import { orderDeliveryDate } from '../src/shared/lib/orderDeliveryDate'
+import { clientOrderAmount } from '../src/shared/lib/clientOrderAmount'
+import { canEditClientOrder } from '../src/shared/lib/canEditClientOrder'
+import { returnEligibility } from '../src/entities/orders/returnEligibility'
+import { day } from '../src/shared/lib/day'
+import type { Plugin } from 'vite'
+import { z } from 'zod'
+
+const deleteRequest = z
+  .object({ clientId: z.string().min(1), preserveData: z.boolean().optional() })
+  .strict()
+const clientSessionRequest = z
+  .object({ clientId: z.string().min(1), sessionId: z.string().min(1) })
+  .strict()
+const acknowledgeRequest = z.object({ id: z.uuid() }).strict()
+const editableClientOrder = z
+  .object({
+    id: z.string(),
+    clientId: z.string(),
+    created: z.string(),
+    date: z.iso.date(),
+    status: z.string(),
+    comment: z.string(),
+  })
+  .passthrough()
+const clientData = z
+  .object({
+    clientId: z.string().min(1),
+    account: ClientAccount.optional(),
+    client: z.record(z.string(), z.unknown()).optional(),
+    adminPhone: z.string().optional(),
+    minimumOrder: z.number().nonnegative().optional(),
+    products: z.array(z.record(z.string(), z.unknown())).optional(),
+    orders: z.array(z.record(z.string(), z.unknown())),
+    returns: z.array(z.record(z.string(), z.unknown())),
+  })
+  .strict()
+  .refine(
+    (database) =>
+      (!database.account || database.account.clientId === database.clientId) &&
+      (!database.client || database.client.id === database.clientId) &&
+      database.orders.every((order) => order.clientId === database.clientId) &&
+      database.returns.every((record) => record.clientId === database.clientId),
+    'В базе клиента обнаружены чужие записи',
+  )
+type ClientData = z.infer<typeof clientData>
+
+type ClientOrderValidation = { valid: false; error: string; status: number } | { valid: true }
+type ClientReturnValidation = { valid: false; error: string; status: number } | { valid: true }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function validateClientOrderItems(
+  database: ClientData,
+  items: z.infer<typeof ClientOrderItem>[],
+  deliveryDate: string,
+): ClientOrderValidation {
+  const amountItems: { price: number; qty: number }[] = []
+  for (const item of items) {
+    const product = database.products?.find((candidate) => candidate.id === item.productId)
+    if (!product || product.active !== true)
+      return { valid: false, error: 'Один из товаров больше недоступен', status: 409 }
+    if (
+      typeof product.price !== 'number' ||
+      !Number.isFinite(product.price) ||
+      product.price < 0
+    )
+      return { valid: false, error: 'Цена товара недоступна', status: 409 }
+    if (
+      typeof product.pack !== 'number' ||
+      !Number.isInteger(product.pack) ||
+      product.pack < 1 ||
+      item.qty % product.pack
+    )
+      return { valid: false, error: 'Количество должно быть кратно упаковке товара', status: 400 }
+    if (
+      product.stockMode === 'tracked' &&
+      (typeof product.stock !== 'number' || item.qty > product.stock)
+    )
+      return {
+        valid: false,
+        error: 'Недостаточно товара на складе для выбранного количества',
+        status: 409,
+      }
+    if (
+      typeof product.expires === 'string' &&
+      product.expires &&
+      product.expires < deliveryDate
+    )
+      return { valid: false, error: 'Срок годности товара истекает до даты доставки', status: 409 }
+    if (typeof product.produced === 'string' && product.produced > deliveryDate)
+      return {
+        valid: false,
+        error: 'Товар ещё не будет изготовлен к дате доставки',
+        status: 409,
+      }
+    amountItems.push({ price: product.price, qty: item.qty })
+  }
+  const total = clientOrderAmount(amountItems)
+  const minimumOrder = database.minimumOrder ?? 0
+  if (total < minimumOrder)
+    return {
+      valid: false,
+      error: 'Минимальная сумма заявки — ' + minimumOrder + ' ₽',
+      status: 400,
+    }
+  return { valid: true }
+}
+
+function validateClientReturn(
+  database: ClientData,
+  submission: z.infer<typeof ClientReturnSubmission>,
+  requests: z.infer<typeof ClientReturnRequestDatabase>['requests'],
+  today: string,
+): ClientReturnValidation {
+  const order = database.orders.find((item) => item.id === submission.orderId)
+  if (!order || order.clientId !== submission.clientId)
+    return { valid: false, error: 'Выбранная накладная не найдена', status: 404 }
+  if (order.status === 'Черновик' || order.status === 'Отменён')
+    return { valid: false, error: 'Возврат возможен только по отгруженной накладной', status: 409 }
+  const shippedDate =
+    typeof order.shippedOn === 'string'
+      ? order.shippedOn
+      : order.shippedOn === undefined && order.status !== 'Подтверждён'
+        ? (typeof order.date === 'string' ? order.date : '')
+        : ''
+  if (!shippedDate || shippedDate > today)
+    return { valid: false, error: 'Накладная ещё не отгружена', status: 409 }
+  const lines: Record<string, unknown>[] = Array.isArray(order.lines)
+    ? order.lines.filter(isRecord)
+    : []
+  const used = new Map<string, number>()
+  for (const record of database.returns) {
+    const oldLines: Record<string, unknown>[] = Array.isArray(record.lines)
+      ? record.lines.filter(isRecord)
+      : []
+    for (const line of oldLines)
+      if (
+        line.sourceId === submission.orderId &&
+        typeof line.productId === 'string' &&
+        typeof line.qty === 'number'
+      )
+        used.set(line.productId, (used.get(line.productId) ?? 0) + line.qty)
+  }
+  for (const request of requests)
+    if (request.orderId === submission.orderId)
+      for (const item of request.items)
+        used.set(item.productId, (used.get(item.productId) ?? 0) + item.qty)
+
+  for (const item of submission.items) {
+    const line = lines.find((candidate) => candidate.productId === item.productId)
+    if (!line || typeof line.qty !== 'number')
+      return { valid: false, error: 'Товар отсутствует в выбранной накладной', status: 409 }
+    const product = database.products?.find((candidate) => candidate.id === item.productId)
+    const expires =
+      typeof line.expires === 'string' && line.expires
+        ? line.expires
+        : typeof product?.expires === 'string'
+          ? product.expires
+          : ''
+    const produced =
+      typeof line.produced === 'string' && line.produced
+        ? line.produced
+        : typeof product?.produced === 'string'
+          ? product.produced
+          : ''
+    const shelfDays =
+      typeof line.shelfDays === 'number'
+        ? line.shelfDays
+        : typeof product?.shelfDays === 'number'
+          ? product.shelfDays
+          : 0
+    if (!returnEligibility({ expires, produced, shelfDays }, shippedDate, today).eligible)
+      return {
+        valid: false,
+        error: 'Срок хранения товара ещё не истёк',
+        status: 409,
+      }
+    if (submission.resolution === 'Обмен') {
+      if (database.client?.exchange === false || product?.exchange === false)
+        return { valid: false, error: 'Обмен для этого клиента или товара отключён', status: 409 }
+    }
+    const available = line.qty - (used.get(item.productId) ?? 0)
+    if (item.qty > available)
+      return {
+        valid: false,
+        error: 'Количество возврата превышает доступный остаток по накладной',
+        status: 409,
+      }
+  }
+  return { valid: true }
+}
+
+export function localUserDatabase(): Plugin {
+  const file = resolve(process.cwd(), '.local', 'users.json')
+  const clientFiles = resolve(process.cwd(), '.local', 'client-accounts')
+  const orderQueueFile = resolve(process.cwd(), '.local', 'client-order-requests.json')
+  const returnQueueFile = resolve(process.cwd(), '.local', 'client-return-requests.json')
+  const initial: UserDatabase = { users: [{ login: adminLogin, role: 'admin' }] }
+  let queue = Promise.resolve()
+
+  const clientFile = (clientId: string) =>
+    resolve(clientFiles, Buffer.from(clientId, 'utf8').toString('base64url') + '.json')
+  const send = (response: ServerResponse, status: number, value: unknown) => {
+    response.statusCode = status
+    response.setHeader('Content-Type', 'application/json; charset=utf-8')
+    response.setHeader('Cache-Control', 'no-store')
+    response.end(JSON.stringify(value))
+  }
+  const readDatabase = async () => {
+    let text: string
+    try {
+      text = await readFile(file, 'utf8')
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+        await writeDatabase(initial)
+        return initial
+      }
+      throw error
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      throw Error('Файл .local/users.json повреждён: проверьте формат JSON')
+    }
+    const parsed = UserDatabase.safeParse(value)
+    if (!parsed.success)
+      throw Error('Файл .local/users.json не соответствует формату базы пользователей')
+    const logins = parsed.data.users.map((user) => user.login.toLowerCase())
+    if (
+      parsed.data.users.filter((user) => user.role === 'admin').length !== 1 ||
+      !parsed.data.users.some((user) => user.role === 'admin' && user.login === adminLogin) ||
+      new Set(logins).size !== logins.length ||
+      new Set(parsed.data.users.filter((user) => user.role === 'user').map((user) => user.clientId))
+        .size !== parsed.data.users.filter((user) => user.role === 'user').length
+    )
+      throw Error('В файле .local/users.json есть повторяющиеся или неверные учётные записи')
+    return parsed.data
+  }
+  const writeDatabase = async (database: UserDatabase) => {
+    await writeJson(file, database)
+  }
+  const writeJson = async (path: string, value: unknown) => {
+    await mkdir(dirname(path), { recursive: true })
+    const temporary = path + '.' + randomUUID() + '.tmp'
+    await writeFile(temporary, JSON.stringify(value, null, 2) + '\n', {
+      encoding: 'utf8',
+      flag: 'wx',
+    })
+    try {
+      await rename(temporary, path)
+    } catch (error) {
+      await rm(temporary, { force: true })
+      throw error
+    }
+  }
+  const readClientDatabase = async (clientId: string) => {
+    let text: string
+    try {
+      text = await readFile(clientFile(clientId), 'utf8')
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+        return undefined
+      throw error
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      throw Error('JSON-база клиента повреждена: проверьте формат файла')
+    }
+    const parsed = clientData.safeParse(value)
+    if (!parsed.success || parsed.data.clientId !== clientId)
+      throw Error('JSON-база клиента не соответствует своей карточке')
+    return parsed.data
+  }
+  const writeClientDatabase = async (database: ClientData) =>
+    writeJson(clientFile(database.clientId), database)
+  const deleteClientFile = async (clientId: string) => rm(clientFile(clientId), { force: true })
+  const readClientOrderQueue = async () => {
+    let text: string
+    try {
+      text = await readFile(orderQueueFile, 'utf8')
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+        return { requests: [] }
+      throw error
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      throw Error('Файл .local/client-order-requests.json повреждён')
+    }
+    const parsed = ClientOrderRequestDatabase.safeParse(value)
+    if (!parsed.success) throw Error('Очередь заявок клиентов имеет неверный формат')
+    return parsed.data
+  }
+  const writeClientOrderQueue = async (requests: ClientOrderRequest[]) =>
+    writeJson(orderQueueFile, { requests })
+  const readClientReturnQueue = async () => {
+    let text: string
+    try {
+      text = await readFile(returnQueueFile, 'utf8')
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+        return { requests: [] }
+      throw error
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      throw Error('Файл .local/client-return-requests.json повреждён')
+    }
+    const parsed = ClientReturnRequestDatabase.safeParse(value)
+    if (!parsed.success) throw Error('Очередь заявок на возврат имеет неверный формат')
+    return parsed.data
+  }
+  const writeClientReturnQueue = async (requests: z.infer<typeof ClientReturnRequest>[]) =>
+    writeJson(returnQueueFile, { requests })
+  const serialize = <T>(action: () => Promise<T>) => {
+    const result = queue.then(action)
+    queue = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    return result
+  }
+  const readBody = async (request: IncomingMessage, limit = 16_384) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    for await (const chunk of request) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buffer.length
+      if (size > limit) throw Error('Превышен допустимый размер JSON-базы клиента')
+      chunks.push(buffer)
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+  }
+  const handle = async (request: IncomingMessage, response: ServerResponse) => {
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    const pathname = url.pathname
+    if (pathname === '/api/client-orders') {
+      if (request.method === 'GET') {
+        const clientId = url.searchParams.get('clientId')
+        const sessionId = url.searchParams.get('sessionId')
+        if (clientId || sessionId) {
+          const parsed = clientSessionRequest.safeParse({ clientId, sessionId })
+          if (!parsed.success) {
+            send(response, 400, { error: 'Не удалось проверить доступ клиента' })
+            return
+          }
+          const requests = await serialize(async () => {
+            const database = await readDatabase()
+            const active = database.users.some(
+              (user) =>
+                user.role === 'user' &&
+                user.clientId === parsed.data.clientId &&
+                (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+            )
+            if (!active) return undefined
+            const queue = await readClientOrderQueue()
+            return queue.requests.filter((item) => item.clientId === parsed.data.clientId)
+          })
+          if (!requests) {
+            send(response, 401, { error: 'Доступ клиента отозван' })
+            return
+          }
+          send(response, 200, { requests })
+          return
+        }
+        const queue = await serialize(readClientOrderQueue)
+        send(response, 200, queue)
+        return
+      }
+      if (request.method === 'POST') {
+        let body: unknown
+        try {
+          body = await readBody(request, 64 * 1024)
+        } catch {
+          send(response, 400, { error: 'Некорректная клиентская заявка' })
+          return
+        }
+        const parsed = ClientOrderSubmission.safeParse(body)
+        if (!parsed.success) {
+          send(response, 400, { error: 'Проверьте товары и количество в заявке' })
+          return
+        }
+        const result = await serialize(async () => {
+          const users = await readDatabase()
+          const active = users.users.some(
+            (user) =>
+              user.role === 'user' &&
+              user.clientId === parsed.data.clientId &&
+              (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+          )
+          if (!active) return { error: 'Доступ клиента отозван', status: 401 }
+          const database = await readClientDatabase(parsed.data.clientId)
+          if (!database?.client)
+            return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
+          const now = new Date()
+          const deliveryDate = orderDeliveryDate(now)
+          const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
+          if (!validation.valid)
+            return { error: validation.error, status: validation.status }
+          const clientRequest = ClientOrderRequest.parse({
+            id: randomUUID(),
+            clientId: parsed.data.clientId,
+            createdAt: now.toISOString(),
+            deliveryDate,
+            items: parsed.data.items,
+          })
+          const queue = await readClientOrderQueue()
+          queue.requests.push(clientRequest)
+          await writeClientOrderQueue(queue.requests)
+          return { request: clientRequest, status: 201 }
+        })
+        if ('error' in result) {
+          send(response, result.status, { error: result.error })
+          return
+        }
+        send(response, result.status, { request: result.request })
+        return
+      }
+      if (request.method === 'PUT') {
+        let body: unknown
+        try {
+          body = await readBody(request, 64 * 1024)
+        } catch {
+          send(response, 400, { error: 'Некорректный запрос изменения заявки' })
+          return
+        }
+        const parsed = ClientOrderEditSubmission.safeParse(body)
+        if (!parsed.success) {
+          send(response, 400, { error: 'Проверьте товары и количество в заявке' })
+          return
+        }
+        const result = await serialize(async () => {
+          const users = await readDatabase()
+          const active = users.users.some(
+            (user) =>
+              user.role === 'user' &&
+              user.clientId === parsed.data.clientId &&
+              (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+          )
+          if (!active) return { error: 'Доступ клиента отозван', status: 401 }
+          const database = await readClientDatabase(parsed.data.clientId)
+          if (!database?.client)
+            return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
+          const orderRecord = database.orders.find((item) => item.id === parsed.data.requestId)
+          const parsedOrder = orderRecord ? editableClientOrder.safeParse(orderRecord) : undefined
+          if (parsedOrder && !parsedOrder.success)
+            return { error: 'Заявка недоступна для изменения', status: 409 }
+          const order = parsedOrder?.success ? parsedOrder.data : undefined
+          const queue = await readClientOrderQueue()
+          const pendingRequest = queue.requests.find(
+            (item) =>
+              item.id === parsed.data.requestId && item.clientId === parsed.data.clientId,
+          )
+          if (
+            !pendingRequest &&
+            (!order || order.comment !== 'Заявка отправлена клиентом через личный кабинет')
+          )
+            return { error: 'Заявка не найдена', status: 404 }
+          if (order && order.status !== 'Черновик')
+            return { error: 'Подтверждённую или отменённую заявку изменить нельзя', status: 409 }
+          const createdAt = order?.created ?? pendingRequest!.createdAt
+          const deliveryDate = order?.date ?? pendingRequest!.deliveryDate
+          if (!canEditClientOrder(createdAt))
+            return {
+              error: 'Изменить заявку можно только до 18:00 в день её отправки',
+              status: 409,
+            }
+          const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
+          if (!validation.valid)
+            return { error: validation.error, status: validation.status }
+          const updatedRequest = ClientOrderRequest.parse({
+            id: parsed.data.requestId,
+            clientId: parsed.data.clientId,
+            createdAt,
+            deliveryDate,
+            items: parsed.data.items,
+          })
+          const requests = queue.requests.filter((item) => item.id !== updatedRequest.id)
+          requests.push(updatedRequest)
+          await writeClientOrderQueue(requests)
+          return { request: updatedRequest, status: 200 }
+        })
+        if ('error' in result) {
+          send(response, result.status, { error: result.error })
+          return
+        }
+        send(response, result.status, { request: result.request })
+        return
+      }
+      if (request.method === 'DELETE') {
+        let body: unknown
+        try {
+          body = await readBody(request)
+        } catch {
+          send(response, 400, { error: 'Некорректный запрос обработки заявки' })
+          return
+        }
+        const parsed = acknowledgeRequest.safeParse(body)
+        if (!parsed.success) {
+          send(response, 400, { error: 'Не указан идентификатор заявки' })
+          return
+        }
+        const acknowledged = await serialize(async () => {
+          const queue = await readClientOrderQueue()
+          const requests = queue.requests.filter((item) => item.id !== parsed.data.id)
+          if (requests.length !== queue.requests.length) await writeClientOrderQueue(requests)
+          return requests.length !== queue.requests.length
+        })
+        send(response, 200, { acknowledged })
+        return
+      }
+      send(response, 405, { error: 'Метод не поддерживается' })
+      return
+    }
+    if (pathname === '/api/client-returns') {
+      if (request.method === 'GET') {
+        const clientId = url.searchParams.get('clientId')
+        const sessionId = url.searchParams.get('sessionId')
+        if (clientId || sessionId) {
+          const parsed = clientSessionRequest.safeParse({ clientId, sessionId })
+          if (!parsed.success) {
+            send(response, 400, { error: 'Не удалось проверить доступ клиента' })
+            return
+          }
+          const requests = await serialize(async () => {
+            const database = await readDatabase()
+            const active = database.users.some(
+              (user) =>
+                user.role === 'user' &&
+                user.clientId === parsed.data.clientId &&
+                (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+            )
+            if (!active) return undefined
+            const queue = await readClientReturnQueue()
+            return queue.requests.filter((item) => item.clientId === parsed.data.clientId)
+          })
+          if (!requests) {
+            send(response, 401, { error: 'Доступ клиента отозван' })
+            return
+          }
+          send(response, 200, { requests })
+          return
+        }
+        const queue = await serialize(readClientReturnQueue)
+        send(response, 200, queue)
+        return
+      }
+      if (request.method === 'POST') {
+        let body: unknown
+        try {
+          body = await readBody(request, 64 * 1024)
+        } catch {
+          send(response, 400, { error: 'Некорректная заявка на возврат' })
+          return
+        }
+        const parsed = ClientReturnSubmission.safeParse(body)
+        if (!parsed.success) {
+          send(response, 400, { error: 'Проверьте товары и количество в заявке на возврат' })
+          return
+        }
+        const result = await serialize(async () => {
+          const users = await readDatabase()
+          const active = users.users.some(
+            (user) =>
+              user.role === 'user' &&
+              user.clientId === parsed.data.clientId &&
+              (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+          )
+          if (!active) return { error: 'Доступ клиента отозван', status: 401 }
+          const database = await readClientDatabase(parsed.data.clientId)
+          if (!database?.client)
+            return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
+          const queue = await readClientReturnQueue()
+          const validation = validateClientReturn(database, parsed.data, queue.requests, day())
+          if (!validation.valid)
+            return { error: validation.error, status: validation.status }
+          const request = ClientReturnRequest.parse({
+            id: randomUUID(),
+            clientId: parsed.data.clientId,
+            orderId: parsed.data.orderId,
+            createdAt: new Date().toISOString(),
+            items: parsed.data.items,
+            reason: parsed.data.reason,
+            resolution: parsed.data.resolution,
+            comment: parsed.data.comment,
+          })
+          queue.requests.push(request)
+          await writeClientReturnQueue(queue.requests)
+          return { request, status: 201 }
+        })
+        if ('error' in result) {
+          send(response, result.status, { error: result.error })
+          return
+        }
+        send(response, result.status, { request: result.request })
+        return
+      }
+      if (request.method === 'DELETE') {
+        let body: unknown
+        try {
+          body = await readBody(request)
+        } catch {
+          send(response, 400, { error: 'Некорректный запрос обработки возврата' })
+          return
+        }
+        const parsed = acknowledgeRequest.safeParse(body)
+        if (!parsed.success) {
+          send(response, 400, { error: 'Не указан идентификатор заявки на возврат' })
+          return
+        }
+        const acknowledged = await serialize(async () => {
+          const queue = await readClientReturnQueue()
+          const requests = queue.requests.filter((item) => item.id !== parsed.data.id)
+          if (requests.length !== queue.requests.length) await writeClientReturnQueue(requests)
+          return requests.length !== queue.requests.length
+        })
+        send(response, 200, { acknowledged })
+        return
+      }
+      send(response, 405, { error: 'Метод не поддерживается' })
+      return
+    }
+    if (pathname === '/api/client-session') {
+      if (request.method !== 'GET') {
+        send(response, 405, { error: 'Метод не поддерживается' })
+        return
+      }
+      const parsed = clientSessionRequest.safeParse({
+        clientId: url.searchParams.get('clientId'),
+        sessionId: url.searchParams.get('sessionId'),
+      })
+      if (!parsed.success) {
+        send(response, 400, { error: 'Не удалось проверить доступ клиента' })
+        return
+      }
+      const active = await serialize(async () => {
+        const database = await readDatabase()
+        return database.users.some(
+          (user) =>
+            user.role === 'user' &&
+            user.clientId === parsed.data.clientId &&
+            (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+        )
+      })
+      send(response, 200, { active })
+      return
+    }
+    if (pathname === '/api/client-data') {
+      if (request.method === 'GET') {
+        const parsed = clientSessionRequest.safeParse({
+          clientId: url.searchParams.get('clientId'),
+          sessionId: url.searchParams.get('sessionId'),
+        })
+        if (!parsed.success) {
+          send(response, 400, { error: 'Не удалось загрузить историю клиента' })
+          return
+        }
+        const history = await serialize(async () => {
+          const users = await readDatabase()
+          const active = users.users.some(
+            (user) =>
+              user.role === 'user' &&
+              user.clientId === parsed.data.clientId &&
+              (user.sessionId ?? user.createdAt) === parsed.data.sessionId,
+          )
+          if (!active) return undefined
+          const database = await readClientDatabase(parsed.data.clientId)
+          const orderQueue = await readClientOrderQueue()
+          const returnQueue = await readClientReturnQueue()
+          return {
+            clientId: parsed.data.clientId,
+            ...(database?.client
+              ? {
+                  client: {
+                    id: database.client.id,
+                    name: database.client.name,
+                    outlet: database.client.outlet,
+                    address: database.client.address,
+                    contact: database.client.contact,
+                    phone: database.client.phone,
+                    kind: database.client.kind,
+                    exchange:
+                      typeof database.client.exchange === 'boolean'
+                        ? database.client.exchange
+                        : undefined,
+                  },
+                }
+              : {}),
+            adminPhone: database?.adminPhone ?? '',
+            minimumOrder: database?.minimumOrder ?? 0,
+            products: database?.products ?? [],
+            orders: database?.orders ?? [],
+            returns: database?.returns ?? [],
+            requests: orderQueue.requests.filter(
+              (item) => item.clientId === parsed.data.clientId,
+            ),
+            returnRequests: returnQueue.requests.filter(
+              (item) => item.clientId === parsed.data.clientId,
+            ),
+          }
+        })
+        if (!history) {
+          send(response, 401, { error: 'Доступ клиента отозван' })
+          return
+        }
+        send(response, 200, history)
+        return
+      }
+      if (request.method !== 'PUT') {
+        send(response, 405, { error: 'Метод не поддерживается' })
+        return
+      }
+      let body: unknown
+      try {
+        body = await readBody(request, 64 * 1024 * 1024)
+      } catch (error) {
+        send(response, 400, {
+          error: error instanceof Error ? error.message : 'Некорректная JSON-база клиента',
+        })
+        return
+      }
+      const parsed = clientData.safeParse(body)
+      if (!parsed.success) {
+        send(response, 400, { error: 'Неверный формат JSON-базы клиента' })
+        return
+      }
+      const clientAccount = parsed.data.account
+      const saved = await serialize(async () => {
+        const database = await readDatabase()
+        const account = database.users.find(
+          (user): user is ClientAccount =>
+            user.role === 'user' && user.clientId === parsed.data.clientId,
+        )
+        if (
+          (account &&
+            (!clientAccount ||
+              account.login !== clientAccount.login ||
+              account.password !== clientAccount.password ||
+              account.sessionId !== clientAccount.sessionId)) ||
+          (clientAccount &&
+            database.users.some(
+              (user) =>
+                (user.role === 'admin' || user.clientId !== parsed.data.clientId) &&
+                user.login.toLowerCase() === clientAccount.login.toLowerCase(),
+            ))
+        )
+          return undefined
+        const previous = await readClientDatabase(parsed.data.clientId)
+        await writeClientDatabase(parsed.data)
+        if (!account && clientAccount) {
+          const users = database.users.filter(
+            (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
+          )
+          users.push(clientAccount)
+          try {
+            await writeDatabase({ users })
+          } catch (error) {
+            if (previous) await writeClientDatabase(previous)
+            else await deleteClientFile(parsed.data.clientId)
+            throw error
+          }
+        }
+        return parsed.data
+      })
+      if (!saved) {
+        send(response, 409, { error: 'Учётная запись клиента изменилась или уже занята' })
+        return
+      }
+      send(response, 200, saved)
+      return
+    }
+    if (pathname !== '/api/users') {
+      send(response, 404, { error: 'Маршрут не найден' })
+      return
+    }
+    if (request.method === 'GET') {
+      const database = await serialize(readDatabase)
+      send(response, 200, database)
+      return
+    }
+    if (request.method === 'PUT') {
+      let body: unknown
+      try {
+        body = await readBody(request)
+      } catch {
+        send(response, 400, { error: 'Некорректный JSON пользователя' })
+        return
+      }
+      const parsed = ClientAccount.safeParse(body)
+      if (!parsed.success) {
+        send(response, 400, { error: 'Неверный формат учётной записи клиента' })
+        return
+      }
+      const saved = await serialize(async () => {
+        const database = await readDatabase()
+        if (
+          database.users.some(
+            (user) =>
+              (user.role === 'admin' || user.clientId !== parsed.data.clientId) &&
+              user.login.toLowerCase() === parsed.data.login.toLowerCase(),
+          )
+        )
+          return undefined
+        const previousClientDatabase = await readClientDatabase(parsed.data.clientId)
+        const clientDatabase =
+          previousClientDatabase ??
+          ({
+            clientId: parsed.data.clientId,
+            account: parsed.data,
+            orders: [],
+            returns: [],
+          } satisfies ClientData)
+        await writeClientDatabase({ ...clientDatabase, account: parsed.data })
+        const users = database.users.filter(
+          (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
+        )
+        users.push(parsed.data)
+        try {
+          await writeDatabase({ users })
+        } catch (error) {
+          if (previousClientDatabase) await writeClientDatabase(previousClientDatabase)
+          else await deleteClientFile(parsed.data.clientId)
+          throw error
+        }
+        return parsed.data
+      })
+      if (!saved) {
+        send(response, 409, { error: 'Такой логин уже используется другим клиентом' })
+        return
+      }
+      send(response, 200, saved)
+      return
+    }
+    if (request.method === 'DELETE') {
+      let body: unknown
+      try {
+        body = await readBody(request)
+      } catch {
+        send(response, 400, { error: 'Некорректный запрос на удаление пользователя' })
+        return
+      }
+      const parsed = deleteRequest.safeParse(body)
+      if (!parsed.success) {
+        send(response, 400, { error: 'Не указан клиент для удаления учётной записи' })
+        return
+      }
+      const removed = await serialize(async () => {
+        const database = await readDatabase()
+        const clientDatabase = await readClientDatabase(parsed.data.clientId)
+        const users = database.users.filter(
+          (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
+        )
+        if (users.length !== database.users.length) await writeDatabase({ users })
+        try {
+          if (parsed.data.preserveData && clientDatabase) {
+            const retained = { ...clientDatabase }
+            delete retained.account
+            await writeClientDatabase(retained)
+          } else {
+            await deleteClientFile(parsed.data.clientId)
+          }
+        } catch (error) {
+          if (users.length !== database.users.length) await writeDatabase(database)
+          throw error
+        }
+        return clientDatabase
+      })
+      send(response, 200, { database: removed ?? null })
+      return
+    }
+    send(response, 405, { error: 'Метод не поддерживается' })
+  }
+
+  return {
+    name: 'local-user-database',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
+        if (
+          pathname !== '/api/users' &&
+          pathname !== '/api/client-data' &&
+          pathname !== '/api/client-session' &&
+          pathname !== '/api/client-orders' &&
+          pathname !== '/api/client-returns'
+        )
+          return next()
+        void handle(request, response).catch((error: unknown) => {
+          send(response, 500, {
+            error:
+              error instanceof Error ? error.message : 'Не удалось получить доступ к локальной базе',
+          })
+        })
+      })
+    },
+  }
+}

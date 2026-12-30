@@ -18,7 +18,6 @@ import {
   Percent,
   KeyRound,
   Copy,
-  Trash2,
 } from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
@@ -42,6 +41,7 @@ import { ClientSales } from '@/widgets/analytics/ClientSales'
 import { VisitQueue } from '@/widgets/VisitQueue'
 import { visitQueue } from '@/entities/clients/visitQueue'
 import { RemoveButton } from '@/features/removal/RemoveButton'
+import { removeClientCredentials } from '@/features/clients/removeClientCredentials'
 import { VisitSchedule } from '@/features/clients/VisitSchedule'
 import { visitLabel } from '@/features/clients/visitLabel'
 import { StagePicker } from '@/features/clients/StagePicker'
@@ -79,15 +79,12 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
         within(date, p) &&
         (pay === 'Все' ||
           (posted(o) &&
-            (pay === 'Оплаченные'
-              ? outstanding(o, returns) <= 0
-              : outstanding(o, returns) > 0)))
+            (pay === 'Оплаченные' ? outstanding(o, returns) <= 0 : outstanding(o, returns) > 0)))
       )
     })
     .sort(
-    (a, b) =>
-      (shipmentDay(b) ?? '').localeCompare(shipmentDay(a) ?? '') ||
-      b.created.localeCompare(a.created),
+      (a, b) =>
+        (shipmentDay(b) ?? '').localeCompare(shipmentDay(a) ?? '') || b.created.localeCompare(a.created),
     )
   return (
     <div className="stack editor clientPage">
@@ -299,10 +296,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                     aria-label="Скопировать данные доступа"
                     onClick={() =>
                       void task(
-                        () =>
-                          navigator.clipboard.writeText(
-                            `Логин: ${c.portalLogin}\nПароль: ${c.portalPassword}\nСоздано: ${credentialsDate}`,
-                          ),
+                        () => navigator.clipboard.writeText(`${c.portalLogin}\n${c.portalPassword}`),
                         'Данные доступа скопированы',
                       )
                     }
@@ -311,23 +305,15 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                   </button>
                   <button
                     className="icon danger"
-                    title="Удалить данные доступа"
-                    aria-label="Удалить данные доступа"
+                    title="Отозвать доступ"
+                    aria-label="Отозвать доступ"
                     onClick={() => {
-                      if (confirm('Удалить логин и пароль клиента?')) {
-                        void task(
-                          () =>
-                            db.clients.update(c.id, {
-                              portalLogin: undefined,
-                              portalPassword: undefined,
-                              portalCreatedAt: undefined,
-                            }),
-                          'Данные доступа удалены',
-                        )
+                      if (confirm('Отозвать доступ к кабинету клиента? История заказов сохранится.')) {
+                        void task(() => removeClientCredentials(c.id), 'Доступ клиента отозван')
                       }
                     }}
                   >
-                    <Trash2 />
+                    <KeyRound />
                   </button>
                 </div>
               </div>

@@ -4,7 +4,7 @@ import { PaymentTerm } from './PaymentTerm'
 import { z } from 'zod'
 import { Photo } from '@/types/Photo'
 import { ClientSource } from './ClientSource'
-export const Client = z
+const ClientFields = z
   .object({
     id: z.string().min(1),
     name: z.string().trim().min(1),
@@ -53,8 +53,19 @@ export const Client = z
     portalCreatedAt: z.iso.datetime().optional(),
   })
   .strict()
-  .refine(
-    (c) => !!c.source || !!(c.locality && c.street && c.house && c.address && c.contact && c.phone),
-    'Заполните адрес и контактные данные',
-  )
+
+export const Client = ClientFields.refine(
+  (c) => !!c.source || !!(c.locality && c.street && c.house && c.address && c.contact && c.phone),
+  'Заполните адрес и контактные данные',
+)
+export const ClientPortalProfile = ClientFields.pick({
+  id: true,
+  name: true,
+  outlet: true,
+  address: true,
+  contact: true,
+  phone: true,
+  kind: true,
+  exchange: true,
+}).strict()
 export type Client = z.infer<typeof Client>

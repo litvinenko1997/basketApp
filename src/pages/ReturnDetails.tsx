@@ -11,7 +11,7 @@ import { Edit3, ChevronRight } from 'lucide-react'
 import { RemoveButton } from '@/features/removal/RemoveButton'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 export function ReturnDetails({ id }: { id: string }) {
-  const { returns, orders } = useData(),
+  const { returns, orders, products } = useData(),
     r = returns.find((v) => v.id === id)
   if (!r) return <Empty text="Возврат не найден" />
   return (
@@ -100,11 +100,11 @@ export function ReturnDetails({ id }: { id: string }) {
           <h2>Возвращено</h2>
           <h2>{money(r.total)}</h2>
         </div>
-        <LineList lines={r.lines} />
+        <LineList lines={r.lines} products={products} />
         {r.replacements && (
           <>
             <h3>Выдано взамен</h3>
-            <LineList lines={r.replacements} />
+            <LineList lines={r.replacements} products={products} />
           </>
         )}
         <div className="returnDetailActions">

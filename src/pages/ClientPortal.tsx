@@ -1,0 +1,1092 @@
+import { useEffect, useState } from 'react'
+import {
+  ClipboardList,
+  Eye,
+  LogOut,
+  Minus,
+  Package,
+  Pencil,
+  Plus,
+  Undo2,
+  UserRound,
+} from 'lucide-react'
+import { Brand } from '@/shared/ui/Brand'
+import { ProductCard } from '@/entities/catalog/ProductCard'
+import { ProductInfo } from '@/entities/catalog/ProductInfo'
+import { inventoryFlag } from '@/features/catalog/inventoryFlag'
+import { Search } from '@/shared/ui/Search'
+import { Tag } from '@/shared/ui/Tag'
+import { matches } from '@/shared/lib/matches'
+import { money } from '@/shared/lib/money'
+import { shortDate } from '@/shared/lib/shortDate'
+import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
+import { clientOrderAmount } from '@/shared/lib/clientOrderAmount'
+import { clientOrderDisplayStatus } from '@/shared/lib/clientOrderDisplayStatus'
+import { day } from '@/shared/lib/day'
+import { Modal } from '@/shared/ui/Modal'
+import { clientRequestAmount } from '@/features/clients/clientRequestAmount'
+import { submitClientReturn } from '@/features/clients/submitClientReturn'
+import { submitClientOrder } from '@/features/clients/submitClientOrder'
+import { updateClientOrder } from '@/features/clients/updateClientOrder'
+import { useClientPortalHistory } from '@/features/clients/useClientPortalHistory'
+import { PdfActions } from '@/features/pdf/PdfActions'
+import { createDocument } from '@/features/pdf/createDocument'
+import { canEditClientOrder } from '@/shared/lib/canEditClientOrder'
+import { returnQuantitySummary } from '@/entities/returns/returnQuantitySummary'
+import { remaining } from '@/entities/orders/remaining'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { returnEligibility } from '@/entities/orders/returnEligibility'
+import { LineList } from '@/entities/orders/LineList'
+import { snapshotLine } from '@/entities/orders/snapshotLine'
+import { signOut } from '@/features/auth/signOut'
+import type { ClientOrderRequest } from '@/types/ClientOrderRequest'
+import type { ClientReturnRequest } from '@/types/ClientReturnRequest'
+import type { Line } from '@/types/Line'
+import type { Order } from '@/types/Order'
+import type { ReturnRecord } from '@/types/ReturnRecord'
+import { PhoneAction } from '@/shared/ui/PhoneAction'
+
+const clientNavigation = [
+  { key: 'catalog', label: 'Каталог', icon: Package },
+  { key: 'orders', label: 'Заявки', icon: ClipboardList },
+  { key: 'returns', label: 'Возвраты', icon: Undo2 },
+  { key: 'profile', label: 'Профиль', icon: UserRound },
+]
+
+type ClientOrderPreview = {
+  title: string
+  deliveryDate: string
+  status: string
+  lines: Line[]
+  total: number
+  comment: string
+  adjustment?: number
+  returnCredit?: number
+  document?: Order
+  documentReturns?: ReturnRecord[]
+}
+
+export function ClientPortal() {
+  const { history, accessVerified, error, identity } = useClientPortalHistory()
+  const [hash, setHash] = useState(location.hash)
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<Record<string, number>>({})
+  const [submitted, setSubmitted] = useState<ClientOrderRequest[]>([])
+  const [submittedReturns, setSubmittedReturns] = useState<ClientReturnRequest[]>([])
+  const [editingRequestId, setEditingRequestId] = useState('')
+  const [sending, setSending] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [orderPreview, setOrderPreview] = useState<ClientOrderPreview | null>(null)
+  const [returningOrderId, setReturningOrderId] = useState('')
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
+  const [returnReason, setReturnReason] = useState('')
+  const [returnResolution, setReturnResolution] = useState<'Возврат денег' | 'Обмен'>(
+    'Возврат денег',
+  )
+  const [returnComment, setReturnComment] = useState('')
+  const [returnNotice, setReturnNotice] = useState('')
+  const [sendingReturn, setSendingReturn] = useState(false)
+  useEffect(() => {
+    const abort = new AbortController()
+    window.addEventListener('hashchange', () => setHash(location.hash), {
+      signal: abort.signal,
+    })
+    return () => abort.abort()
+  }, [])
+  useEffect(() => {
+    if (!history) return
+    setSubmitted((current) => {
+      const next = current.filter((request) => {
+        const order = history.orders.find((item) => item.id === request.id)
+        if (!order) return true
+        if (order.status !== 'Черновик') return false
+        return !(
+          order.lines.length === request.items.length &&
+          request.items.every((item) =>
+            order.lines.some(
+              (line) => line.productId === item.productId && line.qty === item.qty,
+            ),
+          )
+        )
+      })
+      return next.length === current.length ? current : next
+    })
+  }, [history])
+  useEffect(() => {
+    if (!history) return
+    setSubmittedReturns((current) => {
+      const next = current.filter((request) =>
+        history.returnRequests.some((item) => item.id === request.id),
+      )
+      return next.length === current.length ? current : next
+    })
+  }, [history])
+
+  const [route, productId] = hash.replace(/^#\/?/, '').split('/')
+  const section = clientNavigation.some((item) => item.key === route) ? route : 'catalog'
+  const product = history?.products.find((item) => item.id === productId)
+  const clientPhone = history?.adminPhone ?? ''
+  const deliveryDate = orderDeliveryDate()
+  const availableProducts = (history?.products ?? []).filter(
+    (item) =>
+      item.active &&
+      (!item.expires || item.expires >= deliveryDate) &&
+      (!item.produced || item.produced <= deliveryDate) &&
+      (item.stockMode !== 'tracked' || item.stock >= item.pack),
+  )
+  const selectedUnavailableProducts = editingRequestId
+    ? (history?.products ?? []).filter(
+        (item) =>
+          !!selected[item.id] &&
+          !availableProducts.some((available) => available.id === item.id),
+      )
+    : []
+  const products = [...availableProducts, ...selectedUnavailableProducts]
+  const rows = products.filter((item) =>
+    matches(search, item.name, item.sku, item.category, item.manufacturer),
+  )
+  const selectedRows = Object.entries(selected).map(([id, qty]) => ({
+    id,
+    qty,
+    product: history?.products.find((item) => item.id === id),
+  }))
+  const minimumOrder = history?.minimumOrder ?? 0
+  const requestTotal = clientOrderAmount(
+    selectedRows.map(({ qty, product: item }) => ({ qty, price: item?.price ?? 0 })),
+  )
+  const meetsMinimum = requestTotal >= minimumOrder
+  const pendingRequests = new Map(
+    [...(history?.requests ?? []), ...submitted].map((request) => [request.id, request]),
+  )
+  const requests = [...pendingRequests.values()].filter(
+    (request) => !history?.orders.some((order) => order.id === request.id),
+  )
+  const orders = [...(history?.orders ?? [])].sort((a, b) => b.created.localeCompare(a.created))
+  const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
+  const today = day()
+  const returnRequestMap = new Map(
+    [...(history?.returnRequests ?? []), ...submittedReturns].map((request) => [
+      request.id,
+      request,
+    ]),
+  )
+  const returnRequests = [...returnRequestMap.values()].filter(
+    (request) => !returns.some((record) => record.id === request.id),
+  )
+  const pendingReturnQuantities = new Map<string, number>()
+  for (const request of returnRequests)
+    for (const item of request.items) {
+      const key = JSON.stringify([request.orderId, item.productId])
+      pendingReturnQuantities.set(key, (pendingReturnQuantities.get(key) ?? 0) + item.qty)
+    }
+  const returnOrders = orders.filter((order) => {
+    const shipped = shipmentDay(order)
+    return (
+      !!shipped &&
+      shipped <= today &&
+      order.clientId === history?.clientId &&
+      order.lines.some((line) => {
+        const key = JSON.stringify([order.id, line.productId])
+        const available = remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
+        return available > 0 && returnEligibility(line, shipped, today).eligible
+      })
+    )
+  })
+  const selectedReturnOrder = returnOrders.find((order) => order.id === returningOrderId)
+  const selectedReturnShipped = selectedReturnOrder && shipmentDay(selectedReturnOrder)
+  const returnOptions =
+    selectedReturnOrder && selectedReturnShipped
+      ? selectedReturnOrder.lines.map((line) => {
+          const key = JSON.stringify([selectedReturnOrder.id, line.productId])
+          return {
+            line,
+            key,
+            max:
+              remaining(selectedReturnOrder.id, line, returns).qty -
+              (pendingReturnQuantities.get(key) ?? 0),
+            eligibility: returnEligibility(line, selectedReturnShipped, today),
+            product: history?.products.find((item) => item.id === line.productId),
+          }
+        })
+      : []
+  const selectedReturnItems = returnOptions.filter(
+    ({ key, max, eligibility }) =>
+      eligibility.eligible &&
+      Number.isInteger(returnQuantities[key]) &&
+      returnQuantities[key] > 0 &&
+      returnQuantities[key] <= max,
+  )
+  const returnExchangeBlocked =
+    history?.client?.exchange === false ||
+    selectedReturnItems.some(({ product }) => product?.exchange === false)
+  const editingRequest = requests.find((request) => request.id === editingRequestId)
+  const editingOrder = orders.find((order) => order.id === editingRequestId)
+  const activeDeliveryDate =
+    editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
+  const submittedById = new Map(submitted.map((request) => [request.id, request]))
+  const previewDocument = orderPreview?.document
+  const previewReturns = orderPreview?.documentReturns ?? []
+  const requestsTotal =
+    requests.reduce(
+      (total, request) =>
+        total + clientRequestAmount(request.items, history?.products ?? []),
+      0,
+    ) +
+    orders.reduce((total, order) => {
+      const localEdit = submittedById.get(order.id)
+      return (
+        total +
+        (localEdit
+          ? clientRequestAmount(localEdit.items, history?.products ?? [])
+          : order.total)
+      )
+    }, 0)
+  const title =
+    section === 'catalog' && product
+      ? product.name
+      : clientNavigation.find((item) => item.key === section)?.label
+
+  return (
+    <div className="shell clientShell">
+      <aside>
+        <Brand />
+        <nav>
+          {clientNavigation.map((item) => (
+            <a
+              key={item.key}
+              aria-label={item.label}
+              title={item.label}
+              aria-current={section === item.key ? 'page' : undefined}
+              className={section === item.key ? 'active' : ''}
+              href={'#/' + item.key}
+            >
+              <item.icon />
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </nav>
+      </aside>
+      <main className="main">
+        <header>
+          <div className="row headTitle">
+            <img src="./basket.svg" alt="" />
+            <h1>{title}</h1>
+          </div>
+          <div className="row profileLink">
+            <PhoneAction
+              phone={clientPhone}
+              label="Позвонить"
+              missingLabel="Телефон администратора не указан"
+              className="btn"
+              text="Позвонить"
+            />
+          </div>
+        </header>
+        <div className="content clientContent">
+          {!accessVerified ? (
+            <p role="status">{error || 'Проверяем доступ…'}</p>
+          ) : !history ? (
+            <p role="status">Загружаем данные клиента…</p>
+          ) : section === 'catalog' ? (
+            productId ? (
+              product?.active ? (
+                <article className="panel editor stack">
+                  <ProductInfo product={product} />
+                  <div className="formActions clientProductDetailActions">
+                    <a className="btn" href="#/catalog">
+                      Назад в каталог
+                    </a>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={
+                        !products.some((item) => item.id === product.id) ||
+                        (product.stockMode === 'tracked' &&
+                          (selected[product.id] ?? 0) + product.pack > product.stock)
+                      }
+                      onClick={() =>
+                        setSelected({
+                          ...selected,
+                          [product.id]: (selected[product.id] ?? 0) + product.pack,
+                        })
+                      }
+                    >
+                      Добавить в заявку
+                    </button>
+                  </div>
+                </article>
+              ) : (
+                <section className="panel">
+                  <p>Этот товар больше недоступен.</p>
+                  <a className="btn" href="#/catalog">
+                    Вернуться в каталог
+                  </a>
+                </section>
+              )
+            ) : (
+              <div className="stack clientCatalog">
+                <div className="clientCatalogToolbar">
+                  <Search value={search} change={setSearch} placeholder="Поиск товара" />
+                </div>
+                {!!notice && (
+                  <p className="clientRequestNotice" role="status">
+                    {notice}
+                  </p>
+                )}
+                {!!editingRequestId && (
+                  <p className="clientRequestNotice" role="status">
+                    Редактирование заявки · сохранить изменения можно до 18:00
+                  </p>
+                )}
+                {rows.length ? (
+                  <div className="cards">
+                    {rows.map((item) => {
+                      const status = inventoryFlag(item, deliveryDate)
+                      return (
+                        <ProductCard key={item.id} product={item} status={status}>
+                          <h2>
+                            {money(item.price)} <small>/ {item.unit}</small>
+                          </h2>
+                          {!!selected[item.id] ? (
+                            <div className="row clientProductQuantity tint">
+                              <button
+                                className="clientQuantityStep"
+                                aria-label={'Уменьшить ' + item.name}
+                                onClick={() =>
+                                  setSelected(
+                                    selected[item.id] <= item.pack
+                                      ? Object.fromEntries(
+                                          Object.entries(selected).filter(
+                                            ([key]) => key !== item.id,
+                                          ),
+                                        )
+                                      : {
+                                          ...selected,
+                                          [item.id]: selected[item.id] - item.pack,
+                                        },
+                                  )
+                                }
+                              >
+                                <Minus />
+                              </button>
+                              <b>
+                                {selected[item.id]} {item.unit}
+                              </b>
+                              <button
+                                className="clientQuantityStep"
+                                aria-label={'Увеличить ' + item.name}
+                                disabled={
+                                  item.stockMode === 'tracked' &&
+                                  selected[item.id] + item.pack > item.stock
+                                }
+                                onClick={() =>
+                                  setSelected({
+                                    ...selected,
+                                    [item.id]: selected[item.id] + item.pack,
+                                  })
+                                }
+                              >
+                                <Plus />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              className="tint"
+                              aria-label={'Добавить ' + item.name + ' в заявку'}
+                              disabled={item.stockMode === 'tracked' && item.pack > item.stock}
+                              onClick={() => setSelected({ ...selected, [item.id]: item.pack })}
+                            >
+                              <Plus />В заявку
+                            </button>
+                          )}
+                        </ProductCard>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <section className="panel">
+                    <p>Сейчас нет доступных товаров.</p>
+                  </section>
+                )}
+                {!!selectedRows.length && (
+                  <div className="clientOrderActions">
+                    <p className="clientDeliveryDate">
+                      Дата доставки {shortDate(activeDeliveryDate)}
+                    </p>
+                    <div className="clientOrderTotals">
+                      <p>
+                        <span>Сумма заявки</span>
+                        <b>{money(requestTotal)}</b>
+                      </p>
+                      {!meetsMinimum && (
+                        <>
+                          <p>
+                            <span>Минимальная сумма</span>
+                            <b>{money(minimumOrder)}</b>
+                          </p>
+                          <small>Добавьте товаров ещё на {money(minimumOrder - requestTotal)}</small>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      className="primary"
+                      disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
+                      onClick={() => setConfirming(true)}
+                    >
+                      {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          ) : section === 'orders' ? (
+            <section className="stack">
+              <div className="row spread clientOrderListHeading">
+                <h2>Заявки · {requests.length + orders.length}</h2>
+                <b>{money(requestsTotal)}</b>
+              </div>
+              {!!notice && (
+                <p className="clientRequestNotice" role="status">
+                  {notice}
+                </p>
+              )}
+              {requests.length || orders.length ? (
+                <div className="clientHistoryList">
+                  {requests.map((request) => {
+                    const total = clientRequestAmount(request.items, history.products)
+                    return (
+                      <article className="panel clientHistoryCard clientOrderCard" key={request.id}>
+                        <div className="row spread clientOrderCardHeading">
+                          <div>
+                            <h3>Заявка № З-{request.id.slice(0, 6).toUpperCase()}</h3>
+                            <small>Доставка · {shortDate(request.deliveryDate)}</small>
+                          </div>
+                          <div className="clientOrderCardStatus">
+                            <b>{money(total)}</b>
+                            <Tag value="Ожидает подтверждения" />
+                          </div>
+                        </div>
+                        <div className="row clientOrderCardActions">
+                          <PhoneAction
+                            phone={clientPhone}
+                            label="Позвонить администратору"
+                            missingLabel="Телефон администратора не указан"
+                          />
+                          <button
+                            className="icon"
+                            aria-label="Просмотреть заявку"
+                            title="Просмотреть заявку"
+                            onClick={() =>
+                              setOrderPreview({
+                                title: 'Заявка № З-' + request.id.slice(0, 6).toUpperCase(),
+                                deliveryDate: request.deliveryDate,
+                                status: 'Ожидает подтверждения',
+                                lines: request.items.map(({ productId, qty }) => {
+                                  const item = history.products.find(
+                                    (product) => product.id === productId,
+                                  )
+                                  return item
+                                    ? snapshotLine(item, qty)
+                                    : {
+                                        productId,
+                                        sku: '',
+                                        name: 'Товар',
+                                        unit: '',
+                                        pack: 1,
+                                        priceAtOrder: 0,
+                                        vat: 0,
+                                        qty,
+                                        lineTotal: 0,
+                                        discount: 0,
+                                      }
+                                }),
+                                total,
+                                comment: 'Заявка отправлена клиентом через личный кабинет',
+                              })
+                            }
+                          >
+                            <Eye />
+                          </button>
+                          {canEditClientOrder(request.createdAt) && (
+                            <button
+                              className="icon"
+                              aria-label="Редактировать заявку"
+                              title="Редактировать заявку · до 18:00 в день отправки"
+                              onClick={() => {
+                                if (
+                                  request.items.some(
+                                    (item) =>
+                                      !history.products.some(
+                                        (product) => product.id === item.productId,
+                                      ),
+                                  )
+                                ) {
+                                  setNotice(
+                                    'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
+                                  )
+                                  return
+                                }
+                                setSelected(
+                                  Object.fromEntries(
+                                    request.items.map((item) => [item.productId, item.qty]),
+                                  ),
+                                )
+                                setSearch('')
+                                setEditingRequestId(request.id)
+                                setNotice('')
+                                location.hash = '#/catalog'
+                              }}
+                            >
+                              <Pencil />
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    )
+                  })}
+                  {orders.map((order) => {
+                    const localEdit = submittedById.get(order.id)
+                    const displayTotal = localEdit
+                      ? clientRequestAmount(localEdit.items, history.products)
+                      : order.total
+                    const displayLines = localEdit
+                      ? localEdit.items.map((item) => {
+                          const product = history.products.find(
+                            (candidate) => candidate.id === item.productId,
+                          )
+                          return product
+                            ? snapshotLine(product, item.qty)
+                            : {
+                                productId: item.productId,
+                                sku: '',
+                                name: 'Товар',
+                                unit: '',
+                                pack: 1,
+                                priceAtOrder: 0,
+                                vat: 0,
+                                qty: item.qty,
+                                lineTotal: 0,
+                                discount: 0,
+                              }
+                        })
+                      : order.lines
+                    const status = clientOrderDisplayStatus(order.status, order.date)
+                    const attachedReturns = returns.filter(
+                      (record) =>
+                        record.orderId === order.id ||
+                        record.settlementOrderId === order.id ||
+                        order.includedReturnIds?.includes(record.id),
+                    )
+                    return (
+                      <article className="panel clientHistoryCard clientOrderCard" key={order.id}>
+                        <div className="row spread clientOrderCardHeading">
+                          <button
+                            className="clientOrderTitle"
+                            type="button"
+                            onClick={() =>
+                              setOrderPreview({
+                                title: 'Заявка № ' + order.number,
+                                deliveryDate: order.date,
+                                status,
+                                lines: displayLines,
+                                total: displayTotal,
+                                comment: order.comment,
+                                adjustment: order.adjustment,
+                                returnCredit: order.returnCredit,
+                                document: order,
+                                documentReturns: returns,
+                              })
+                            }
+                          >
+                            <h3>Заявка № {order.number}</h3>
+                            <small>Доставка · {shortDate(order.date)}</small>
+                          </button>
+                          <div className="clientOrderCardStatus">
+                            <b>{money(displayTotal)}</b>
+                            <Tag value={status} />
+                          </div>
+                        </div>
+                        {!!attachedReturns.length && (
+                          <div className="clientOrderReturns">
+                            {attachedReturns.map((record) => (
+                              <small key={record.id}>
+                                Возврат · {record.resolution ?? 'Возврат денег'} ·{' '}
+                                {returnQuantitySummary(record.lines)} · {money(record.total)}
+                              </small>
+                            ))}
+                          </div>
+                        )}
+                        <div className="row clientOrderCardActions">
+                          <PhoneAction
+                            phone={clientPhone}
+                            label="Позвонить администратору"
+                            missingLabel="Телефон администратора не указан"
+                          />
+                          <PdfActions
+                            id={order.id}
+                            compact
+                            eyeOnly
+                            loadDocument={() => createDocument(order, returns)}
+                          />
+                          {order.status === 'Черновик' && canEditClientOrder(order.created) && (
+                            <button
+                              className="icon"
+                              aria-label="Редактировать заявку"
+                              title="Редактировать заявку · до 18:00 в день отправки"
+                              onClick={() => {
+                                if (
+                                  order.lines.some(
+                                    (line) =>
+                                      !history.products.some(
+                                        (product) => product.id === line.productId,
+                                      ),
+                                  )
+                                ) {
+                                  setNotice(
+                                    'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
+                                  )
+                                  return
+                                }
+                                setSelected(
+                                  Object.fromEntries(
+                                    order.lines.map(({ productId, qty }) => [productId, qty]),
+                                  ),
+                                )
+                                setSearch('')
+                                setEditingRequestId(order.id)
+                                setNotice('')
+                                location.hash = '#/catalog'
+                              }}
+                            >
+                              <Pencil />
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p>Заявок пока нет.</p>
+              )}
+            </section>
+          ) : section === 'returns' ? (
+            <section className="stack">
+              <h2>Возвраты</h2>
+              {returnRequests.length > 0 && (
+                <section className="panel stack">
+                  <h3>Заявки на возврат · {returnRequests.length}</h3>
+                  {returnRequests.map((request) => {
+                    const order = orders.find((item) => item.id === request.orderId)
+                    return (
+                      <article className="item" key={request.id}>
+                        <div>
+                          <b>
+                            Заявка на возврат
+                            {order ? ' · накладная № ' + order.number : ''}
+                          </b>
+                          <small>
+                            {shortDate(request.createdAt.slice(0, 10))} · {request.reason} ·{' '}
+                            {request.resolution}
+                          </small>
+                        </div>
+                        <Tag value="Ожидает обработки" />
+                      </article>
+                    )
+                  })}
+                </section>
+              )}
+              <section className="panel stack">
+                <div className="row spread">
+                  <h3>Доступные накладные</h3>
+                  <small>{returnOrders.length}</small>
+                </div>
+                {returnOrders.length ? (
+                  returnOrders.map((order) => (
+                    <button
+                      className="item"
+                      type="button"
+                      key={order.id}
+                      onClick={() => {
+                        setReturningOrderId(order.id)
+                        setReturnQuantities({})
+                        setReturnReason('')
+                        setReturnResolution('Возврат денег')
+                        setReturnComment('')
+                        setReturnNotice('')
+                      }}
+                    >
+                      <span>
+                        <b>Накладная № {order.number}</b>
+                        <small>
+                          Отгружена · {shortDate(shipmentDay(order) ?? order.date)}
+                        </small>
+                      </span>
+                      <span>Оформить возврат</span>
+                    </button>
+                  ))
+                ) : (
+                  <p>Нет отгруженных товаров, срок хранения которых уже истёк.</p>
+                )}
+              </section>
+              {returns.length ? (
+                <div className="clientHistoryList">
+                  {returns.map((record) => (
+                    <article className="panel clientHistoryCard" key={record.id}>
+                      <div className="clientHistoryCardHeader">
+                        <h3>{record.number ? `Возврат №${record.number}` : 'Возврат'}</h3>
+                        <span>{record.resolution ?? 'Оформлен'}</span>
+                      </div>
+                      <p>{shortDate(record.date)}</p>
+                      <p>{record.reason}</p>
+                      <p>Сумма · {money(record.total)}</p>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                returnRequests.length === 0 && <p>Возвратов пока нет.</p>
+              )}
+            </section>
+          ) : (
+            <section className="panel stack">
+              <h2>Данные профиля</h2>
+              {history.client ? (
+                <>
+                  <dl className="facts">
+                    {[
+                      ['Клиент', history.client.name],
+                      ['Торговая точка', history.client.outlet],
+                      ['Адрес', history.client.address],
+                      ['Контакт', history.client.contact],
+                      ['Телефон', history.client.phone],
+                      ['Тип точки', history.client.kind],
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{value || '—'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <button className="btn" type="button" onClick={signOut}>
+                    <LogOut />
+                    Выйти
+                  </button>
+                </>
+              ) : (
+                <p>Данные профиля пока загружаются.</p>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+      {confirming && (
+        <Modal
+          title={editingRequestId ? 'Проверьте изменения заявки' : 'Проверьте заявку'}
+          close={() => setConfirming(false)}
+        >
+          <div className="stack">
+            <p>
+              Проверьте состав заявки и количество товаров. Если всё верно, подтвердите
+              {editingRequestId ? ' сохранение изменений.' : ' отправку заявки.'}
+            </p>
+            <ul className="clientConfirmationItems">
+              {selectedRows.map(({ id, qty, product: item }) => (
+                <li key={id}>
+                  {item?.name ?? 'Товар больше недоступен'} · {qty} {item?.unit ?? ''}
+                </li>
+              ))}
+            </ul>
+            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
+            <div className="clientOrderTotals">
+              <p>
+                <span>Сумма заявки</span>
+                <b>{money(requestTotal)}</b>
+              </p>
+              {!meetsMinimum && (
+                <p>
+                  <span>Минимальная сумма</span>
+                  <b>{money(minimumOrder)}</b>
+                </p>
+              )}
+            </div>
+            <div className="clientConfirmationActions">
+              <button className="btn" type="button" onClick={() => setConfirming(false)}>
+                Вернуться к заявке
+              </button>
+              <button
+                className="primary"
+                type="button"
+                disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
+                onClick={() => {
+                  if (!identity || !meetsMinimum) return
+                  setSending(true)
+                  setConfirming(false)
+                  const items = Object.entries(selected).map(([productId, qty]) => ({
+                    productId,
+                    qty,
+                  }))
+                  const save = editingRequestId
+                    ? updateClientOrder(
+                        identity.clientId,
+                        identity.sessionId,
+                        editingRequestId,
+                        items,
+                      )
+                    : submitClientOrder(identity.clientId, identity.sessionId, items)
+                  void save
+                    .then((request) => {
+                      setSelected({})
+                      setEditingRequestId('')
+                      setSubmitted((previous) => [
+                        ...previous.filter((item) => item.id !== request.id),
+                        request,
+                      ])
+                      setNotice(
+                        editingRequestId
+                          ? 'Изменения заявки сохранены.'
+                          : 'Заявки, отправленные после 19:00, доставляются через день.',
+                      )
+                    })
+                    .catch((cause: unknown) =>
+                      setNotice(
+                        cause instanceof Error
+                          ? cause.message
+                          : editingRequestId
+                            ? 'Не удалось изменить заявку'
+                            : 'Не удалось отправить заявку',
+                      ),
+                    )
+                    .finally(() => setSending(false))
+                }}
+              >
+                {sending
+                  ? editingRequestId
+                    ? 'Сохраняем…'
+                    : 'Отправляем…'
+                  : editingRequestId
+                    ? 'Сохранить изменения'
+                    : 'Отправить заявку'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {orderPreview && (
+        <Modal
+          title={orderPreview.title}
+          close={() => setOrderPreview(null)}
+        >
+          <div className="stack">
+            <Tag value={orderPreview.status} />
+            <p>Доставка · {shortDate(orderPreview.deliveryDate)}</p>
+            <section className="panel stack docCard">
+              <div className="row spread">
+                <h2>Состав заказа</h2>
+                <small>{orderPreview.lines.length} поз.</small>
+              </div>
+              <LineList
+                lines={orderPreview.lines}
+                products={history?.products ?? []}
+                editable={false}
+              />
+              {orderPreview.comment && <p>{orderPreview.comment}</p>}
+              {!!orderPreview.adjustment && (
+                <div className="row spread">
+                  <span>Скидка по возврату</span>
+                  <b>−{money(orderPreview.adjustment)}</b>
+                </div>
+              )}
+              {!!orderPreview.returnCredit && (
+                <div className="row spread">
+                  <span>Зачёт возвратов по актам</span>
+                  <b>−{money(orderPreview.returnCredit)}</b>
+                </div>
+              )}
+              <div className="row spread">
+                <h2>Итого с учётом возвратов</h2>
+                <h2>{money(Math.max(0, orderPreview.total - (orderPreview.returnCredit ?? 0)))}</h2>
+              </div>
+              {previewDocument && (
+                <PdfActions
+                  id={previewDocument.id}
+                  loadDocument={() => createDocument(previewDocument, previewReturns)}
+                />
+              )}
+            </section>
+          </div>
+        </Modal>
+      )}
+      {selectedReturnOrder && (
+        <Modal
+          title={'Заявка на возврат · № ' + selectedReturnOrder.number}
+          close={() => setReturningOrderId('')}
+        >
+          <div className="stack">
+            <p>
+              Возврат доступен только по товарам, у которых закончился срок хранения. Накладная
+              отгружена {shortDate(selectedReturnShipped ?? selectedReturnOrder.date)}.
+            </p>
+            <div className="returnRows">
+              {returnOptions.map(({ line, key, max, eligibility }) => (
+                <div className="item refundLine" key={key}>
+                  <div className="grow">
+                    <b>{line.name}</b>
+                    <small>
+                      Отгружено {line.qty} {line.unit} · {money(line.lineTotal)}
+                    </small>
+                    {!eligibility.eligible ? (
+                      <small>
+                        Доступно для возврата с{' '}
+                        {eligibility.availableDate ? shortDate(eligibility.availableDate) : ''}
+                      </small>
+                    ) : (
+                      <small>
+                        Доступно {Math.max(0, max)} {line.unit}
+                      </small>
+                    )}
+                  </div>
+                  {eligibility.eligible && max > 0 && (
+                    <div className="counter">
+                      <button
+                        type="button"
+                        aria-label={'Уменьшить возврат ' + line.name}
+                        disabled={!returnQuantities[key]}
+                        onClick={() =>
+                          setReturnQuantities({
+                            ...returnQuantities,
+                            [key]: Math.max(0, (returnQuantities[key] ?? 0) - 1),
+                          })
+                        }
+                      >
+                        <Minus />
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        aria-label={'Количество к возврату ' + line.name}
+                        step="1"
+                        min="0"
+                        max={max}
+                        value={returnQuantities[key] || ''}
+                        placeholder="0"
+                        onChange={(event) =>
+                          setReturnQuantities({
+                            ...returnQuantities,
+                            [key]: Number(event.target.value),
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        aria-label={'Увеличить возврат ' + line.name}
+                        disabled={(returnQuantities[key] ?? 0) >= max}
+                        onClick={() =>
+                          setReturnQuantities({
+                            ...returnQuantities,
+                            [key]: (returnQuantities[key] ?? 0) + 1,
+                          })
+                        }
+                      >
+                        <Plus />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <label>
+              Причина возврата *
+              <select
+                required
+                value={returnReason}
+                onChange={(event) => setReturnReason(event.target.value)}
+              >
+                <option value="">Выберите причину</option>
+                {[
+                  'Брак',
+                  'Повреждение упаковки',
+                  'Истёк срок годности',
+                  'Пересорт',
+                  'Излишек',
+                  'Отказ клиента',
+                  'Ошибка в заявке',
+                ].map((reason) => (
+                  <option key={reason}>{reason}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Предпочтительное решение
+              <select
+                value={returnResolution}
+                onChange={(event) =>
+                  setReturnResolution(event.target.value as 'Возврат денег' | 'Обмен')
+                }
+              >
+                <option>Возврат денег</option>
+                <option disabled={returnExchangeBlocked}>Обмен</option>
+              </select>
+            </label>
+            {returnResolution === 'Обмен' && returnExchangeBlocked && (
+              <small className="warning">Обмен недоступен для клиента или выбранного товара.</small>
+            )}
+            <label>
+              Комментарий
+              <textarea
+                value={returnComment}
+                onChange={(event) => setReturnComment(event.target.value)}
+              />
+            </label>
+            {!!returnNotice && <p role="status">{returnNotice}</p>}
+            <button
+              className="primary"
+              type="button"
+              disabled={
+                sendingReturn ||
+                !identity ||
+                !returnReason ||
+                !selectedReturnItems.length ||
+                (returnResolution === 'Обмен' && returnExchangeBlocked)
+              }
+              onClick={() => {
+                if (!identity || !selectedReturnOrder) return
+                setSendingReturn(true)
+                void submitClientReturn({
+                  clientId: identity.clientId,
+                  sessionId: identity.sessionId,
+                  orderId: selectedReturnOrder.id,
+                  items: selectedReturnItems.map(({ line, key }) => ({
+                    productId: line.productId,
+                    qty: returnQuantities[key],
+                  })),
+                  reason: returnReason,
+                  resolution: returnResolution,
+                  comment: returnComment,
+                })
+                  .then((request) => {
+                    setSubmittedReturns((current) => [
+                      ...current.filter((item) => item.id !== request.id),
+                      request,
+                    ])
+                    setNotice('Заявка на возврат отправлена администратору.')
+                    setReturningOrderId('')
+                  })
+                  .catch((cause: unknown) =>
+                    setReturnNotice(
+                      cause instanceof Error
+                        ? cause.message
+                        : 'Не удалось отправить заявку на возврат',
+                    ),
+                  )
+                  .finally(() => setSendingReturn(false))
+              }}
+            >
+              {sendingReturn ? 'Отправляем…' : 'Отправить заявку на возврат'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

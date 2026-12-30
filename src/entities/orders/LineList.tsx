@@ -1,10 +1,17 @@
 import type { Line } from '@/types/Line'
 import { money } from '@/shared/lib/money'
-import { useData } from '@/shared/db/useData'
 import { ProductPeek } from '@/entities/catalog/ProductPeek'
 import { shortDate } from '@/shared/lib/shortDate'
-export function LineList({ lines }: { lines: Line[] }) {
-  const { products } = useData()
+import type { Product } from '@/types/Product'
+export function LineList({
+  lines,
+  products,
+  editable = true,
+}: {
+  lines: Line[]
+  products: Product[]
+  editable?: boolean
+}) {
   return (
     <div className="lines">
       {lines.map((l, i) => {
@@ -15,7 +22,7 @@ export function LineList({ lines }: { lines: Line[] }) {
         return (
           <div className="lineItem" key={i}>
             {p ? (
-              <ProductPeek product={p} title={l.name} subtitle={sub} />
+              <ProductPeek product={p} title={l.name} subtitle={sub} editable={editable} />
             ) : (
               <div>
                 <b>{l.name}</b>

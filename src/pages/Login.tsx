@@ -4,6 +4,7 @@ import { ArrowRight, Eye, EyeOff, UserRound, LockKeyhole, CloudOff } from 'lucid
 import { getDevice } from '@/shared/db/getDevice'
 import { task } from '@/shared/lib/task'
 import { signIn } from '@/features/auth/signIn'
+import { removeAuthWhitespace } from '@/features/auth/removeAuthWhitespace'
 import { Brand } from '@/shared/ui/Brand'
 export function Login() {
   const device = useLiveQuery(getDevice, [])
@@ -44,7 +45,18 @@ export function Login() {
               Логин
               <div className="inputIcon">
                 <UserRound />
-                <input required name="login" autoComplete="username" placeholder="Введите логин" />
+                <input
+                  required
+                  name="login"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={100}
+                  onInput={(e) => {
+                    e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
+                  }}
+                  placeholder="Введите логин"
+                />
               </div>
             </label>
             <label>
@@ -56,6 +68,10 @@ export function Login() {
                   type={visible ? 'text' : 'password'}
                   name="password"
                   autoComplete="current-password"
+                  maxLength={128}
+                  onInput={(e) => {
+                    e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
+                  }}
                   placeholder="Введите пароль"
                 />
                 <button
