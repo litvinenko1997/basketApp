@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { readGithubOrderQueue } from './readGithubOrderQueue'
+import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
 
 export async function deleteClientOrder(
   clientId: string,
@@ -6,6 +8,24 @@ export async function deleteClientOrder(
   requestId: string,
   scope: 'only' | 'following' = 'only',
 ) {
+  if (!import.meta.env.DEV) {
+    const queue = await readGithubOrderQueue()
+    const current = queue.requests.find((request) => request.id === requestId)
+    if (!current) throw Error('Заявка не найдена')
+    const selected = scope === 'following' && current.seriesId
+      ? queue.requests.filter(
+          (request) =>
+            request.seriesId === current.seriesId &&
+            request.deliveryDate >= current.deliveryDate,
+        )
+      : [current]
+    const deletedIds = new Set(selected.map((request) => request.id))
+    await replaceGithubOrderQueue(
+      queue.requests.filter((request) => !deletedIds.has(request.id)),
+      [...new Set([...queue.deletedIds, ...deletedIds])],
+    )
+    return
+  }
   const response = await fetch('/api/client-orders', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },

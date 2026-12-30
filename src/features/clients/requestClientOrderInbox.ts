@@ -1,7 +1,16 @@
 import { z } from 'zod'
 import { ClientOrderRequest } from '@/types/ClientOrderRequest'
+import { expandGithubOrderSeries } from './expandGithubOrderSeries'
+import { readGithubOrderQueue } from './readGithubOrderQueue'
 
 export async function requestClientOrderInbox() {
+  if (!import.meta.env.DEV) {
+    const queue = await expandGithubOrderSeries()
+    return {
+      requests: queue,
+      deletedIds: (await readGithubOrderQueue()).deletedIds,
+    }
+  }
   const response = await fetch('/api/client-orders', { cache: 'no-store' })
   let result: unknown
   try {

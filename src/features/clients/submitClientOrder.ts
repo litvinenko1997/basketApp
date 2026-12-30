@@ -1,5 +1,8 @@
 import { z } from 'zod'
 import { ClientOrderRequest, ClientOrderSubmission } from '@/types/ClientOrderRequest'
+import { readGithubOrderQueue } from './readGithubOrderQueue'
+import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
 
 export async function submitClientOrder(
   clientId: string,
@@ -23,6 +26,29 @@ export async function submitClientOrder(
     repeatUntil,
     repeatWeekdays,
   })
+  if (!import.meta.env.DEV) {
+    const queue = await readGithubOrderQueue()
+    const seriesId =
+      repeatUntil ? crypto.randomUUID() : undefined
+    const request = ClientOrderRequest.parse({
+      id: crypto.randomUUID(),
+      clientId,
+      createdAt: new Date().toISOString(),
+      deliveryDate: deliveryDate ?? orderDeliveryDate(),
+      items,
+      deliveryAddressId,
+      deliveryAddress,
+      seriesId,
+      repeatStep,
+      repeatUntil,
+      repeatWeekdays,
+    })
+    await replaceGithubOrderQueue(
+      [...queue.requests, request],
+      queue.deletedIds,
+    )
+    return request
+  }
   const response = await fetch('/api/client-orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

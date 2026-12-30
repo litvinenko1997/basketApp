@@ -5,12 +5,10 @@ import { saveClientAccount } from './saveClientAccount'
 import { saveClientDatabase } from './saveClientDatabase'
 
 export async function removeClientCredentials(clientId: string) {
-  const account = import.meta.env.DEV
-    ? (await getUserAccounts()).find((user) => user.role === 'user' && user.clientId === clientId)
-    : undefined
-  const database = import.meta.env.DEV
-    ? await deleteClientAccount(clientId, { preserveData: true })
-    : undefined
+  const account = (await getUserAccounts()).find(
+    (user) => user.role === 'user' && user.clientId === clientId,
+  )
+  const database = await deleteClientAccount(clientId, { preserveData: true })
   try {
     const updated = await db.clients.update(clientId, {
       portalLogin: undefined,

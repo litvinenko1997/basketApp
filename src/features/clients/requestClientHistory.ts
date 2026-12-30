@@ -1,7 +1,42 @@
 import { z } from 'zod'
 import { ClientPortalData } from '@/types/ClientDatabase'
+import { getDevice } from '@/shared/db/getDevice'
+import { readSnapshot } from '@/features/sync/readSnapshot'
+import { requestClientOrderInbox } from './requestClientOrderInbox'
 
 export async function requestClientAccess(clientId: string, sessionId: string, includeHistory: boolean) {
+  if (!import.meta.env.DEV) {
+    if (!clientId || !sessionId) throw Error('Не удалось проверить доступ клиента')
+    if (!includeHistory) return true
+    const device = await getDevice()
+    const snapshot = await readSnapshot(device)
+    const queue = await requestClientOrderInbox()
+    const client = snapshot.clients.find((item) => item.id === clientId)
+    const data = ClientPortalData.parse({
+      clientId,
+      client: client
+        ? {
+            id: client.id,
+            name: client.name,
+            outlet: client.outlet,
+            address: client.address,
+            addresses: client.addresses ?? [],
+            contact: client.contact,
+            phone: client.phone,
+            kind: client.kind,
+            exchange: typeof client.exchange === 'boolean' ? client.exchange : undefined,
+          }
+        : undefined,
+      adminPhone: snapshot.settings.phone ?? '',
+      minimumOrder: snapshot.settings.minimumOrder,
+      products: snapshot.products,
+      orders: snapshot.orders.filter((order) => order.clientId === clientId),
+      returns: snapshot.returns.filter((record) => record.clientId === clientId),
+      requests: queue.requests.filter((request) => request.clientId === clientId),
+      returnRequests: [],
+    })
+    return data
+  }
   const path = includeHistory ? '/api/client-data' : '/api/client-session'
   const response = await fetch(path + '?' + new URLSearchParams({ clientId, sessionId }).toString(), {
     cache: 'no-store',

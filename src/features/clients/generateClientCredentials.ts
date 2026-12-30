@@ -53,7 +53,7 @@ export async function generateClientCredentials(clientId: string) {
       createdAt,
       sessionId: crypto.randomUUID(),
     }
-    if (import.meta.env.DEV) await saveClientAccount(account)
+    await saveClientAccount(account)
     try {
       const updated = await db.clients.update(clientId, {
         portalLogin: login,
@@ -62,10 +62,8 @@ export async function generateClientCredentials(clientId: string) {
       })
       if (!updated) throw Error('Клиент не найден')
     } catch (error) {
-      if (import.meta.env.DEV) {
-        if (previous) await saveClientAccount(previous)
-        else await deleteClientAccount(clientId, { preserveData: true })
-      }
+      if (previous) await saveClientAccount(previous)
+      else await deleteClientAccount(clientId, { preserveData: true })
       throw error
     }
     return

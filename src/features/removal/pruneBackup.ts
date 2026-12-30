@@ -1,4 +1,4 @@
-import type { Backup } from '@/types/Backup'
+import { Backup } from '@/types/Backup'
 import type { Removal } from '@/types/Removal'
 import { validateBackup } from '@/features/sync/validateBackup'
 import { returnStock } from '@/features/returns/returnStock'
@@ -18,7 +18,10 @@ export function pruneBackup(source: Backup, changes: Removal[]) {
     data.invoices = data.invoices.filter(
       (invoice) => !changes.some((change) => change.id === invoice.id),
     )
-    return validateBackup(data)
+    const parsed = Backup.safeParse(data)
+    if (!parsed.success)
+      throw Error('Не удалось удалить сводный документ: неверные данные приложения')
+    return parsed.data
   }
   const orders = data.orders.filter(
     (o) => removed.has('client:' + o.clientId) || removed.has('order:' + o.id),
