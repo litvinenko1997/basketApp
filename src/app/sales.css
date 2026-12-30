@@ -1457,6 +1457,27 @@ dialog.lightbox {
   }
 }
 @media (max-width: 680px) {
+  .orderMetaPanel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .orderMetaPanel .orderTimeline {
+    grid-column: 1;
+  }
+  .orderPaymentMeta {
+    grid-column: 1;
+    border-top: 1px solid #e4e6f0;
+    padding-top: 9px;
+  }
+  .orderPaymentMeta > div {
+    display: grid;
+    grid-template-columns: minmax(105px, 0.42fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .orderPaymentMeta dd {
+    margin: 0;
+  }
   .orderForm .orderSetup {
     grid-template-columns: minmax(0, 1fr);
   }
