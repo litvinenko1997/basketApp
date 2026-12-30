@@ -439,18 +439,26 @@ export function ClientPortal() {
                         </>
                       )}
                     </div>
-                    <button
-                      className="primary"
-                      disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
-                      onClick={() => {
-                        setRepeatEnd('')
-                        setRepeatStep(1)
-                        setRepeatWeekdays(false)
-                        setConfirming(true)
-                      }}
-                    >
-                      {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
-                    </button>
+                    <div className="clientOrderSubmitRow">
+                      <button
+                        className="primary"
+                        disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
+                        onClick={() => setConfirming(true)}
+                      >
+                        {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
+                      </button>
+                      {!editingRequestId && (
+                        <RepeatFields
+                          start={activeDeliveryDate}
+                          end={repeatEnd}
+                          until={setRepeatEnd}
+                          step={repeatStep}
+                          interval={setRepeatStep}
+                          weekdays={repeatWeekdays}
+                          work={setRepeatWeekdays}
+                        />
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
