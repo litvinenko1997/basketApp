@@ -709,6 +709,12 @@ export function localUserDatabase(): Plugin {
                   }
                 : undefined
             if (!editable?.success) return { error: 'Заявка не найдена', status: 404 }
+            if (
+              orderRecord &&
+              (orderRecord.status !== 'Черновик' ||
+                orderRecord.comment !== 'Заявка отправлена клиентом через личный кабинет')
+            )
+              return { error: 'Подтверждённую заявку удалить нельзя', status: 409 }
             if (!canEditClientOrder(editable.data.created as string))
               return { error: 'Удалить заявку можно только до 18:00', status: 409 }
             const nextQueue = queue.requests.filter(

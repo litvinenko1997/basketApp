@@ -26,7 +26,6 @@ import { remaining } from '@/entities/orders/remaining'
 import { returnable } from '@/entities/orders/returnable'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
-import { RemoveButton } from '@/features/removal/RemoveButton'
 import { CourierTrackingAction } from '@/features/orders/CourierTrackingAction'
 export function OrderDetails({ id }: { id: string }) {
   const { clients, orders, products, returns, today } = useData(),
@@ -105,7 +104,6 @@ export function OrderDetails({ id }: { id: string }) {
         )}
         <div className="docActions orderDetailActions">
           <InvoiceMessage order={o} client={client} />
-          <RemoveButton kind="order" id={id} />
           {o.status === 'Черновик' && (
             <button
               type="button"
