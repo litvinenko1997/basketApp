@@ -37,6 +37,15 @@ export const Order = z
       })
       .strict()
       .optional(),
+    repeat: z
+      .object({
+        seriesId: z.string().min(1),
+        step: z.number().int().min(1).max(365),
+        until: z.iso.date(),
+        weekdays: z.boolean(),
+      })
+      .strict()
+      .optional(),
     comment: z.string(),
   })
   .strict()

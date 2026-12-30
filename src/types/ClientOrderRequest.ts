@@ -14,6 +14,10 @@ export const ClientOrderSubmission = z
     items: z.array(ClientOrderItem).nonempty().max(200),
     deliveryAddressId: z.string().optional(),
     deliveryAddress: z.string().trim().max(500).optional(),
+    seriesId: z.uuid().optional(),
+    repeatStep: z.number().int().min(1).max(365).optional(),
+    repeatUntil: z.iso.date().optional(),
+    repeatWeekdays: z.boolean().optional(),
     deliveryDate: z.iso.date().optional(),
   })
   .strict()
@@ -31,6 +35,10 @@ export const ClientOrderEditSubmission = z
     items: z.array(ClientOrderItem).nonempty().max(200),
     deliveryAddressId: z.string().optional(),
     deliveryAddress: z.string().trim().max(500).optional(),
+    seriesId: z.uuid().optional(),
+    repeatStep: z.number().int().min(1).max(365).optional(),
+    repeatUntil: z.iso.date().optional(),
+    repeatWeekdays: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -48,6 +56,10 @@ export const ClientOrderRequest = z
     items: z.array(ClientOrderItem).nonempty().max(200),
     deliveryAddressId: z.string().optional(),
     deliveryAddress: z.string().trim().max(500).optional(),
+    seriesId: z.uuid().optional(),
+    repeatStep: z.number().int().min(1).max(365).optional(),
+    repeatUntil: z.iso.date().optional(),
+    repeatWeekdays: z.boolean().optional(),
   })
   .strict()
   .refine(

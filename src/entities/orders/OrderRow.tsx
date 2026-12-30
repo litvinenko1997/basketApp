@@ -11,9 +11,10 @@ import { SettlementAction } from '@/features/orders/SettlementAction'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { useData } from '@/shared/db/useData'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
-import { Check } from 'lucide-react'
+import { Check, Repeat } from 'lucide-react'
 import { saveOrder } from '@/features/orders/saveOrder'
 import { task } from '@/shared/lib/task'
+import { RemoveButton } from '@/features/removal/RemoveButton'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const { returns } = useData()
   const date = shipmentDay(o),
@@ -39,6 +40,16 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
             </small>
           )}
           <Tag value={o.status} />
+          {o.repeat && (
+            <span
+              className="tag blue"
+              title={`Повтор: каждые ${o.repeat.step} дн. до ${shortDate(o.repeat.until)}`}
+              aria-label="Повторяющаяся заявка"
+            >
+              <Repeat size={14} />
+              Повтор
+            </span>
+          )}
           {!!attached.length && (
             <div className="orderReturnMarker" aria-label="К заявке прикреплён возврат">
               {attached.map((record) => {
@@ -69,6 +80,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
           )}
         <InvoiceMessage client={client} order={o} />
         {posted(o) && <SettlementAction order={o} compact />}
+        <RemoveButton kind="order" id={o.id} />
       </div>
     </article>
   )

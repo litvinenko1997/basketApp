@@ -8,6 +8,9 @@ export async function submitClientOrder(
   deliveryAddressId?: string,
   deliveryAddress?: string,
   deliveryDate?: string,
+  repeatStep?: number,
+  repeatUntil?: string,
+  repeatWeekdays?: boolean,
 ) {
   const submission = ClientOrderSubmission.parse({
     clientId,
@@ -16,6 +19,9 @@ export async function submitClientOrder(
     deliveryAddressId,
     deliveryAddress,
     deliveryDate,
+    repeatStep,
+    repeatUntil,
+    repeatWeekdays,
   })
   const response = await fetch('/api/client-orders', {
     method: 'POST',

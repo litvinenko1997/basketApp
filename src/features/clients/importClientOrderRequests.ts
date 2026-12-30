@@ -42,6 +42,13 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
       if (request.deliveryAddress) {
         order.buyer = { ...order.buyer, address: request.deliveryAddress }
       }
+      if (request.seriesId && request.repeatStep && request.repeatUntil)
+        order.repeat = {
+          seriesId: request.seriesId,
+          step: request.repeatStep,
+          until: request.repeatUntil,
+          weekdays: request.repeatWeekdays ?? false,
+        }
       await saveOrder({
         ...order,
         id: request.id,

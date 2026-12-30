@@ -10,6 +10,8 @@ import {
   Undo2,
   UserRound,
   Navigation,
+  Repeat,
+  Trash2,
 } from 'lucide-react'
 import { Brand } from '@/shared/ui/Brand'
 import { ProductCard } from '@/entities/catalog/ProductCard'
@@ -33,6 +35,7 @@ import { useClientPortalHistory } from '@/features/clients/useClientPortalHistor
 import { PdfActions } from '@/features/pdf/PdfActions'
 import { createDocument } from '@/features/pdf/createDocument'
 import { canEditClientOrder } from '@/shared/lib/canEditClientOrder'
+import { deleteClientOrder } from '@/features/clients/deleteClientOrder'
 import { remaining } from '@/entities/orders/remaining'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { returnEligibility } from '@/entities/orders/returnEligibility'
@@ -48,7 +51,6 @@ import { PhoneAction } from '@/shared/ui/PhoneAction'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
 import { RepeatFields } from '@/features/orders/RepeatFields'
-import { deliveryDates } from '@/features/orders/deliveryDates'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -447,17 +449,6 @@ export function ClientPortal() {
                       >
                         {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
                       </button>
-                      {!editingRequestId && (
-                        <RepeatFields
-                          start={activeDeliveryDate}
-                          end={repeatEnd}
-                          until={setRepeatEnd}
-                          step={repeatStep}
-                          interval={setRepeatStep}
-                          weekdays={repeatWeekdays}
-                          work={setRepeatWeekdays}
-                        />
-                      )}
                     </div>
                   </div>
                 )}
@@ -485,6 +476,11 @@ export function ClientPortal() {
                             <h3>Заявка № З-{request.id.slice(0, 6).toUpperCase()}</h3>
                             <small>Доставка · {shortDate(request.deliveryDate)}</small>
                             {request.deliveryAddress && <small>Адрес · {request.deliveryAddress}</small>}
+                            {request.seriesId && (
+                              <small aria-label="Повторяющаяся заявка">
+                                <Repeat size={14} /> Повтор · каждые {request.repeatStep ?? 1} дн.
+                              </small>
+                            )}
                           </div>
                           <div className="clientOrderCardStatus">
                             <b>{money(total)}</b>
@@ -534,11 +530,12 @@ export function ClientPortal() {
                             <Eye />
                           </button>
                           {canEditClientOrder(request.createdAt) && (
-                            <button
-                              className="icon"
-                              aria-label="Редактировать заявку"
-                              title="Редактировать заявку · до 18:00 в день отправки"
-                              onClick={() => {
+                            <>
+                              <button
+                                className="icon"
+                                aria-label="Редактировать заявку"
+                                title="Редактировать заявку · до 18:00 в день отправки"
+                                onClick={() => {
                                 if (
                                   request.items.some(
                                     (item) =>
@@ -561,10 +558,39 @@ export function ClientPortal() {
                                 setEditingRequestId(request.id)
                                 setNotice('')
                                 location.hash = '#/catalog'
-                              }}
-                            >
-                              <Pencil />
-                            </button>
+                                }}
+                              >
+                                <Pencil />
+                              </button>
+                              <button
+                                className="icon danger"
+                                aria-label="Удалить заявку"
+                                title="Удалить заявку · до 18:00 в день отправки"
+                                onClick={() => {
+                                  if (!identity || !confirm('Удалить заявку?')) return
+                                  void deleteClientOrder(
+                                    identity.clientId,
+                                    identity.sessionId,
+                                    request.id,
+                                  )
+                                    .then(() => {
+                                      setSubmitted((current) =>
+                                        current.filter((item) => item.id !== request.id),
+                                      )
+                                      setNotice('Заявка удалена.')
+                                    })
+                                    .catch((cause: unknown) =>
+                                      setNotice(
+                                        cause instanceof Error
+                                          ? cause.message
+                                          : 'Не удалось удалить заявку',
+                                      ),
+                                    )
+                                }}
+                              >
+                                <Trash2 />
+                              </button>
+                            </>
                           )}
                         </div>
                       </article>
@@ -632,6 +658,11 @@ export function ClientPortal() {
                             <h3>Заявка № {order.number}</h3>
                             <small>Доставка · {shortDate(order.date)}</small>
                             <small>{order.buyer.address}</small>
+                            {order.repeat && (
+                              <small aria-label="Повторяющаяся заявка">
+                                <Repeat size={14} /> Повтор · каждые {order.repeat.step} дн.
+                              </small>
+                            )}
                           </button>
                           <div className="clientOrderCardStatus">
                             <b>{money(localEdit ? displayTotal : netOrderTotal)}</b>
@@ -669,11 +700,12 @@ export function ClientPortal() {
                             </button>
                           )}
                           {order.status === 'Черновик' && canEditClientOrder(order.created) && (
-                            <button
-                              className="icon"
-                              aria-label="Редактировать заявку"
-                              title="Редактировать заявку · до 18:00 в день отправки"
-                              onClick={() => {
+                            <>
+                              <button
+                                className="icon"
+                                aria-label="Редактировать заявку"
+                                title="Редактировать заявку · до 18:00 в день отправки"
+                                onClick={() => {
                                 if (
                                   order.lines.some(
                                     (line) =>
@@ -696,10 +728,34 @@ export function ClientPortal() {
                                 setEditingRequestId(order.id)
                                 setNotice('')
                                 location.hash = '#/catalog'
-                              }}
-                            >
-                              <Pencil />
-                            </button>
+                                }}
+                              >
+                                <Pencil />
+                              </button>
+                              <button
+                                className="icon danger"
+                                aria-label="Удалить заявку"
+                                title="Удалить заявку · до 18:00 в день отправки"
+                                onClick={() => {
+                                  if (!identity || !confirm('Удалить заявку?')) return
+                                  void deleteClientOrder(
+                                    identity.clientId,
+                                    identity.sessionId,
+                                    order.id,
+                                  )
+                                    .then(() => setNotice('Заявка удалена.'))
+                                    .catch((cause: unknown) =>
+                                      setNotice(
+                                        cause instanceof Error
+                                          ? cause.message
+                                          : 'Не удалось удалить заявку',
+                                      ),
+                                    )
+                                }}
+                              >
+                                <Trash2 />
+                              </button>
+                            </>
                           )}
                         </div>
                       </article>
@@ -907,31 +963,16 @@ export function ClientPortal() {
                         deliveryAddressId,
                         address,
                       )
-                    : repeatEnd
-                      ? Promise.all(
-                          deliveryDates(
-                            activeDeliveryDate,
-                            repeatEnd,
-                            repeatStep,
-                            repeatWeekdays,
-                          ).map((deliveryDate) =>
-                            submitClientOrder(
-                              identity.clientId,
-                              identity.sessionId,
-                              items,
-                              deliveryAddressId,
-                              address,
-                              deliveryDate,
-                            ),
-                          ),
-                        )
-                      : submitClientOrder(
+                    : submitClientOrder(
                           identity.clientId,
                           identity.sessionId,
                           items,
                           deliveryAddressId,
                           address,
                           activeDeliveryDate,
+                          repeatEnd ? repeatStep : undefined,
+                          repeatEnd || undefined,
+                          repeatEnd ? repeatWeekdays : undefined,
                         )
                   void save
                     .then((requestOrRequests) => {

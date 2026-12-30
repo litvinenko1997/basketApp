@@ -20,6 +20,7 @@ import { clientOrderAmount } from '../src/shared/lib/clientOrderAmount'
 import { canEditClientOrder } from '../src/shared/lib/canEditClientOrder'
 import { returnEligibility } from '../src/entities/orders/returnEligibility'
 import { day } from '../src/shared/lib/day'
+import { shiftDate } from '../src/shared/lib/shiftDate'
 import type { Plugin } from 'vite'
 import { z } from 'zod'
 import { DeliveryAddress } from '../src/types/DeliveryAddress'
@@ -31,6 +32,21 @@ const clientSessionRequest = z
   .object({ clientId: z.string().min(1), sessionId: z.string().min(1) })
   .strict()
 const acknowledgeRequest = z.object({ id: z.uuid() }).strict()
+const ClientOrderSeries = z
+  .object({
+    id: z.uuid(),
+    clientId: z.string().min(1),
+    createdAt: z.iso.datetime(),
+    deliveryAddressId: z.string().optional(),
+    deliveryAddress: z.string().trim().max(500).optional(),
+    items: z.array(z.object({ productId: z.string(), qty: z.number().int().positive() })),
+    step: z.number().int().min(1).max(365),
+    until: z.iso.date(),
+    weekdays: z.boolean(),
+    lastDate: z.iso.date(),
+  })
+  .strict()
+const ClientOrderSeriesDatabase = z.object({ series: z.array(ClientOrderSeries) }).strict()
 const editableClientOrder = z
   .object({
     id: z.string(),
@@ -228,6 +244,7 @@ export function localUserDatabase(): Plugin {
   const file = resolve(process.cwd(), '.local', 'users.json')
   const clientFiles = resolve(process.cwd(), '.local', 'client-accounts')
   const orderQueueFile = resolve(process.cwd(), '.local', 'client-order-requests.json')
+  const orderSeriesFile = resolve(process.cwd(), '.local', 'client-order-series.json')
   const returnQueueFile = resolve(process.cwd(), '.local', 'client-return-requests.json')
   const initial: UserDatabase = { users: [{ login: adminLogin, role: 'admin' }] }
   let queue = Promise.resolve()
@@ -332,6 +349,69 @@ export function localUserDatabase(): Plugin {
   }
   const writeClientOrderQueue = async (requests: ClientOrderRequest[]) =>
     writeJson(orderQueueFile, { requests })
+  const readClientOrderSeries = async () => {
+    let text: string
+    try {
+      text = await readFile(orderSeriesFile, 'utf8')
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+        return { series: [] }
+      throw error
+    }
+    const parsed = ClientOrderSeriesDatabase.safeParse(JSON.parse(text))
+    if (!parsed.success) throw Error('Расписание повторяющихся заявок повреждено')
+    return parsed.data
+  }
+  const writeClientOrderSeries = async (series: z.infer<typeof ClientOrderSeries>[]) =>
+    writeJson(orderSeriesFile, { series })
+  const expandClientOrderSeries = async (today: string) => {
+    await serialize(async () => {
+      const queue = await readClientOrderQueue()
+      const schedule = await readClientOrderSeries()
+      const expanded = [...queue.requests]
+      let changed = false
+      const updatedSeries = schedule.series.map((series) => {
+        let latest = series
+        while (latest.lastDate < today && latest.lastDate < latest.until) {
+          let next = shiftDate(latest.lastDate, latest.step)
+          while (
+            latest.weekdays &&
+            [0, 6].includes(new Date(next + 'T12:00:00').getDay())
+          )
+            next = shiftDate(next, 1)
+          if (next > today || next > latest.until) break
+          if (
+            expanded.some(
+              (request) => request.seriesId === latest.id && request.deliveryDate === next,
+            )
+          )
+            break
+          const generated = ClientOrderRequest.parse({
+            id: randomUUID(),
+            clientId: latest.clientId,
+            createdAt: new Date().toISOString(),
+            deliveryDate: next,
+            items: latest.items,
+            deliveryAddressId: latest.deliveryAddressId,
+            deliveryAddress: latest.deliveryAddress,
+            seriesId: latest.id,
+            repeatStep: latest.step,
+            repeatUntil: latest.until,
+            repeatWeekdays: latest.weekdays,
+          })
+          expanded.push(generated)
+          latest = { ...latest, lastDate: next }
+          changed = true
+        }
+        return latest
+      })
+      if (changed) {
+        await writeClientOrderQueue(expanded)
+        await writeClientOrderSeries(updatedSeries)
+      }
+      return expanded
+    })
+  }
   const readClientReturnQueue = async () => {
     let text: string
     try {
@@ -377,6 +457,7 @@ export function localUserDatabase(): Plugin {
     const pathname = url.pathname
     if (pathname === '/api/client-orders') {
       if (request.method === 'GET') {
+        await expandClientOrderSeries(day())
         const clientId = url.searchParams.get('clientId')
         const sessionId = url.searchParams.get('sessionId')
         if (clientId || sessionId) {
@@ -456,10 +537,39 @@ export function localUserDatabase(): Plugin {
             items: parsed.data.items,
             deliveryAddressId: selectedAddress?.id,
             deliveryAddress,
+            ...(parsed.data.repeatUntil
+              ? {
+                  seriesId: randomUUID(),
+                  repeatStep: parsed.data.repeatStep ?? 1,
+                  repeatUntil: parsed.data.repeatUntil,
+                  repeatWeekdays: parsed.data.repeatWeekdays ?? false,
+                }
+              : {}),
           })
           const queue = await readClientOrderQueue()
           queue.requests.push(clientRequest)
           await writeClientOrderQueue(queue.requests)
+          if (parsed.data.repeatUntil) {
+            const schedule = await readClientOrderSeries()
+            schedule.series.push({
+              id: clientRequest.seriesId!,
+              clientId: parsed.data.clientId,
+              createdAt: now.toISOString(),
+              deliveryAddressId: selectedAddress?.id,
+              deliveryAddress,
+              items: parsed.data.items,
+              step: parsed.data.repeatStep ?? 1,
+              until: parsed.data.repeatUntil,
+              weekdays: parsed.data.repeatWeekdays ?? false,
+              lastDate: deliveryDate,
+            })
+            if (!clientRequest.seriesId)
+              await writeClientOrderQueue([
+                ...queue.requests.filter((item) => item.id !== clientRequest.id),
+                { ...clientRequest, seriesId: schedule.series.at(-1)?.id },
+              ])
+            await writeClientOrderSeries(schedule.series)
+          }
           return { request: clientRequest, status: 201 }
         })
         if ('error' in result) {
@@ -556,6 +666,90 @@ export function localUserDatabase(): Plugin {
           body = await readBody(request)
         } catch {
           send(response, 400, { error: 'Некорректный запрос обработки заявки' })
+          return
+        }
+        const clientDelete = z
+          .object({
+            clientId: z.string().min(1),
+            sessionId: z.string().min(1),
+            requestId: z.uuid(),
+          })
+          .strict()
+          .safeParse(body)
+        if (clientDelete.success) {
+          const deleted = await serialize(async () => {
+            const users = await readDatabase()
+            const active = users.users.some(
+              (user) =>
+                user.role === 'user' &&
+                user.clientId === clientDelete.data.clientId &&
+                (user.sessionId ?? user.createdAt) === clientDelete.data.sessionId,
+            )
+            if (!active) return { error: 'Доступ клиента отозван', status: 401 }
+            const queue = await readClientOrderQueue()
+            const pending = queue.requests.find(
+              (item) =>
+                item.id === clientDelete.data.requestId &&
+                item.clientId === clientDelete.data.clientId,
+            )
+            const clientDatabase = await readClientDatabase(clientDelete.data.clientId)
+            const orderRecord = clientDatabase?.orders.find(
+              (item) => item.id === clientDelete.data.requestId,
+            )
+            const editable = orderRecord
+              ? editableClientOrder.safeParse(orderRecord)
+              : pending
+                ? {
+                    success: true,
+                    data: {
+                      created: pending.createdAt,
+                      status: 'Черновик',
+                      comment: 'Заявка отправлена клиентом через личный кабинет',
+                    },
+                  }
+                : undefined
+            if (!editable?.success) return { error: 'Заявка не найдена', status: 404 }
+            if (!canEditClientOrder(editable.data.created as string))
+              return { error: 'Удалить заявку можно только до 18:00', status: 409 }
+            const nextQueue = queue.requests.filter(
+              (item) => item.id !== clientDelete.data.requestId,
+            )
+            await writeClientOrderQueue(nextQueue)
+            if (pending?.seriesId) {
+              const schedule = await readClientOrderSeries()
+              await writeClientOrderSeries(
+                schedule.series.filter((series) => series.id !== pending.seriesId),
+              )
+            } else if (
+              orderRecord &&
+              typeof orderRecord === 'object' &&
+              'repeat' in orderRecord &&
+              orderRecord.repeat &&
+              typeof orderRecord.repeat === 'object' &&
+              'seriesId' in orderRecord.repeat &&
+              typeof orderRecord.repeat.seriesId === 'string'
+            ) {
+              const seriesId = orderRecord.repeat.seriesId
+              const schedule = await readClientOrderSeries()
+              await writeClientOrderSeries(
+                schedule.series.filter((series) => series.id !== seriesId),
+              )
+            }
+            if (clientDatabase) {
+              await writeClientDatabase({
+                ...clientDatabase,
+                orders: clientDatabase.orders.filter(
+                  (item) => item.id !== clientDelete.data.requestId,
+                ),
+              })
+            }
+            return { deleted: true, status: 200 }
+          })
+          if ('error' in deleted) {
+            send(response, deleted.status, { error: deleted.error })
+            return
+          }
+          send(response, 200, deleted)
           return
         }
         const parsed = acknowledgeRequest.safeParse(body)
