@@ -71,7 +71,7 @@ export function Returns() {
               <article className="panel stack" key={request.id}>
                 <div className="row spread wrap">
                   <b>{buyer ? clientTitle(buyer) : request.clientId}</b>
-                  <Tag value="Ожидает подтверждения" />
+                  <Tag value="Ожидает" />
                 </div>
                 <small>
                   Накладная {order?.number ?? request.orderId} ·{' '}

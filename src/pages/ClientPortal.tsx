@@ -470,7 +470,7 @@ export function ClientPortal() {
                           </div>
                           <div className="clientOrderCardStatus">
                             <b>{money(total)}</b>
-                            <Tag value="Ожидает подтверждения" />
+                            <Tag value="Ожидает" />
                           </div>
                         </div>
                         <div className="row clientOrderCardActions">
@@ -488,7 +488,7 @@ export function ClientPortal() {
                                 title: 'Заявка № З-' + request.id.slice(0, 6).toUpperCase(),
                                 deliveryDate: request.deliveryDate,
                                 address: request.deliveryAddress,
-                                status: 'Ожидает подтверждения',
+                                status: 'Ожидает',
                                 lines: request.items.map(({ productId, qty }) => {
                                   const item = history.products.find(
                                     (product) => product.id === productId,

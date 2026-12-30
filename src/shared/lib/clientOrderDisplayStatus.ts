@@ -6,7 +6,7 @@ export function clientOrderDisplayStatus(
   deliveryDate: string,
   today = day(),
 ) {
-  if (status === 'Черновик') return 'Ожидает подтверждения'
+  if (status === 'Черновик') return 'Ожидает'
   if (status === 'Подтверждён')
     return deliveryDate === today ? 'Доставляется' : 'Подтверждена'
   if (status === 'Отменён') return 'Отменена'

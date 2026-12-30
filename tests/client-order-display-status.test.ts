@@ -16,7 +16,7 @@ describe('clientOrderDisplayStatus', () => {
 
   it('keeps other order states unchanged except for client-facing labels', () => {
     expect(clientOrderDisplayStatus('Черновик', '2026-12-30', '2026-12-30')).toBe(
-      'Ожидает подтверждения',
+      'Ожидает',
     )
     expect(clientOrderDisplayStatus('Отменён', '2026-12-30', '2026-12-30')).toBe('Отменена')
     expect(clientOrderDisplayStatus('Отгружен', '2026-12-30', '2026-12-30')).toBe('Отгружен')
