@@ -1,4 +1,5 @@
 export function Tag({ value }: { value: string }) {
+  const label = value === 'Черновик' ? 'Ожидает' : value
   return (
     <span
       className={
@@ -10,6 +11,7 @@ export function Tag({ value }: { value: string }) {
                 'Подтверждён',
                 'Подтверждена',
                 'Доставляется',
+                'Черновик',
                 'Ожидает',
                 'Ожидает отгрузки',
               ].includes(value)
@@ -21,7 +23,7 @@ export function Tag({ value }: { value: string }) {
                 : '')
       }
     >
-      {value}
+      {label}
     </span>
   )
 }

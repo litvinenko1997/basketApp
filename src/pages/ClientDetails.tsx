@@ -387,7 +387,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                           ? 'Ожидает отгрузки'
                           : paymentStatus === 'Отменён'
                             ? 'Отменена'
-                            : 'Черновик'
+                            : 'Ожидает'
                 const attachedReturns = refunds.filter(
                   (record) =>
                     record.settlementOrderId === o.id || o.includedReturnIds?.includes(record.id),

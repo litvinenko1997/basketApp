@@ -11,6 +11,9 @@ import { SettlementAction } from '@/features/orders/SettlementAction'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { useData } from '@/shared/db/useData'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
+import { Check } from 'lucide-react'
+import { saveOrder } from '@/features/orders/saveOrder'
+import { task } from '@/shared/lib/task'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const { returns } = useData()
   const date = shipmentDay(o),
@@ -47,6 +50,23 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
       </a>
       <div className="row smallGap saleActions">
         {client && <ClientActions client={client} order={false} />}
+        {o.status === 'Черновик' &&
+          o.comment === 'Заявка отправлена клиентом через личный кабинет' && (
+            <button
+              type="button"
+              className="icon primary"
+              title="Принять заявку"
+              aria-label="Принять заявку"
+              onClick={() =>
+                void task(
+                  () => saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm'),
+                  'Заявка принята',
+                )
+              }
+            >
+              <Check />
+            </button>
+          )}
         <InvoiceMessage client={client} order={o} />
         {posted(o) && <SettlementAction order={o} compact />}
       </div>
