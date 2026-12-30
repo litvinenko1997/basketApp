@@ -107,7 +107,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
         if (end && !confirm('Создать заявки на ' + dates.length + ' дат для ' + client?.name + '?'))
           return
         void task(
-          () => submitCart(cart, client, settings, draft, previous, dates),
+          () => submitCart(cart, client, settings, draft, previous, dates, step, end, weekdays),
           draft ? 'Черновик сохранён' : 'Заказ и накладная сохранены',
         )
       }}

@@ -100,6 +100,12 @@ export function ClientPortal() {
   const [repeatEnd, setRepeatEnd] = useState('')
   const [repeatStep, setRepeatStep] = useState(1)
   const [repeatWeekdays, setRepeatWeekdays] = useState(false)
+  const [seriesAction, setSeriesAction] = useState<
+    | { kind: 'edit'; request: ClientOrderRequest }
+    | { kind: 'delete'; request: ClientOrderRequest }
+    | null
+  >(null)
+  const [seriesScope, setSeriesScope] = useState<'only' | 'following'>('only')
   useEffect(() => {
     const abort = new AbortController()
     window.addEventListener('hashchange', () => setHash(location.hash), {
@@ -588,28 +594,31 @@ export function ClientPortal() {
                                 aria-label="Редактировать заявку"
                                 title="Редактировать заявку · до 18:00 в день отправки"
                                 onClick={() => {
-                                if (
-                                  request.items.some(
-                                    (item) =>
-                                      !history.products.some(
-                                        (product) => product.id === item.productId,
+                                  if (request.seriesId) setSeriesAction({ kind: 'edit', request })
+                                  else {
+                                    if (
+                                      request.items.some(
+                                        (item) =>
+                                          !history.products.some(
+                                            (product) => product.id === item.productId,
+                                          ),
+                                      )
+                                    ) {
+                                      setNotice(
+                                        'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
+                                      )
+                                      return
+                                    }
+                                    setSelected(
+                                      Object.fromEntries(
+                                        request.items.map((item) => [item.productId, item.qty]),
                                       ),
-                                  )
-                                ) {
-                                  setNotice(
-                                    'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
-                                  )
-                                  return
-                                }
-                                setSelected(
-                                  Object.fromEntries(
-                                    request.items.map((item) => [item.productId, item.qty]),
-                                  ),
-                                )
-                                setSearch('')
-                                setEditingRequestId(request.id)
-                                setNotice('')
-                                location.hash = '#/catalog'
+                                    )
+                                    setSearch('')
+                                    setEditingRequestId(request.id)
+                                    setNotice('')
+                                    location.hash = '#/catalog'
+                                  }
                                 }}
                               >
                                 <Pencil />
@@ -619,25 +628,26 @@ export function ClientPortal() {
                                 aria-label="Удалить заявку"
                                 title="Удалить заявку · до 18:00 в день отправки"
                                 onClick={() => {
-                                  if (!identity || !confirm('Удалить заявку?')) return
-                                  void deleteClientOrder(
-                                    identity.clientId,
-                                    identity.sessionId,
-                                    request.id,
-                                  )
-                                    .then(() => {
-                                      setSubmitted((current) =>
-                                        current.filter((item) => item.id !== request.id),
-                                      )
-                                      setNotice('Заявка удалена.')
-                                    })
-                                    .catch((cause: unknown) =>
-                                      setNotice(
-                                        cause instanceof Error
-                                          ? cause.message
-                                          : 'Не удалось удалить заявку',
-                                      ),
+                                  if (request.seriesId) setSeriesAction({ kind: 'delete', request })
+                                  else if (identity && confirm('Удалить заявку?'))
+                                    void deleteClientOrder(
+                                      identity.clientId,
+                                      identity.sessionId,
+                                      request.id,
                                     )
+                                      .then(() => {
+                                        setSubmitted((current) =>
+                                          current.filter((item) => item.id !== request.id),
+                                        )
+                                        setNotice('Заявка удалена.')
+                                      })
+                                      .catch((cause: unknown) =>
+                                        setNotice(
+                                          cause instanceof Error
+                                            ? cause.message
+                                            : 'Не удалось удалить заявку',
+                                        ),
+                                      )
                                 }}
                               >
                                 <Trash2 />
@@ -931,6 +941,64 @@ export function ClientPortal() {
           )}
         </div>
       </main>
+      {seriesAction && (
+        <Modal
+          title={
+            seriesAction.kind === 'edit'
+              ? 'Изменить повторяющуюся заявку'
+              : 'Удалить повторяющуюся заявку'
+          }
+          close={() => setSeriesAction(null)}
+        >
+          <div className="stack">
+            <p>Выберите, что изменить или удалить:</p>
+            <label>
+              <select
+                value={seriesScope}
+                onChange={(event) =>
+                  setSeriesScope(event.target.value as 'only' | 'following')
+                }
+              >
+                <option value="only">Только эту заявку</option>
+                <option value="following">Эту и все следующие заявки серии</option>
+              </select>
+            </label>
+            <button
+              className={seriesAction.kind === 'delete' ? 'danger' : 'primary'}
+              type="button"
+              onClick={() => {
+                const request = seriesAction.request
+                setSeriesAction(null)
+                if (!identity) return
+                if (seriesAction.kind === 'delete') {
+                  void deleteClientOrder(
+                    identity.clientId,
+                    identity.sessionId,
+                    request.id,
+                    seriesScope,
+                  )
+                    .then(() => setNotice('Заявка или серия заявок удалены.'))
+                    .catch((cause: unknown) =>
+                      setNotice(
+                        cause instanceof Error ? cause.message : 'Не удалось удалить заявку',
+                      ),
+                    )
+                  return
+                }
+                setSelected(
+                  Object.fromEntries(request.items.map((item) => [item.productId, item.qty])),
+                )
+                setSearch('')
+                setEditingRequestId(request.id)
+                setNotice('')
+                location.hash = '#/catalog'
+              }}
+            >
+              {seriesAction.kind === 'edit' ? 'Продолжить редактирование' : 'Удалить'}
+            </button>
+          </div>
+        </Modal>
+      )}
       {confirming && (
         <Modal
           title={editingRequestId ? 'Проверьте изменения заявки' : 'Проверьте заявку'}
@@ -1007,6 +1075,7 @@ export function ClientPortal() {
                         items,
                         deliveryAddressId,
                         address,
+                        seriesScope,
                       )
                     : submitClientOrder(
                           identity.clientId,

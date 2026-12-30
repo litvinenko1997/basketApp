@@ -12,7 +12,12 @@ import { notify } from '@/shared/lib/notify'
 const failedRequests = new Map<string, string>()
 
 export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'products' | 'settings'>) {
-  const requests = await requestClientOrderInbox()
+  const inbox = await requestClientOrderInbox()
+  for (const id of inbox.deletedIds) {
+    await db.orders.delete(id)
+    await acknowledgeClientOrder(id)
+  }
+  const requests = inbox.requests
   for (const request of requests) {
     try {
       const previous = await db.orders.get(request.id)

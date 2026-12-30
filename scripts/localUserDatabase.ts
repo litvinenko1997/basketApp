@@ -32,6 +32,17 @@ const clientSessionRequest = z
   .object({ clientId: z.string().min(1), sessionId: z.string().min(1) })
   .strict()
 const acknowledgeRequest = z.object({ id: z.uuid() }).strict()
+const ClientOrderTombstones = z
+  .object({
+    tombstones: z.array(
+      z.object({
+        id: z.uuid(),
+        clientId: z.string().min(1),
+        createdAt: z.iso.datetime(),
+      }).strict(),
+    ),
+  })
+  .strict()
 const ClientOrderSeries = z
   .object({
     id: z.uuid(),
@@ -94,6 +105,23 @@ type ClientData = z.infer<typeof clientData>
 
 type ClientOrderValidation = { valid: false; error: string; status: number } | { valid: true }
 type ClientReturnValidation = { valid: false; error: string; status: number } | { valid: true }
+
+function readRepeat(record: unknown) {
+  if (!record || typeof record !== 'object') return undefined
+  const repeat = 'repeat' in record ? record.repeat : undefined
+  if (!repeat || typeof repeat !== 'object') return undefined
+  const seriesId = 'seriesId' in repeat ? repeat.seriesId : undefined
+  if (typeof seriesId !== 'string') return undefined
+  return {
+    seriesId,
+    step: 'step' in repeat && typeof repeat.step === 'number' ? repeat.step : 1,
+    until: 'until' in repeat && typeof repeat.until === 'string' ? repeat.until : '',
+    weekdays:
+      'weekdays' in repeat && typeof repeat.weekdays === 'boolean'
+        ? repeat.weekdays
+        : false,
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -245,6 +273,7 @@ export function localUserDatabase(): Plugin {
   const clientFiles = resolve(process.cwd(), '.local', 'client-accounts')
   const orderQueueFile = resolve(process.cwd(), '.local', 'client-order-requests.json')
   const orderSeriesFile = resolve(process.cwd(), '.local', 'client-order-series.json')
+  const orderTombstoneFile = resolve(process.cwd(), '.local', 'client-order-deletions.json')
   const returnQueueFile = resolve(process.cwd(), '.local', 'client-return-requests.json')
   const initial: UserDatabase = { users: [{ login: adminLogin, role: 'admin' }] }
   let queue = Promise.resolve()
@@ -328,7 +357,7 @@ export function localUserDatabase(): Plugin {
   const writeClientDatabase = async (database: ClientData) =>
     writeJson(clientFile(database.clientId), database)
   const deleteClientFile = async (clientId: string) => rm(clientFile(clientId), { force: true })
-  const readClientOrderQueue = async () => {
+  const readClientOrderQueue = async (): Promise<{ requests: z.infer<typeof ClientOrderRequest>[] }> => {
     let text: string
     try {
       text = await readFile(orderQueueFile, 'utf8')
@@ -349,6 +378,22 @@ export function localUserDatabase(): Plugin {
   }
   const writeClientOrderQueue = async (requests: ClientOrderRequest[]) =>
     writeJson(orderQueueFile, { requests })
+  const readClientOrderTombstones = async () => {
+    let text: string
+    try {
+      text = await readFile(orderTombstoneFile, 'utf8')
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT')
+        return { tombstones: [] }
+      throw error
+    }
+    const parsed = ClientOrderTombstones.safeParse(JSON.parse(text))
+    if (!parsed.success) throw Error('Очередь удалённых заявок повреждена')
+    return parsed.data
+  }
+  const writeClientOrderTombstones = async (
+    tombstones: z.infer<typeof ClientOrderTombstones>['tombstones'],
+  ) => writeJson(orderTombstoneFile, { tombstones })
   const readClientOrderSeries = async () => {
     let text: string
     try {
@@ -370,7 +415,8 @@ export function localUserDatabase(): Plugin {
       const schedule = await readClientOrderSeries()
       const expanded = [...queue.requests]
       let changed = false
-      const updatedSeries = schedule.series.map((series) => {
+      const updatedSeries: z.infer<typeof ClientOrderSeries>[] = []
+      for (const series of schedule.series) {
         let latest = series
         while (latest.lastDate < today && latest.lastDate < latest.until) {
           let next = shiftDate(latest.lastDate, latest.step)
@@ -386,6 +432,10 @@ export function localUserDatabase(): Plugin {
             )
           )
             break
+          const database = await readClientDatabase(latest.clientId)
+          if (!database?.client) break
+          const validation = validateClientOrderItems(database, latest.items, next)
+          if (!validation.valid) break
           const generated = ClientOrderRequest.parse({
             id: randomUUID(),
             clientId: latest.clientId,
@@ -403,8 +453,8 @@ export function localUserDatabase(): Plugin {
           latest = { ...latest, lastDate: next }
           changed = true
         }
-        return latest
-      })
+        updatedSeries.push(latest)
+      }
       if (changed) {
         await writeClientOrderQueue(expanded)
         await writeClientOrderSeries(updatedSeries)
@@ -486,7 +536,11 @@ export function localUserDatabase(): Plugin {
           return
         }
         const queue = await serialize(readClientOrderQueue)
-        send(response, 200, queue)
+        const tombstones = await serialize(readClientOrderTombstones)
+        send(response, 200, {
+          ...queue,
+          deletedIds: tombstones.tombstones.map((item) => item.id),
+        })
         return
       }
       if (request.method === 'POST') {
@@ -631,6 +685,11 @@ export function localUserDatabase(): Plugin {
           const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
           if (!validation.valid)
             return { error: validation.error, status: validation.status }
+          const seriesId =
+            pendingRequest?.seriesId ??
+            readRepeat(orderRecord)?.seriesId
+          const orderRepeat = readRepeat(orderRecord)
+          const following = parsed.data.scope === 'following' && !!seriesId
           const updatedRequest = ClientOrderRequest.parse({
             id: parsed.data.requestId,
             clientId: parsed.data.clientId,
@@ -647,10 +706,90 @@ export function localUserDatabase(): Plugin {
                   )?.address
                 : pendingRequest?.deliveryAddress) ??
               database.client?.address,
+            ...(seriesId
+              ? {
+                  seriesId,
+                  repeatStep:
+                    pendingRequest?.repeatStep ??
+                    orderRepeat?.step,
+                  repeatUntil:
+                    pendingRequest?.repeatUntil ??
+                    orderRepeat?.until,
+                  repeatWeekdays:
+                    pendingRequest?.repeatWeekdays ??
+                    orderRepeat?.weekdays,
+                }
+              : {}),
           })
-          const requests = queue.requests.filter((item) => item.id !== updatedRequest.id)
-          requests.push(updatedRequest)
+          let requests = queue.requests
+          if (following) {
+            requests = queue.requests.map((item) =>
+              item.seriesId === seriesId && item.deliveryDate >= deliveryDate
+                ? {
+                    ...updatedRequest,
+                    id: item.id,
+                    createdAt: item.createdAt,
+                    deliveryDate: item.deliveryDate,
+                    seriesId,
+                  }
+                : item,
+            )
+            const schedule = await readClientOrderSeries()
+            await writeClientOrderSeries(
+              schedule.series.map((series) =>
+                series.id === seriesId
+                  ? {
+                      ...series,
+                      items: parsed.data.items,
+                      deliveryAddressId: updatedRequest.deliveryAddressId,
+                      deliveryAddress: updatedRequest.deliveryAddress,
+                    }
+                  : series,
+              ),
+            )
+          } else {
+            requests = queue.requests.filter((item) => item.id !== updatedRequest.id)
+            requests.push(updatedRequest)
+          }
           await writeClientOrderQueue(requests)
+          if (orderRecord) {
+            await writeClientDatabase({
+              ...database,
+              orders: database.orders.map((item) => {
+                if (!isRecord(item)) return item
+                const itemRepeat = readRepeat(item)
+                const itemDate = typeof item.date === 'string' ? item.date : ''
+                const rawLines = Array.isArray(item.lines) ? item.lines : []
+                if (
+                  item.id === parsed.data.requestId ||
+                  (following &&
+                    itemRepeat?.seriesId === seriesId &&
+                    itemDate >= deliveryDate)
+                ) {
+                  const lines = parsed.data.items
+                    .map((entry) => {
+                      const existing = rawLines
+                        .filter(isRecord)
+                        .find((line) => line.productId === entry.productId)
+                      return existing ? { ...existing, qty: entry.qty } : undefined
+                    })
+                    .filter((line) => !!line) as Record<string, unknown>[]
+                  return {
+                    ...item,
+                    lines,
+                    ...(updatedRequest.deliveryAddress
+                      ? {
+                          buyer: isRecord(item.buyer)
+                            ? { ...item.buyer, address: updatedRequest.deliveryAddress }
+                            : item.buyer,
+                        }
+                      : {}),
+                  }
+                }
+                return item
+              }),
+            })
+          }
           return { request: updatedRequest, status: 200 }
         })
         if ('error' in result) {
@@ -673,6 +812,7 @@ export function localUserDatabase(): Plugin {
             clientId: z.string().min(1),
             sessionId: z.string().min(1),
             requestId: z.uuid(),
+            scope: z.enum(['only', 'following']).default('only'),
           })
           .strict()
           .safeParse(body)
@@ -717,25 +857,53 @@ export function localUserDatabase(): Plugin {
               return { error: 'Подтверждённую заявку удалить нельзя', status: 409 }
             if (!canEditClientOrder(editable.data.created as string))
               return { error: 'Удалить заявку можно только до 18:00', status: 409 }
-            const nextQueue = queue.requests.filter(
-              (item) => item.id !== clientDelete.data.requestId,
-            )
+            const seriesId =
+              pending?.seriesId ??
+              readRepeat(orderRecord)?.seriesId
+            const following =
+              clientDelete.data.scope === 'following' && !!seriesId
+            const selectedDate =
+              pending?.deliveryDate ??
+              (typeof orderRecord?.date === 'string' ? orderRecord.date : '')
+            const deletedRequests = following
+              ? queue.requests.filter(
+                  (item) =>
+                    item.seriesId === seriesId && item.deliveryDate >= selectedDate,
+                )
+              : pending
+                ? [pending]
+                : []
+            const deletedIds = new Set(deletedRequests.map((item) => item.id))
+            const nextQueue = queue.requests.filter((item) => !deletedIds.has(item.id))
             await writeClientOrderQueue(nextQueue)
-            if (pending?.seriesId) {
+            if (deletedIds.size) {
+              const tombstones = await readClientOrderTombstones()
+              await writeClientOrderTombstones([
+                ...tombstones.tombstones.filter(
+                  (item) => !deletedIds.has(item.id),
+                ),
+                ...[...deletedIds].map((id) => ({
+                  id,
+                  clientId: clientDelete.data.clientId,
+                  createdAt: new Date().toISOString(),
+                })),
+              ])
+            }
+            if (seriesId && following) {
               const schedule = await readClientOrderSeries()
               await writeClientOrderSeries(
-                schedule.series.filter((series) => series.id !== pending.seriesId),
+                schedule.series.map((series) =>
+                  series.id === seriesId
+                    ? {
+                        ...series,
+                            until: selectedDate ? shiftDate(selectedDate, -1) : series.until,
+                      }
+                    : series,
+                ).filter((series) => series.until >= series.lastDate),
               )
-            } else if (
-              orderRecord &&
-              typeof orderRecord === 'object' &&
-              'repeat' in orderRecord &&
-              orderRecord.repeat &&
-              typeof orderRecord.repeat === 'object' &&
-              'seriesId' in orderRecord.repeat &&
-              typeof orderRecord.repeat.seriesId === 'string'
-            ) {
-              const seriesId = orderRecord.repeat.seriesId
+            } else if (seriesId && !following) {
+              // Removing one occurrence keeps the schedule active for its remaining dates.
+            } else if (seriesId) {
               const schedule = await readClientOrderSeries()
               await writeClientOrderSeries(
                 schedule.series.filter((series) => series.id !== seriesId),
@@ -745,7 +913,7 @@ export function localUserDatabase(): Plugin {
               await writeClientDatabase({
                 ...clientDatabase,
                 orders: clientDatabase.orders.filter(
-                  (item) => item.id !== clientDelete.data.requestId,
+                  (item) => !isRecord(item) || typeof item.id !== 'string' || !deletedIds.has(item.id),
                 ),
               })
             }
@@ -767,7 +935,11 @@ export function localUserDatabase(): Plugin {
           const queue = await readClientOrderQueue()
           const requests = queue.requests.filter((item) => item.id !== parsed.data.id)
           if (requests.length !== queue.requests.length) await writeClientOrderQueue(requests)
-          return requests.length !== queue.requests.length
+          const tombstones = await readClientOrderTombstones()
+          const remaining = tombstones.tombstones.filter((item) => item.id !== parsed.data.id)
+          if (remaining.length !== tombstones.tombstones.length)
+            await writeClientOrderTombstones(remaining)
+          return requests.length !== queue.requests.length || remaining.length !== tombstones.tombstones.length
         })
         send(response, 200, { acknowledged })
         return
@@ -1139,6 +1311,11 @@ export function localUserDatabase(): Plugin {
     name: 'local-user-database',
     apply: 'serve',
     configureServer(server) {
+      const recurringTimer = setInterval(() => {
+        void expandClientOrderSeries(day()).catch(() => undefined)
+      }, 60_000)
+      recurringTimer.unref?.()
+      server.httpServer?.once('close', () => clearInterval(recurringTimer))
       server.middlewares.use((request, response, next) => {
         const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
         if (

@@ -8,6 +8,7 @@ export async function updateClientOrder(
   items: { productId: string; qty: number }[],
   deliveryAddressId?: string,
   deliveryAddress?: string,
+  scope: 'only' | 'following' = 'only',
 ) {
   const submission = ClientOrderEditSubmission.parse({
     clientId,
@@ -16,6 +17,7 @@ export async function updateClientOrder(
     items,
     deliveryAddressId,
     deliveryAddress,
+    scope,
   })
   const response = await fetch('/api/client-orders', {
     method: 'PUT',

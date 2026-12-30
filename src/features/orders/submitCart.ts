@@ -14,11 +14,23 @@ export async function submitCart(
   draft: boolean,
   previous?: Order,
   dates: string[] = [],
+  repeatStep = 1,
+  repeatUntil = '',
+  repeatWeekdays = false,
 ) {
   if (!client) throw Error('Выберите клиента')
   if (!cart.lines.length) throw Error('Добавьте товары из каталога')
   if (dates.length && !previous) {
-    const first = await saveSeries(cart, client, settings, dates, draft)
+    const first = await saveSeries(
+      cart,
+      client,
+      settings,
+      dates,
+      draft,
+      repeatStep,
+      repeatUntil || dates.at(-1) || '',
+      repeatWeekdays,
+    )
     navigate('orders/' + first.id)
     return
   }

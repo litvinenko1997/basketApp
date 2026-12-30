@@ -4,11 +4,12 @@ export async function deleteClientOrder(
   clientId: string,
   sessionId: string,
   requestId: string,
+  scope: 'only' | 'following' = 'only',
 ) {
   const response = await fetch('/api/client-orders', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId, sessionId, requestId }),
+    body: JSON.stringify({ clientId, sessionId, requestId, scope }),
   })
   let result: unknown
   try {

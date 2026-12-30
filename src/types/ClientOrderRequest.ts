@@ -39,6 +39,7 @@ export const ClientOrderEditSubmission = z
     repeatStep: z.number().int().min(1).max(365).optional(),
     repeatUntil: z.iso.date().optional(),
     repeatWeekdays: z.boolean().optional(),
+    scope: z.enum(['only', 'following']).default('only'),
   })
   .strict()
   .refine(
@@ -68,8 +69,21 @@ export const ClientOrderRequest = z
   )
 
 export const ClientOrderRequestDatabase = z
-  .object({ requests: z.array(ClientOrderRequest) })
+  .object({
+    requests: z.array(ClientOrderRequest),
+    deletedIds: z.array(z.uuid()).optional().default([]),
+  })
+  .strict()
+
+export const ClientOrderDeleteSubmission = z
+  .object({
+    clientId: z.string().min(1),
+    sessionId: z.string().min(1),
+    requestId: z.uuid(),
+    scope: z.enum(['only', 'following']).default('only'),
+  })
   .strict()
 
 export type ClientOrderItem = z.infer<typeof ClientOrderItem>
 export type ClientOrderRequest = z.infer<typeof ClientOrderRequest>
+export type ClientOrderScope = 'only' | 'following'

@@ -21,6 +21,9 @@ export async function saveSeries(
   settings: Settings,
   dates: string[],
   draft: boolean,
+  repeatStep = 1,
+  repeatUntil = dates.at(-1) ?? '',
+  repeatWeekdays = false,
 ) {
   if (
     !dates.length ||
@@ -55,6 +58,7 @@ export async function saveSeries(
     }
   if (new Set(cart.lines.map((l) => l.productId)).size !== cart.lines.length)
     throw Error('Повторяющиеся позиции')
+  const seriesId = crypto.randomUUID()
   const copies = dates.map((date) => {
     const lines = cart.lines.map((l, i) => {
       const p = products[i]
@@ -63,7 +67,15 @@ export async function saveSeries(
       return fulfilment(repriceLine(l, l.qty, cart.discount), p, date)
     })
     const o = Order.parse(
-      makeOrder({ ...cart, date, lines }, c, settings, draft ? 'Черновик' : 'Подтверждён'),
+      {
+        ...makeOrder({ ...cart, date, lines }, c, settings, draft ? 'Черновик' : 'Подтверждён'),
+        repeat: {
+          seriesId,
+          step: repeatStep,
+          until: repeatUntil,
+          weekdays: repeatWeekdays,
+        },
+      },
     )
     guardOrderChange(o, undefined, 'edit')
     if (!draft && o.total < minimumFor(settings, c)) throw Error('Сумма меньше минимального заказа')

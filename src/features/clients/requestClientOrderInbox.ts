@@ -13,5 +13,11 @@ export async function requestClientOrderInbox() {
     const error = z.object({ error: z.string() }).safeParse(result)
     throw Error(error.success ? error.data.error : 'Не удалось получить заявки клиентов')
   }
-  return z.object({ requests: z.array(ClientOrderRequest) }).strict().parse(result).requests
+  return z
+    .object({
+      requests: z.array(ClientOrderRequest),
+      deletedIds: z.array(z.uuid()).optional().default([]),
+    })
+    .strict()
+    .parse(result)
 }
