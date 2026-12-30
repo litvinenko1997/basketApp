@@ -434,7 +434,9 @@ export function localUserDatabase(): Plugin {
           if (!database?.client)
             return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
           const now = new Date()
-          const deliveryDate = orderDeliveryDate(now)
+          const deliveryDate = parsed.data.deliveryDate ?? orderDeliveryDate(now)
+          if (deliveryDate < day())
+            return { error: 'Дата доставки не может быть раньше текущего дня', status: 409 }
           const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
           if (!validation.valid)
             return { error: validation.error, status: validation.status }

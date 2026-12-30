@@ -14,6 +14,7 @@ export const ClientOrderSubmission = z
     items: z.array(ClientOrderItem).nonempty().max(200),
     deliveryAddressId: z.string().optional(),
     deliveryAddress: z.string().trim().max(500).optional(),
+    deliveryDate: z.iso.date().optional(),
   })
   .strict()
   .refine(

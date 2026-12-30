@@ -47,6 +47,8 @@ import type { ReturnRecord } from '@/types/ReturnRecord'
 import { PhoneAction } from '@/shared/ui/PhoneAction'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
+import { RepeatFields } from '@/features/orders/RepeatFields'
+import { deliveryDates } from '@/features/orders/deliveryDates'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -92,6 +94,9 @@ export function ClientPortal() {
   const [sendingReturn, setSendingReturn] = useState(false)
   const [deliveryAddressId, setDeliveryAddressId] = useState('')
   const [trackingOrderId, setTrackingOrderId] = useState('')
+  const [repeatEnd, setRepeatEnd] = useState('')
+  const [repeatStep, setRepeatStep] = useState(1)
+  const [repeatWeekdays, setRepeatWeekdays] = useState(false)
   useEffect(() => {
     const abort = new AbortController()
     window.addEventListener('hashchange', () => setHash(location.hash), {
@@ -437,7 +442,12 @@ export function ClientPortal() {
                     <button
                       className="primary"
                       disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
-                      onClick={() => setConfirming(true)}
+                      onClick={() => {
+                        setRepeatEnd('')
+                        setRepeatStep(1)
+                        setRepeatWeekdays(false)
+                        setConfirming(true)
+                      }}
                     >
                       {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
                     </button>
@@ -835,6 +845,17 @@ export function ClientPortal() {
                 </select>
               </label>
             )}
+            {!editingRequestId && (
+              <RepeatFields
+                start={activeDeliveryDate}
+                end={repeatEnd}
+                until={setRepeatEnd}
+                step={repeatStep}
+                interval={setRepeatStep}
+                weekdays={repeatWeekdays}
+                work={setRepeatWeekdays}
+              />
+            )}
             <div className="clientOrderTotals">
               <p>
                 <span>Сумма заявки</span>
@@ -863,6 +884,12 @@ export function ClientPortal() {
                     productId,
                     qty,
                   }))
+                  const address =
+                    deliveryAddressId
+                      ? history?.client?.addresses?.find(
+                          (address) => address.id === deliveryAddressId,
+                        )?.address
+                      : history?.client?.address
                   const save = editingRequestId
                     ? updateClientOrder(
                         identity.clientId,
@@ -870,35 +897,53 @@ export function ClientPortal() {
                         editingRequestId,
                         items,
                         deliveryAddressId,
-                        deliveryAddressId
-                          ? history?.client?.addresses?.find(
-                              (address) => address.id === deliveryAddressId,
-                            )?.address
-                          : history?.client?.address,
+                        address,
                       )
-                    : submitClientOrder(
-                        identity.clientId,
-                        identity.sessionId,
-                        items,
-                        deliveryAddressId,
-                        deliveryAddressId
-                          ? history?.client?.addresses?.find(
-                              (address) => address.id === deliveryAddressId,
-                            )?.address
-                          : history?.client?.address,
-                      )
+                    : repeatEnd
+                      ? Promise.all(
+                          deliveryDates(
+                            activeDeliveryDate,
+                            repeatEnd,
+                            repeatStep,
+                            repeatWeekdays,
+                          ).map((deliveryDate) =>
+                            submitClientOrder(
+                              identity.clientId,
+                              identity.sessionId,
+                              items,
+                              deliveryAddressId,
+                              address,
+                              deliveryDate,
+                            ),
+                          ),
+                        )
+                      : submitClientOrder(
+                          identity.clientId,
+                          identity.sessionId,
+                          items,
+                          deliveryAddressId,
+                          address,
+                          activeDeliveryDate,
+                        )
                   void save
-                    .then((request) => {
+                    .then((requestOrRequests) => {
+                      const requests = Array.isArray(requestOrRequests)
+                        ? requestOrRequests
+                        : [requestOrRequests]
                       setSelected({})
                       setEditingRequestId('')
                       setSubmitted((previous) => [
-                        ...previous.filter((item) => item.id !== request.id),
-                        request,
+                        ...previous.filter(
+                          (item) => !requests.some((request) => request.id === item.id),
+                        ),
+                        ...requests,
                       ])
                       setNotice(
                         editingRequestId
                           ? 'Изменения заявки сохранены.'
-                          : 'Заявки, отправленные после 19:00, доставляются через день.',
+                          : requests.length > 1
+                            ? `Отправлено заявок: ${requests.length}.`
+                            : 'Заявка отправлена администратору.',
                       )
                     })
                     .catch((cause: unknown) =>
