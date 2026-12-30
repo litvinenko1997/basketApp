@@ -39,6 +39,9 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
         lines,
       }
       const order = makeOrder(cart, client, data.settings, previous?.status ?? 'Черновик', previous)
+      if (request.deliveryAddress) {
+        order.buyer = { ...order.buyer, address: request.deliveryAddress }
+      }
       await saveOrder({
         ...order,
         id: request.id,

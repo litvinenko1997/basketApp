@@ -12,6 +12,8 @@ export const ClientOrderSubmission = z
     clientId: z.string().min(1),
     sessionId: z.string().min(1),
     items: z.array(ClientOrderItem).nonempty().max(200),
+    deliveryAddressId: z.string().optional(),
+    deliveryAddress: z.string().trim().max(500).optional(),
   })
   .strict()
   .refine(
@@ -26,6 +28,8 @@ export const ClientOrderEditSubmission = z
     sessionId: z.string().min(1),
     requestId: z.uuid(),
     items: z.array(ClientOrderItem).nonempty().max(200),
+    deliveryAddressId: z.string().optional(),
+    deliveryAddress: z.string().trim().max(500).optional(),
   })
   .strict()
   .refine(
@@ -41,6 +45,8 @@ export const ClientOrderRequest = z
     createdAt: z.iso.datetime(),
     deliveryDate: z.iso.date(),
     items: z.array(ClientOrderItem).nonempty().max(200),
+    deliveryAddressId: z.string().optional(),
+    deliveryAddress: z.string().trim().max(500).optional(),
   })
   .strict()
   .refine(

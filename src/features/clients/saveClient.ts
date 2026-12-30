@@ -10,6 +10,16 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
     name: data.getAll('extraName')[i],
     position: data.getAll('extraPosition')[i],
   }))
+  const addressIds = data.getAll('deliveryAddressId').map(String)
+  const addressLabels = data.getAll('deliveryAddressLabel').map(String)
+  const addresses = data.getAll('deliveryAddress').map(String)
+  const addressGps = data.getAll('deliveryAddressGps').map(String)
+  const deliveryAddresses = addressIds.map((id, index) => ({
+    id,
+    label: addressLabels[index] ?? '',
+    address: addresses[index] ?? '',
+    gps: addressGps[index] ?? '',
+  }))
   const numbers = [v.phone, ...phones.map((p) => p.phone)].map((n) =>
     String(n)
       .replace(/\D/g, '')
@@ -17,6 +27,8 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
   )
   if (new Set(numbers).size !== numbers.length) throw Error('Телефон указан дважды')
   for (const key of ['weekday', 'extraPhone', 'extraName', 'extraPosition']) delete v[key]
+  for (const key of ['deliveryAddressId', 'deliveryAddressLabel', 'deliveryAddress', 'deliveryAddressGps'])
+    delete v[key]
   delete v.sample
   delete v.sampleQty
   delete v.result
@@ -49,6 +61,7 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
     days: Number(v.days),
     minimumOrder: v.minimumOrder ? Number(v.minimumOrder) : undefined,
     address,
+    addresses: deliveryAddresses,
   })
   if (client.gps) {
     if (client.gps.split(',').some((s) => !s.trim()))

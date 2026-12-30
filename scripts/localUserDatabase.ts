@@ -22,6 +22,7 @@ import { returnEligibility } from '../src/entities/orders/returnEligibility'
 import { day } from '../src/shared/lib/day'
 import type { Plugin } from 'vite'
 import { z } from 'zod'
+import { DeliveryAddress } from '../src/types/DeliveryAddress'
 
 const deleteRequest = z
   .object({ clientId: z.string().min(1), preserveData: z.boolean().optional() })
@@ -44,7 +45,20 @@ const clientData = z
   .object({
     clientId: z.string().min(1),
     account: ClientAccount.optional(),
-    client: z.record(z.string(), z.unknown()).optional(),
+    client: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        outlet: z.string(),
+        address: z.string(),
+        contact: z.string(),
+        phone: z.string(),
+        kind: z.string(),
+        exchange: z.boolean().optional(),
+        addresses: z.array(DeliveryAddress).optional(),
+      })
+      .passthrough()
+      .optional(),
     adminPhone: z.string().optional(),
     minimumOrder: z.number().nonnegative().optional(),
     products: z.array(z.record(z.string(), z.unknown())).optional(),
@@ -424,12 +438,22 @@ export function localUserDatabase(): Plugin {
           const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
           if (!validation.valid)
             return { error: validation.error, status: validation.status }
+          const selectedAddress =
+            parsed.data.deliveryAddressId
+              ? database.client?.addresses?.find(
+                  (address) => address.id === parsed.data.deliveryAddressId,
+                )
+              : undefined
+          const deliveryAddress =
+            selectedAddress?.address || parsed.data.deliveryAddress || database.client?.address
           const clientRequest = ClientOrderRequest.parse({
             id: randomUUID(),
             clientId: parsed.data.clientId,
             createdAt: now.toISOString(),
             deliveryDate,
             items: parsed.data.items,
+            deliveryAddressId: selectedAddress?.id,
+            deliveryAddress,
           })
           const queue = await readClientOrderQueue()
           queue.requests.push(clientRequest)
@@ -501,6 +525,16 @@ export function localUserDatabase(): Plugin {
             createdAt,
             deliveryDate,
             items: parsed.data.items,
+            deliveryAddressId:
+              parsed.data.deliveryAddressId ?? pendingRequest?.deliveryAddressId,
+            deliveryAddress:
+              parsed.data.deliveryAddress ??
+              (parsed.data.deliveryAddressId
+                ? database.client?.addresses?.find(
+                    (address) => address.id === parsed.data.deliveryAddressId,
+                  )?.address
+                : pendingRequest?.deliveryAddress) ??
+              database.client?.address,
           })
           const requests = queue.requests.filter((item) => item.id !== updatedRequest.id)
           requests.push(updatedRequest)
@@ -703,6 +737,7 @@ export function localUserDatabase(): Plugin {
                     name: database.client.name,
                     outlet: database.client.outlet,
                     address: database.client.address,
+                    addresses: database.client.addresses ?? [],
                     contact: database.client.contact,
                     phone: database.client.phone,
                     kind: database.client.kind,

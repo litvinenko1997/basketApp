@@ -30,6 +30,13 @@ export const Order = z
     transfers: z.array(CreditTransfer).optional(),
     includedReturnIds: z.array(z.string().min(1)).optional(),
     paymentChanges: z.array(PaymentChange).optional(),
+    courier: z
+      .object({
+        gps: z.string().min(1),
+        updatedAt: z.iso.datetime(),
+      })
+      .strict()
+      .optional(),
     comment: z.string(),
   })
   .strict()

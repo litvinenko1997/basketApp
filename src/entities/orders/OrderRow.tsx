@@ -10,9 +10,7 @@ import { ClientActions } from '@/entities/clients/ClientActions'
 import { SettlementAction } from '@/features/orders/SettlementAction'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { useData } from '@/shared/db/useData'
-import { ArrowLeftRight, DollarSign, Percent } from 'lucide-react'
-import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
-import { returnQuantitySummary } from '@/entities/returns/returnQuantitySummary'
+import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const { returns } = useData()
   const date = shipmentDay(o),
@@ -41,39 +39,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
           {!!attached.length && (
             <div className="orderReturnMarker" aria-label="К заявке прикреплён возврат">
               {attached.map((record) => {
-                const resolution = record.resolution ?? 'Возврат денег'
-                const quantity = returnQuantitySummary(record.lines)
-                const amount = returnSettlementAmount(record, o)
-                const label =
-                  resolution === 'Возврат денег'
-                    ? 'Возврат'
-                    : resolution === 'Обмен'
-                      ? 'Обмен'
-                      : 'Скидка'
-                const accessibleLabel =
-                  resolution === 'Возврат денег'
-                    ? 'Возврат $'
-                    : resolution === 'Скидка'
-                      ? 'Скидка %'
-                      : 'Обмен'
-                return (
-                  <span
-                    className="orderReturnIcon"
-                    key={record.id}
-                    title={label + ' · ' + quantity + ' · ' + money(amount)}
-                    aria-label={accessibleLabel + ' · ' + quantity}
-                  >
-                    {resolution === 'Обмен' ? (
-                      <ArrowLeftRight />
-                    ) : resolution === 'Скидка' ? (
-                      <Percent />
-                    ) : (
-                      <DollarSign />
-                    )}
-                    <span>{label}</span>
-                    <span>{quantity}</span>
-                  </span>
-                )
+                return <ReturnMarker key={record.id} order={o} record={record} />
               })}
             </div>
           )}

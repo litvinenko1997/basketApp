@@ -4,6 +4,7 @@ import { PaymentTerm } from './PaymentTerm'
 import { z } from 'zod'
 import { Photo } from '@/types/Photo'
 import { ClientSource } from './ClientSource'
+import { DeliveryAddress } from './DeliveryAddress'
 const ClientFields = z
   .object({
     id: z.string().min(1),
@@ -27,6 +28,7 @@ const ClientFields = z
     phones: z.array(ClientPhone).optional(),
     position: z.string().optional(),
     exchange: z.boolean().optional(),
+    addresses: z.array(DeliveryAddress).default([]),
     visitType: z.string().optional(),
     visitStart: z.iso.date().optional(),
     visitLead: z.number().int().min(0).max(1).optional(),
@@ -63,6 +65,7 @@ export const ClientPortalProfile = ClientFields.pick({
   name: true,
   outlet: true,
   address: true,
+  addresses: true,
   contact: true,
   phone: true,
   kind: true,

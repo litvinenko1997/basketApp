@@ -27,6 +27,7 @@ import { returnable } from '@/entities/orders/returnable'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
 import { RemoveButton } from '@/features/removal/RemoveButton'
+import { CourierTrackingAction } from '@/features/orders/CourierTrackingAction'
 export function OrderDetails({ id }: { id: string }) {
   const { clients, orders, products, returns, today } = useData(),
     o = orders.find((v) => v.id === id)
@@ -122,6 +123,7 @@ export function OrderDetails({ id }: { id: string }) {
             </button>
           )}
           {posted(o) && <SettlementAction order={o} iconOnly />}
+          {o.status === 'Подтверждён' && <CourierTrackingAction order={o} />}
           {shipped && available && (
             <a
               className="icon"

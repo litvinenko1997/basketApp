@@ -5,8 +5,16 @@ export async function submitClientOrder(
   clientId: string,
   sessionId: string,
   items: { productId: string; qty: number }[],
+  deliveryAddressId?: string,
+  deliveryAddress?: string,
 ) {
-  const submission = ClientOrderSubmission.parse({ clientId, sessionId, items })
+  const submission = ClientOrderSubmission.parse({
+    clientId,
+    sessionId,
+    items,
+    deliveryAddressId,
+    deliveryAddress,
+  })
   const response = await fetch('/api/client-orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

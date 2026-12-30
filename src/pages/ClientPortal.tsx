@@ -9,6 +9,7 @@ import {
   Plus,
   Undo2,
   UserRound,
+  Navigation,
 } from 'lucide-react'
 import { Brand } from '@/shared/ui/Brand'
 import { ProductCard } from '@/entities/catalog/ProductCard'
@@ -32,7 +33,6 @@ import { useClientPortalHistory } from '@/features/clients/useClientPortalHistor
 import { PdfActions } from '@/features/pdf/PdfActions'
 import { createDocument } from '@/features/pdf/createDocument'
 import { canEditClientOrder } from '@/shared/lib/canEditClientOrder'
-import { returnQuantitySummary } from '@/entities/returns/returnQuantitySummary'
 import { remaining } from '@/entities/orders/remaining'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { returnEligibility } from '@/entities/orders/returnEligibility'
@@ -45,6 +45,8 @@ import type { Line } from '@/types/Line'
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { PhoneAction } from '@/shared/ui/PhoneAction'
+import { ReturnMarker } from '@/entities/returns/ReturnMarker'
+import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -56,6 +58,7 @@ const clientNavigation = [
 type ClientOrderPreview = {
   title: string
   deliveryDate: string
+  address?: string
   status: string
   lines: Line[]
   total: number
@@ -87,6 +90,8 @@ export function ClientPortal() {
   const [returnComment, setReturnComment] = useState('')
   const [returnNotice, setReturnNotice] = useState('')
   const [sendingReturn, setSendingReturn] = useState(false)
+  const [deliveryAddressId, setDeliveryAddressId] = useState('')
+  const [trackingOrderId, setTrackingOrderId] = useState('')
   useEffect(() => {
     const abort = new AbortController()
     window.addEventListener('hashchange', () => setHash(location.hash), {
@@ -461,6 +466,7 @@ export function ClientPortal() {
                           <div>
                             <h3>Заявка № З-{request.id.slice(0, 6).toUpperCase()}</h3>
                             <small>Доставка · {shortDate(request.deliveryDate)}</small>
+                            {request.deliveryAddress && <small>Адрес · {request.deliveryAddress}</small>}
                           </div>
                           <div className="clientOrderCardStatus">
                             <b>{money(total)}</b>
@@ -481,6 +487,7 @@ export function ClientPortal() {
                               setOrderPreview({
                                 title: 'Заявка № З-' + request.id.slice(0, 6).toUpperCase(),
                                 deliveryDate: request.deliveryDate,
+                                address: request.deliveryAddress,
                                 status: 'Ожидает подтверждения',
                                 lines: request.items.map(({ productId, qty }) => {
                                   const item = history.products.find(
@@ -578,6 +585,10 @@ export function ClientPortal() {
                         record.settlementOrderId === order.id ||
                         order.includedReturnIds?.includes(record.id),
                     )
+                    const netOrderTotal = Math.max(
+                      0,
+                      order.total - (order.returnCredit ?? 0),
+                    )
                     return (
                       <article className="panel clientHistoryCard clientOrderCard" key={order.id}>
                         <div className="row spread clientOrderCardHeading">
@@ -588,9 +599,10 @@ export function ClientPortal() {
                               setOrderPreview({
                                 title: 'Заявка № ' + order.number,
                                 deliveryDate: order.date,
+                                address: order.buyer.address,
                                 status,
                                 lines: displayLines,
-                                total: displayTotal,
+                                total: order.total,
                                 comment: order.comment,
                                 adjustment: order.adjustment,
                                 returnCredit: order.returnCredit,
@@ -601,19 +613,17 @@ export function ClientPortal() {
                           >
                             <h3>Заявка № {order.number}</h3>
                             <small>Доставка · {shortDate(order.date)}</small>
+                            <small>{order.buyer.address}</small>
                           </button>
                           <div className="clientOrderCardStatus">
-                            <b>{money(displayTotal)}</b>
+                            <b>{money(localEdit ? displayTotal : netOrderTotal)}</b>
                             <Tag value={status} />
                           </div>
                         </div>
                         {!!attachedReturns.length && (
                           <div className="clientOrderReturns">
                             {attachedReturns.map((record) => (
-                              <small key={record.id}>
-                                Возврат · {record.resolution ?? 'Возврат денег'} ·{' '}
-                                {returnQuantitySummary(record.lines)} · {money(record.total)}
-                              </small>
+                              <ReturnMarker key={record.id} order={order} record={record} />
                             ))}
                           </div>
                         )}
@@ -629,6 +639,17 @@ export function ClientPortal() {
                             eyeOnly
                             loadDocument={() => createDocument(order, returns)}
                           />
+                          {status === 'Доставляется' && (
+                            <button
+                              type="button"
+                              className="icon"
+                              aria-label="Показать где курьер"
+                              title="Показать местоположение курьера"
+                              onClick={() => setTrackingOrderId(order.id)}
+                            >
+                              <Navigation />
+                            </button>
+                          )}
                           {order.status === 'Черновик' && canEditClientOrder(order.created) && (
                             <button
                               className="icon"
@@ -798,6 +819,22 @@ export function ClientPortal() {
               ))}
             </ul>
             <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
+            {history?.client && (
+              <label>
+                Адрес доставки
+                <select
+                  value={deliveryAddressId}
+                  onChange={(event) => setDeliveryAddressId(event.target.value)}
+                >
+                  <option value="">Основной адрес · {history.client.address}</option>
+                  {history.client.addresses?.map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {address.label} · {address.address}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="clientOrderTotals">
               <p>
                 <span>Сумма заявки</span>
@@ -832,8 +869,24 @@ export function ClientPortal() {
                         identity.sessionId,
                         editingRequestId,
                         items,
+                        deliveryAddressId,
+                        deliveryAddressId
+                          ? history?.client?.addresses?.find(
+                              (address) => address.id === deliveryAddressId,
+                            )?.address
+                          : history?.client?.address,
                       )
-                    : submitClientOrder(identity.clientId, identity.sessionId, items)
+                    : submitClientOrder(
+                        identity.clientId,
+                        identity.sessionId,
+                        items,
+                        deliveryAddressId,
+                        deliveryAddressId
+                          ? history?.client?.addresses?.find(
+                              (address) => address.id === deliveryAddressId,
+                            )?.address
+                          : history?.client?.address,
+                      )
                   void save
                     .then((request) => {
                       setSelected({})
@@ -872,6 +925,25 @@ export function ClientPortal() {
           </div>
         </Modal>
       )}
+      {trackingOrderId && (
+        <Modal
+          title="Местоположение курьера"
+          close={() => setTrackingOrderId('')}
+        >
+          {(() => {
+            const order = orders.find((item) => item.id === trackingOrderId)
+            return order ? (
+              <DeliveryTracker
+                order={order}
+                client={history?.client}
+                onClose={() => setTrackingOrderId('')}
+              />
+            ) : (
+              <p>Заявка не найдена.</p>
+            )
+          })()}
+        </Modal>
+      )}
       {orderPreview && (
         <Modal
           title={orderPreview.title}
@@ -880,6 +952,7 @@ export function ClientPortal() {
           <div className="stack">
             <Tag value={orderPreview.status} />
             <p>Доставка · {shortDate(orderPreview.deliveryDate)}</p>
+            {orderPreview.address && <p>Адрес · {orderPreview.address}</p>}
             <section className="panel stack docCard">
               <div className="row spread">
                 <h2>Состав заказа</h2>

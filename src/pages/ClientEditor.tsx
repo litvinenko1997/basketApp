@@ -12,6 +12,7 @@ import { saveClient } from '@/features/clients/saveClient'
 import { Empty } from '@/shared/ui/Empty'
 import { VisitFields } from '@/features/clients/VisitFields'
 import { ClientPhones } from '@/features/clients/ClientPhones'
+import { DeliveryAddresses } from '@/features/clients/DeliveryAddresses'
 export function ClientEditor({ id }: { id?: string }) {
   const { clients, settings } = useData(),
     c = clients.find((c) => c.id === id)
@@ -125,6 +126,7 @@ export function ClientEditor({ id }: { id?: string }) {
           </small>
         )}
         <PhotoField label="Фото фасада" value={photo} change={set} />
+        <DeliveryAddresses initial={c?.addresses} />
       </Fields>
       {!c && (
         <Fields title="Контакт и образцы">
