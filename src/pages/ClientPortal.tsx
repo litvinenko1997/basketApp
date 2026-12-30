@@ -50,7 +50,7 @@ import type { ReturnRecord } from '@/types/ReturnRecord'
 import { PhoneAction } from '@/shared/ui/PhoneAction'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
-import { RepeatFields } from '@/features/orders/RepeatFields'
+import { shiftDate } from '@/shared/lib/shiftDate'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -450,7 +450,58 @@ export function ClientPortal() {
                       >
                         {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
                       </button>
+                      {!editingRequestId && (
+                        <label className={'repeatToggle' + (repeatEnd ? ' active' : '')}>
+                          <input
+                            type="checkbox"
+                            aria-label="Повторить на другие даты"
+                            checked={!!repeatEnd}
+                            onChange={(event) =>
+                              setRepeatEnd(
+                                event.target.checked ? shiftDate(activeDeliveryDate, repeatStep) : '',
+                              )
+                            }
+                          />
+                          <Repeat aria-hidden="true" />
+                          <span>Повтор</span>
+                        </label>
+                      )}
                     </div>
+                    {!editingRequestId && repeatEnd && (
+                      <div className="orderRepeatPanel">
+                        <div className="orderRepeatControls">
+                          <label>
+                            Интервал доставки
+                            <select
+                              value={repeatStep}
+                              onChange={(event) => setRepeatStep(Number(event.target.value))}
+                            >
+                              <option value="1">Каждый день</option>
+                              <option value="2">Через день · каждые 2 дня</option>
+                              <option value="3">Через 2 дня · каждые 3 дня</option>
+                              <option value="7">Раз в неделю</option>
+                            </select>
+                          </label>
+                          <label>
+                            До даты включительно
+                            <input
+                              type="date"
+                              min={activeDeliveryDate}
+                              value={repeatEnd}
+                              onChange={(event) => setRepeatEnd(event.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={repeatWeekdays}
+                            onChange={(event) => setRepeatWeekdays(event.target.checked)}
+                          />
+                          Не создавать заявки в выходные
+                        </label>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -913,17 +964,6 @@ export function ClientPortal() {
                   ))}
                 </select>
               </label>
-            )}
-            {!editingRequestId && (
-              <RepeatFields
-                start={activeDeliveryDate}
-                end={repeatEnd}
-                until={setRepeatEnd}
-                step={repeatStep}
-                interval={setRepeatStep}
-                weekdays={repeatWeekdays}
-                work={setRepeatWeekdays}
-              />
             )}
             <div className="clientOrderTotals">
               <p>

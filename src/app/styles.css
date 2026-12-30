@@ -540,9 +540,20 @@ input[type='checkbox'] {
   grid-template-columns: minmax(180px, 1fr) 96px;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .clientOrderSubmitRow .repeatToggle {
   min-width: 96px;
+  width: 96px;
+  max-width: 96px;
+  height: 51px;
+  min-height: 51px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid #dfe2ed;
+  background: white;
   justify-content: center;
   grid-column: 2;
   grid-row: 1;
@@ -550,14 +561,25 @@ input[type='checkbox'] {
 .clientOrderSubmitRow > .primary {
   grid-column: 1;
   grid-row: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .clientOrderSubmitRow .orderRepeatPanel {
   grid-column: 1/-1;
   grid-row: 2;
 }
+@media (max-width: 360px) {
+  .clientOrderSubmitRow {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+  .clientOrderSubmitRow .repeatToggle {
+    min-width: 96px;
+  }
+}
 .modal .repeatToggle,
-.clientConfirmationActions .repeatToggle,
-.stack .repeatToggle {
+.clientConfirmationActions .repeatToggle {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -570,14 +592,12 @@ input[type='checkbox'] {
   gap: 8px;
 }
 .modal .repeatToggle input,
-.clientConfirmationActions .repeatToggle input,
-.stack .repeatToggle input {
+.clientConfirmationActions .repeatToggle input {
   margin: 0;
   align-self: center;
 }
 .modal .repeatToggle svg,
-.clientConfirmationActions .repeatToggle svg,
-.stack .repeatToggle svg {
+.clientConfirmationActions .repeatToggle svg {
   flex: 0 0 auto;
   align-self: center;
 }
