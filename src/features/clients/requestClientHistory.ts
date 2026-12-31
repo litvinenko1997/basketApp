@@ -3,11 +3,22 @@ import { ClientPortalData } from '@/types/ClientDatabase'
 import { getDevice } from '@/shared/db/getDevice'
 import { readSnapshot } from '@/features/sync/readSnapshot'
 import { requestClientOrderInbox } from './requestClientOrderInbox'
+import { readGithubClientAccounts } from './readGithubClientAccounts'
 
 export async function requestClientAccess(clientId: string, sessionId: string, includeHistory: boolean) {
   if (!import.meta.env.DEV) {
     if (!clientId || !sessionId) throw Error('Не удалось проверить доступ клиента')
-    if (!includeHistory) return true
+    if (!includeHistory) {
+      const accounts = await readGithubClientAccounts()
+      const account = accounts.users.find(
+        (user) => user.role === 'user' && user.clientId === clientId,
+      )
+      if (!account) return false
+      return (
+        account.role === 'user' &&
+        (account.sessionId ?? account.createdAt) === sessionId
+      )
+    }
     const device = await getDevice()
     const snapshot = await readSnapshot(device)
     const queue = await requestClientOrderInbox()
