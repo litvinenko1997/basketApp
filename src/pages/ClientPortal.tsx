@@ -51,6 +51,7 @@ import { PhoneAction } from '@/shared/ui/PhoneAction'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
 import { shiftDate } from '@/shared/lib/shiftDate'
+import { outstanding } from '@/entities/orders/outstanding'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
 
 const clientNavigation = [
@@ -722,6 +723,7 @@ export function ClientPortal() {
                         })
                       : order.lines
                     const status = clientOrderDisplayStatus(order.status, order.date)
+                    const remainingAmount = outstanding(order, returns)
                     const attachedReturns = returns.filter(
                       (record) =>
                         record.orderId === order.id ||
@@ -770,6 +772,11 @@ export function ClientPortal() {
                           <div className="clientOrderCardStatus">
                             <b>{money(localEdit ? displayTotal : netOrderTotal)}</b>
                             <Tag value={status} />
+                            {order.status === 'Частично оплачен' && (
+                              <small>
+                                Оплачено · {money(order.paid)} · Осталось · {money(remainingAmount)}
+                              </small>
+                            )}
                           </div>
                         </div>
                         {!!attachedReturns.length && (
@@ -1243,6 +1250,18 @@ export function ClientPortal() {
                 <h2>Итого с учётом возвратов</h2>
                 <h2>{money(Math.max(0, orderPreview.total - (orderPreview.returnCredit ?? 0)))}</h2>
               </div>
+              {previewDocument?.status === 'Частично оплачен' && (
+                <>
+                  <div className="row spread">
+                    <span>Получено</span>
+                    <b>{money(previewDocument.paid)}</b>
+                  </div>
+                  <div className="row spread">
+                    <span>Осталось оплатить</span>
+                    <b>{money(outstanding(previewDocument, previewReturns))}</b>
+                  </div>
+                </>
+              )}
               {previewDocument && (
                 <PdfActions
                   id={previewDocument.id}

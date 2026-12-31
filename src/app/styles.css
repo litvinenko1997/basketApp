@@ -488,6 +488,17 @@ input[type='checkbox'] {
   gap: 5px;
   text-align: right;
 }
+.clientOrderCardStatus .tag {
+  min-height: 24px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.clientOrderCardStatus > small {
+  max-width: 190px;
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .clientOrderCard ul {
   margin: 0;
   padding: 0;
