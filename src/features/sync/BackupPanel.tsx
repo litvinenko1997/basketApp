@@ -162,13 +162,13 @@ export function BackupPanel() {
         <div className="row wrap">
           <button
             className="primary"
-            disabled={dirty}
+            disabled={!device.token}
             onClick={() => void task(() => uploadBackup(), 'Бэкап отправлен в GitHub')}
           >
             <CloudUpload />
             Выгрузить бэкап
           </button>
-          <button disabled={dirty} onClick={() => void task(async () => set(await downloadBackup()))}>
+          <button disabled={!device.token} onClick={() => void task(async () => set(await downloadBackup()))}>
             <CloudDownload />
             Загрузить из репозитория
           </button>
