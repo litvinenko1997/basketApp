@@ -123,7 +123,7 @@ export function BackupPanel() {
             Полная копия включает фото клиентов, товаров и возвратов, все PDF, заказы, оплаты, черновик,
             контакты, настройки продаж и журнал. Ключ и пароль остаются на устройстве.
           </small>
-          <div className="row wrap">
+          <div className="row backupActions">
             <button className="tint" value="save">
               Сохранить настройки
             </button>
