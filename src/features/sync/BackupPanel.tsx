@@ -159,7 +159,7 @@ export function BackupPanel() {
             <small>Тест проверит введённые данные. Для работы с копиями сохраните настройки.</small>
           )}
         </form>
-        <div className="row wrap">
+        <div className="row backupActions">
           <button
             className="primary"
             disabled={!device.token}

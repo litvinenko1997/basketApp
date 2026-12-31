@@ -205,6 +205,23 @@ small {
   white-space: nowrap;
   font-size: 12px;
 }
+@media (max-width: 640px) {
+  .backupActions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .backupActions:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .backupActions > button {
+    padding-inline: 6px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .backupActions > button > svg {
+    width: 15px;
+    height: 15px;
+  }
+}
 .spread {
   justify-content: space-between;
 }
