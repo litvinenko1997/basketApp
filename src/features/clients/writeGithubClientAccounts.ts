@@ -8,17 +8,25 @@ import { UserAccount } from '@/types/UserAccount'
 export async function writeGithubClientAccounts(users: z.infer<typeof UserAccount>[]) {
   const device = await getDevice()
   if (!device.token) throw Error('Для входов клиентов нужен Fine-grained PAT в профиле')
-  const sha = await remoteSha(device, 'client-accounts.json')
+  const publicDevice = {
+    ...device,
+    github: {
+      ...device.github,
+      repo: 'basketApp',
+      path: 'public',
+    },
+  }
+  const sha = await remoteSha(publicDevice, 'client-accounts.json')
   const content = base64(
     new TextEncoder().encode(JSON.stringify({ users }, null, 2) + '\n'),
   )
   await githubRequest(
-    device,
-    '/contents/' + device.github.path + '/client-accounts.json',
+    publicDevice,
+    '/contents/' + publicDevice.github.path + '/client-accounts.json',
     'PUT',
     JSON.stringify({
       message: 'basket · учётные записи клиентов',
-      branch: device.github.branch,
+      branch: publicDevice.github.branch,
       content,
       sha: sha || undefined,
     }),
