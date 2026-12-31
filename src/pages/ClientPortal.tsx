@@ -178,8 +178,11 @@ export function ClientPortal() {
   const pendingRequests = new Map(
     [...(history?.requests ?? []), ...submitted].map((request) => [request.id, request]),
   )
+  const submittedById = new Map(submitted.map((request) => [request.id, request]))
   const requests = [...pendingRequests.values()].filter(
-    (request) => !history?.orders.some((order) => order.id === request.id),
+    (request) =>
+      !history?.orders.some((order) => order.id === request.id) &&
+      !submittedById.has(request.id),
   )
   const orders = [...(history?.orders ?? [])].sort((a, b) => b.created.localeCompare(a.created))
   const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
@@ -243,7 +246,6 @@ export function ClientPortal() {
   const editingOrder = orders.find((order) => order.id === editingRequestId)
   const activeDeliveryDate =
     editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
-  const submittedById = new Map(submitted.map((request) => [request.id, request]))
   const previewDocument = orderPreview?.document
   const previewReturns = orderPreview?.documentReturns ?? []
   const requestsTotal =
