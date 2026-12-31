@@ -11,7 +11,7 @@ export function useClientOrderInbox(
   useEffect(() => {
     if (!enabled || !data) return
     void pollClientOrderInbox(data, running, lastError)
-    const timer = setInterval(() => void pollClientOrderInbox(data, running, lastError), 2000)
+    const timer = setInterval(() => void pollClientOrderInbox(data, running, lastError), 30000)
     return () => clearInterval(timer)
   }, [enabled, data])
 }

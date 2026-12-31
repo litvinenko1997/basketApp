@@ -11,6 +11,7 @@ import { writePublicFile } from './writePublicFile'
  * Запись идёт через publicToken из client-accounts.json.
  */
 export async function expandGithubOrderSeries() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return []
   const database = await readGithubClientAccounts()
   const token = database.publicToken
   if (!token) {

@@ -1,6 +1,7 @@
 import type { Data } from '@/types/Data'
 import type { MutableRefObject } from 'react'
 import { importClientOrderRequests } from './importClientOrderRequests'
+import { isNetworkError } from './isNetworkError'
 import { notify } from '@/shared/lib/notify'
 
 export async function pollClientOrderInbox(
@@ -14,6 +15,11 @@ export async function pollClientOrderInbox(
     await importClientOrderRequests(data)
     lastError.current = ''
   } catch (error) {
+    if (isNetworkError(error)) {
+      // Сетевая ошибка — тихо ждём следующей попытки
+      lastError.current = ''
+      return
+    }
     const message = error instanceof Error ? error.message : 'Не удалось получить заявки клиентов'
     if (lastError.current !== message) notify(message, true)
     lastError.current = message

@@ -1,6 +1,7 @@
 import { UserDatabase } from '@/types/UserAccount'
 
 export async function readGithubClientAccounts() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { users: [], publicToken: undefined }
   const response = await fetch(
     'https://raw.githubusercontent.com/litvinenko1997/basketApp/main/public/client-accounts.json',
     { cache: 'no-store' },
