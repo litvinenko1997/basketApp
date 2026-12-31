@@ -167,11 +167,11 @@ export function BackupPanel() {
             onClick={() => void task(() => uploadBackup(), 'Бэкап отправлен в GitHub')}
           >
             <CloudUpload />
-            Выгрузить бэкап
+            Выгрузить
           </button>
           <button disabled={!device.token} onClick={() => void task(async () => set(await downloadBackup()))}>
             <CloudDownload />
-            Загрузить из репозитория
+            Загрузить
           </button>
         </div>
         <h3>Журнал синхронизации</h3>
