@@ -108,8 +108,9 @@ export function BackupPanel() {
               настройках GitHub
             </a>{' '}
             укажите владельца litvinenko1997. В Repository access выберите Only select repositories →
-            basketBaza. В Permissions добавьте Contents → Read and write. Токен хранится в браузере без
-            шифрования. Используйте личное устройство.
+            basketBaza и basketApp. В Permissions добавьте Contents → Read and write для обоих
+            репозиториев. В basketApp хранятся публичные учётные записи клиентов для входа через GitHub
+            Pages, а в basketBaza — резервные копии. Токен хранится в браузере без шифрования.
           </small>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />

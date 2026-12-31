@@ -20,7 +20,7 @@ export async function writeGithubClientAccounts(users: z.infer<typeof UserAccoun
   const content = base64(
     new TextEncoder().encode(JSON.stringify({ users }, null, 2) + '\n'),
   )
-  await githubRequest(
+  const response = await githubRequest(
     publicDevice,
     '/contents/' + publicDevice.github.path + '/client-accounts.json',
     'PUT',
@@ -31,4 +31,8 @@ export async function writeGithubClientAccounts(users: z.infer<typeof UserAccoun
       sha: sha || undefined,
     }),
   )
+  if (!response.ok)
+    throw Error(
+      'GitHub не разрешил обновить public/client-accounts.json. Добавьте репозиторий basketApp в Repository access и разрешите Contents → Read and write.',
+    )
 }
