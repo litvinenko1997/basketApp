@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test, vi } from 'vitest'
 import { generateClientCredentials } from '@/features/clients/generateClientCredentials'
+import { syncClientCredentials } from '@/features/clients/syncClientCredentials'
 import { removeClientCredentials } from '@/features/clients/removeClientCredentials'
 import { db } from '@/shared/db/db'
 import { Client } from '@/types/Client'
@@ -80,4 +81,40 @@ test('создаёт учётные записи и отзывает досту�
   expect(deletedAccounts).toEqual([{ clientId: 'first', preserveData: true }])
   expect(users.filter((user) => user.role === 'user').map((user) => user.clientId)).toEqual(['second'])
   expect((await db.clients.get('first'))?.portalLogin).toBeUndefined()
+})
+
+test('синхронизирует показанные в карточке клиента данные доступа с JSON-базой', async () => {
+  users = [{ login: adminLogin, role: 'admin' }]
+  vi.stubGlobal('fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'GET') return Response.json({ users })
+    if (init?.method === 'PUT') {
+      const account = ClientAccount.parse(JSON.parse(String(init.body)))
+      users = [
+        ...users.filter((user) => user.role !== 'user' || user.clientId !== account.clientId),
+        account,
+      ]
+      return Response.json(account)
+    }
+    throw Error('Неожиданный запрос к тестовой базе')
+  })
+  await db.clients.put(
+    Client.parse({
+      ...client('client-1'),
+      portalLogin: 'testclient123',
+      portalPassword: '12345678',
+      portalCreatedAt: '2026-12-31T00:00:00.000Z',
+    }),
+  )
+
+  await syncClientCredentials('client-1')
+
+  expect(users).toContainEqual(
+    expect.objectContaining({
+      clientId: 'client-1',
+      login: 'testclient123',
+      password: '12345678',
+      role: 'user',
+      createdAt: '2026-12-31T00:00:00.000Z',
+    }),
+  )
 })

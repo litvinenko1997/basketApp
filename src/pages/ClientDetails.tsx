@@ -18,6 +18,7 @@ import {
   Percent,
   KeyRound,
   Copy,
+  RefreshCw,
 } from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
@@ -48,6 +49,7 @@ import { StagePicker } from '@/features/clients/StagePicker'
 import { ClientSourceDetails } from '@/features/clients/ClientSourceDetails'
 import { ClientStatement } from '@/features/clients/ClientStatement'
 import { generateClientCredentials } from '@/features/clients/generateClientCredentials'
+import { syncClientCredentials } from '@/features/clients/syncClientCredentials'
 export function ClientDetails({ id, section }: { id: string; section?: string }) {
   const { clients, orders, returns, today, settings } = useData(),
     c = clients.find((v) => v.id === id)
@@ -290,6 +292,19 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
               <div className="row spread clientCredentialsHeader">
                 <h2>Данные доступа</h2>
                 <div className="row clientCredentialsActions">
+                  <button
+                    className="icon"
+                    title="Синхронизировать данные доступа с JSON-базой"
+                    aria-label="Синхронизировать данные доступа с JSON-базой"
+                    onClick={() =>
+                      void task(
+                        () => syncClientCredentials(c.id),
+                        'Данные доступа синхронизированы с JSON-базой',
+                      )
+                    }
+                  >
+                    <RefreshCw />
+                  </button>
                   <button
                     className="icon"
                     title="Скопировать логин, пароль и дату"
