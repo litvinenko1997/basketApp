@@ -3,6 +3,7 @@ import { ClientOrderRequest, ClientOrderSubmission } from '@/types/ClientOrderRe
 import { readGithubOrderQueue } from './readGithubOrderQueue'
 import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
 import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
+import { getDevice } from '@/shared/db/getDevice'
 
 export async function submitClientOrder(
   clientId: string,
@@ -27,6 +28,11 @@ export async function submitClientOrder(
     repeatWeekdays,
   })
   if (!import.meta.env.DEV) {
+    const device = await getDevice()
+    if (!device.token)
+      throw Error(
+        'Для демо-отправки заявки откройте приложение в браузере администратора и сохраните PAT.',
+      )
     const queue = await readGithubOrderQueue()
     const seriesId =
       repeatUntil ? crypto.randomUUID() : undefined
