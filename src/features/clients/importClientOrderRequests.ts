@@ -8,6 +8,7 @@ import { paymentTerm } from '@/entities/orders/paymentTerm'
 import { requestClientOrderInbox } from './requestClientOrderInbox'
 import { acknowledgeClientOrder } from './acknowledgeClientOrder'
 import { notify } from '@/shared/lib/notify'
+import { uploadBackup } from '@/features/sync/uploadBackup'
 
 const failedRequests = new Map<string, string>()
 
@@ -61,6 +62,7 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
         created: previous?.created ?? request.createdAt,
       }, previous)
       await acknowledgeClientOrder(request.id)
+      if (!import.meta.env.DEV) await uploadBackup(false)
       notify(previous ? 'Заявка клиента обновлена' : 'Новая заявка клиента добавлена в раздел «Заявки»')
       failedRequests.delete(request.id)
     } catch (error) {
