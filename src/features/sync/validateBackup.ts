@@ -61,6 +61,28 @@ export function validateBackup(input: unknown) {
             settings: settings.success
               ? settings.data
               : normalizedSettings,
+            clients: Array.isArray(value.clients)
+              ? value.clients.map((client) =>
+                  client && typeof client === 'object'
+                    ? (() => {
+                        const copy = { ...client } as Record<string, unknown>
+                        delete copy.clientPortalIds
+                        return copy
+                      })()
+                    : client,
+                )
+              : value.clients,
+            orders: Array.isArray(value.orders)
+              ? value.orders.map((order) =>
+                  order && typeof order === 'object'
+                    ? (() => {
+                        const copy = { ...order } as Record<string, unknown>
+                        delete copy.clientPortalIds
+                        return copy
+                      })()
+                    : order,
+                )
+              : value.orders,
           }
         })()
       : input
