@@ -65,7 +65,7 @@ test('отклоняет вход, если учётную запись клие
     Response.json({ users: [{ login: 'litvinenko_n.v@mail.ru', role: 'admin' }] }),
   )
 
-  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('Неверный логин или пароль')
+  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('синхронизируйте доступ с JSON-базой')
   expect(setItem).not.toHaveBeenCalled()
 })
 

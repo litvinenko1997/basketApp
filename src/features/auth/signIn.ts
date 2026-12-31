@@ -32,7 +32,10 @@ export async function signIn(form: HTMLFormElement) {
       (user): user is ClientAccount =>
         user.role === 'user' && user.login === login && user.password === password,
     )
-    if (!account) throw Error('Неверный логин или пароль')
+    if (!account)
+      throw Error(
+        'Неверный логин или пароль. Если данные взяты из карточки клиента, синхронизируйте доступ с JSON-базой в админке и попробуйте снова.',
+      )
     localStorage.setItem('basket.session', createClientSession(account))
   }
   window.dispatchEvent(new Event('basket:auth'))
