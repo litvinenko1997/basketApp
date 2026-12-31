@@ -1107,7 +1107,6 @@ export function ClientPortal() {
                 onClick={() => {
                   if (!identity || !meetsMinimum) return
                   setSending(true)
-                  setConfirming(false)
                   const items = Object.entries(selected).map(([productId, qty]) => ({
                     productId,
                     qty,
@@ -1159,16 +1158,18 @@ export function ClientPortal() {
                             ? `Отправлено заявок: ${requests.length}.`
                             : 'Заявка отправлена администратору.',
                       )
+                      setConfirming(false)
                     })
-                    .catch((cause: unknown) =>
+                    .catch((cause: unknown) => {
                       setNotice(
                         cause instanceof Error
                           ? cause.message
                           : editingRequestId
                             ? 'Не удалось изменить заявку'
                             : 'Не удалось отправить заявку',
-                      ),
-                    )
+                      )
+                      setConfirming(false)
+                    })
                     .finally(() => setSending(false))
                 }}
               >
