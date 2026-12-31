@@ -10,6 +10,7 @@ import { attachPendingReturns } from '@/features/returns/attachPendingReturns'
 import { reconcileReturnCredits } from '@/entities/returns/reconcileReturnCredits'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 import { Settings } from '@/types/Settings'
+import { stripLegacyBackupKeys } from './stripLegacyBackupKeys'
 export function validateBackup(input: unknown) {
   const normalized =
     input && typeof input === 'object'
@@ -57,32 +58,10 @@ export function validateBackup(input: unknown) {
             details: typeof rawSettings.details === 'string' ? rawSettings.details : '',
           })
           return {
-            ...value,
+            ...(stripLegacyBackupKeys(value) as Record<string, unknown>),
             settings: settings.success
               ? settings.data
               : normalizedSettings,
-            clients: Array.isArray(value.clients)
-              ? value.clients.map((client) =>
-                  client && typeof client === 'object'
-                    ? (() => {
-                        const copy = { ...client } as Record<string, unknown>
-                        delete copy.clientPortalIds
-                        return copy
-                      })()
-                    : client,
-                )
-              : value.clients,
-            orders: Array.isArray(value.orders)
-              ? value.orders.map((order) =>
-                  order && typeof order === 'object'
-                    ? (() => {
-                        const copy = { ...order } as Record<string, unknown>
-                        delete copy.clientPortalIds
-                        return copy
-                      })()
-                    : order,
-                )
-              : value.orders,
           }
         })()
       : input
