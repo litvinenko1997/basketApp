@@ -4,7 +4,6 @@ import { getUserAccounts } from './getUserAccounts'
 import { saveClientAccount } from './saveClientAccount'
 import { deleteClientAccount } from './deleteClientAccount'
 import type { ClientAccount } from '@/types/UserAccount'
-import { uploadBackup } from '@/features/sync/uploadBackup'
 
 const loginWords = [
   'stakan',
@@ -62,7 +61,6 @@ export async function generateClientCredentials(clientId: string) {
         portalCreatedAt: createdAt,
       })
       if (!updated) throw Error('Клиент не найден')
-      if (!import.meta.env.DEV) await uploadBackup(false)
     } catch (error) {
       if (previous) await saveClientAccount(previous)
       else await deleteClientAccount(clientId, { preserveData: true })

@@ -3,7 +3,6 @@ import { deleteClientAccount } from './deleteClientAccount'
 import { getUserAccounts } from './getUserAccounts'
 import { saveClientAccount } from './saveClientAccount'
 import { saveClientDatabase } from './saveClientDatabase'
-import { uploadBackup } from '@/features/sync/uploadBackup'
 import { readGithubOrderQueue } from './readGithubOrderQueue'
 import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
 
@@ -36,7 +35,6 @@ export async function removeClientCredentials(clientId: string) {
       portalCreatedAt: undefined,
     })
     if (!updated) throw Error('Клиент не найден')
-    if (!import.meta.env.DEV) await uploadBackup(false)
   } catch (error) {
     if (account?.role === 'user') await saveClientAccount(account)
     if (database) await saveClientDatabase(database)
