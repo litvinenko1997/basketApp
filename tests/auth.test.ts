@@ -69,8 +69,9 @@ test('отклоняет вход, если учётную запись клие
   expect(setItem).not.toHaveBeenCalled()
 })
 
-test('объясняет отсутствие доступа к приватной базе клиентских учёток', async () => {
+test('вход клиента читает публичную JSON-базу без PAT', async () => {
   vi.stubEnv('DEV', false)
+  const setItem = vi.fn()
   vi.stubGlobal(
     'FormData',
     class {
@@ -79,13 +80,34 @@ test('объясняет отсутствие доступа к приватно
       }
     },
   )
-  const fetch = vi.fn()
+  vi.stubGlobal('localStorage', { setItem })
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() })
+  const fetch = vi.fn(async () =>
+    Response.json({
+      users: [
+        {
+          clientId: 'client-1',
+          login: 'clientlogin123',
+          password: '12345678',
+          role: 'user',
+          createdAt: '2026-12-30T00:00:00.000Z',
+          sessionId: '00000000-0000-4000-8000-000000000001',
+        },
+      ],
+    }),
+  )
   vi.stubGlobal('fetch', fetch)
 
-  await expect(signIn({} as HTMLFormElement)).rejects.toThrow(
-    'Нет доступа к базе учётных записей клиентов',
+  await signIn({} as HTMLFormElement)
+
+  expect(fetch).toHaveBeenCalledWith(
+    'https://raw.githubusercontent.com/litvinenko1997/basketApp/main/public/client-accounts.json',
+    { cache: 'no-store' },
   )
-  expect(fetch).not.toHaveBeenCalled()
+  expect(setItem).toHaveBeenCalledWith(
+    'basket.session',
+    'user:client-1:00000000-0000-4000-8000-000000000001',
+  )
 })
 
 test('убирает пробелы из паролей перед проверкой и сохранением', async () => {

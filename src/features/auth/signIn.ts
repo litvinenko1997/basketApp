@@ -24,10 +24,6 @@ export async function signIn(form: HTMLFormElement) {
     if (import.meta.env.DEV) await getUserAccounts()
     localStorage.setItem('basket.session', 'admin')
   } else {
-    if (!import.meta.env.DEV && !device.token)
-      throw Error(
-        'Нет доступа к базе учётных записей клиентов: в этом браузере не настроено соединение с приватным репозиторием. PAT должен оставаться на устройстве администратора; для входа клиентов с других устройств нужен промежуточный сервис.',
-      )
     const account = (await getUserAccounts()).find(
       (user): user is ClientAccount =>
         user.role === 'user' && user.login === login && user.password === password,
