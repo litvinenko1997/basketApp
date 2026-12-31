@@ -672,6 +672,33 @@ input[type='checkbox'] {
   display: grid;
   gap: 8px;
 }
+.clientSendingOverlay {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid #d8cffd;
+  border-radius: 12px;
+  background: #f8f6ff;
+  color: var(--ink);
+  text-align: center;
+}
+.clientSendingSpinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #ddd7fa;
+  border-top-color: var(--violet);
+  border-radius: 50%;
+  animation: client-send-spin 0.8s linear infinite;
+}
+@keyframes client-send-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .clientConfirmationActions > button {
   width: 100%;
 }

@@ -1039,9 +1039,18 @@ export function ClientPortal() {
       {confirming && (
         <Modal
           title={editingRequestId ? 'Проверьте изменения заявки' : 'Проверьте заявку'}
-          close={() => setConfirming(false)}
+          close={() => {
+            if (!sending) setConfirming(false)
+          }}
         >
           <div className="stack">
+            {sending && (
+              <div className="clientSendingOverlay" role="status" aria-live="polite">
+                <span className="clientSendingSpinner" aria-hidden="true" />
+                <b>Отправляем заявку…</b>
+                <small>Не закрывайте окно до завершения отправки.</small>
+              </div>
+            )}
             <p>
               Проверьте состав заявки и количество товаров. Если всё верно, подтвердите
               {editingRequestId ? ' сохранение изменений.' : ' отправку заявки.'}
@@ -1083,7 +1092,12 @@ export function ClientPortal() {
               )}
             </div>
             <div className="clientConfirmationActions">
-              <button className="btn" type="button" onClick={() => setConfirming(false)}>
+              <button
+                className="btn"
+                type="button"
+                disabled={sending}
+                onClick={() => setConfirming(false)}
+              >
                 Вернуться к заявке
               </button>
               <button

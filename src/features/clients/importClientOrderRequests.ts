@@ -27,6 +27,21 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
         failedRequests.delete(request.id)
         continue
       }
+      if (previous) {
+        const same =
+          previous.date === request.deliveryDate &&
+          previous.lines.length === request.items.length &&
+          request.items.every((item) =>
+            previous.lines.some(
+              (line) => line.productId === item.productId && line.qty === item.qty,
+            ),
+          )
+        if (same) {
+          await acknowledgeClientOrder(request.id)
+          failedRequests.delete(request.id)
+          continue
+        }
+      }
       const client = data.clients.find((item) => item.id === request.clientId)
       if (!client) throw Error('Карточка клиента не найдена')
       const lines = request.items.map((item) => {
