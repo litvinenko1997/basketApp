@@ -10,11 +10,13 @@ import { day } from '@/shared/lib/day'
 import { ClientPortal } from '@/pages/ClientPortal'
 import { useClientDatabaseSync } from '@/features/clients/useClientDatabaseSync'
 import { useClientOrderInbox } from '@/features/clients/useClientOrderInbox'
+import { usePwaUpdate } from '@/features/sync/usePwaUpdate'
 export function App() {
   const [session, setSession] = useState(localStorage.getItem('basket.session') ?? '')
   const [today, setToday] = useState(day())
   const [online, setOnline] = useState(navigator.onLine)
   const admin = session === 'admin'
+  usePwaUpdate(true)
   useNightlyBackup(admin)
   useEffect(() => {
     const abort = new AbortController()
