@@ -1287,6 +1287,24 @@ export function localUserDatabase(): Plugin {
           (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
         )
         if (users.length !== database.users.length) await writeDatabase({ users })
+        const orderQueue = await readClientOrderQueue()
+        const removedRequests = orderQueue.requests.filter(
+          (request) => request.clientId === parsed.data.clientId,
+        )
+        await writeClientOrderQueue(
+          orderQueue.requests.filter((request) => request.clientId !== parsed.data.clientId),
+        )
+        if (removedRequests.length) {
+          const tombstones = await readClientOrderTombstones()
+          await writeClientOrderTombstones([
+            ...tombstones.tombstones,
+            ...removedRequests.map((request) => ({
+              id: request.id,
+              clientId: request.clientId,
+              createdAt: new Date().toISOString(),
+            })),
+          ])
+        }
         try {
           if (parsed.data.preserveData && clientDatabase) {
             const retained = { ...clientDatabase }
