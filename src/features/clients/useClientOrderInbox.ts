@@ -9,7 +9,7 @@ export function useClientOrderInbox(
   const running = useRef(false)
   const lastError = useRef('')
   useEffect(() => {
-    if (!enabled || !data || !import.meta.env.DEV) return
+    if (!enabled || !data) return
     void pollClientOrderInbox(data, running, lastError)
     const timer = setInterval(() => void pollClientOrderInbox(data, running, lastError), 2000)
     return () => clearInterval(timer)

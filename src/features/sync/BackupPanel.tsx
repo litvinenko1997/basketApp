@@ -16,6 +16,7 @@ import { download } from '@/shared/lib/download'
 import { day } from '@/shared/lib/day'
 import { db } from '@/shared/db/db'
 import { CloudUpload, CloudDownload, FileUp, Download, ShieldCheck, History, Trash2 } from 'lucide-react'
+import { useEffect } from 'react'
 export function BackupPanel() {
   const device = useLiveQuery(getDevice, []),
     { syncLogs } = useData()
@@ -23,6 +24,9 @@ export function BackupPanel() {
   const [feedback, report] = useState<{ message: string; error?: boolean }>()
   const [preview, set] = useState<Preview>()
   const restore = useLiveQuery(() => db.settings.get('restore-point'), [])
+  useEffect(() => {
+    change(false)
+  }, [device?.github.owner, device?.github.repo, device?.github.branch, device?.github.path, device?.automatic])
   if (!device) return null
   return (
     <>
