@@ -4,6 +4,7 @@ import { getDevice } from '@/shared/db/getDevice'
 import { readSnapshot } from '@/features/sync/readSnapshot'
 import { requestClientOrderInbox } from './requestClientOrderInbox'
 import { readGithubClientAccounts } from './readGithubClientAccounts'
+import { db } from '@/shared/db/db'
 
 export async function requestClientAccess(clientId: string, sessionId: string, includeHistory: boolean) {
   if (!import.meta.env.DEV) {
@@ -24,6 +25,20 @@ export async function requestClientAccess(clientId: string, sessionId: string, i
     const queue = await requestClientOrderInbox()
     const deletedIds = new Set(queue.deletedIds)
     const client = snapshot.clients.find((item) => item.id === clientId)
+    const localOrders = await db.orders
+      .where('clientId')
+      .equals(clientId)
+      .filter((order) => !deletedIds.has(order.id))
+      .toArray()
+    const orderById = new Map([
+      ...snapshot.orders
+        .filter((order) => order.clientId === clientId)
+        .map((order) => [order.id, order] as const),
+      ...localOrders.map((order) => [order.id, order] as const),
+    ])
+    const orders = [...orderById.values()].sort((a, b) =>
+      b.created.localeCompare(a.created),
+    )
     const data = ClientPortalData.parse({
       clientId,
       client: client
@@ -42,9 +57,7 @@ export async function requestClientAccess(clientId: string, sessionId: string, i
       adminPhone: snapshot.settings.phone ?? '',
       minimumOrder: snapshot.settings.minimumOrder,
       products: snapshot.products,
-      orders: snapshot.orders.filter(
-        (order) => order.clientId === clientId && !deletedIds.has(order.id),
-      ),
+      orders,
       returns: snapshot.returns.filter((record) => record.clientId === clientId),
       requests: queue.requests.filter((request) => request.clientId === clientId),
       returnRequests: [],

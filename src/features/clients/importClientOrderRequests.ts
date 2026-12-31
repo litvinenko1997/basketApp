@@ -8,6 +8,7 @@ import { paymentTerm } from '@/entities/orders/paymentTerm'
 import { requestClientOrderInbox } from './requestClientOrderInbox'
 import { acknowledgeClientOrder } from './acknowledgeClientOrder'
 import { notify } from '@/shared/lib/notify'
+import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
 
 const failedRequests = new Map<string, string>()
 
@@ -22,7 +23,14 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
     try {
       const previous = await db.orders.get(request.id)
       if (previous && previous.status !== 'Черновик') {
-        await acknowledgeClientOrder(request.id)
+        if (!import.meta.env.DEV) {
+          await replaceGithubOrderQueue(
+            inbox.requests.filter((item) => item.id !== request.id),
+            inbox.deletedIds,
+          )
+        } else {
+          await acknowledgeClientOrder(request.id)
+        }
         failedRequests.delete(request.id)
         continue
       }
