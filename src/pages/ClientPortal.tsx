@@ -51,6 +51,7 @@ import { PhoneAction } from '@/shared/ui/PhoneAction'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
 import { shiftDate } from '@/shared/lib/shiftDate'
+import { SelectFilter } from '@/shared/ui/SelectFilter'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -106,6 +107,8 @@ export function ClientPortal() {
     | null
   >(null)
   const [seriesScope, setSeriesScope] = useState<'only' | 'following'>('only')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [productFlag, setProductFlag] = useState('')
   useEffect(() => {
     const abort = new AbortController()
     window.addEventListener('hashchange', () => setHash(location.hash), {
@@ -163,7 +166,18 @@ export function ClientPortal() {
     : []
   const products = [...availableProducts, ...selectedUnavailableProducts]
   const rows = products.filter((item) =>
-    matches(search, item.name, item.sku, item.category, item.manufacturer),
+    matches(search, item.name, item.sku, item.category, item.manufacturer) &&
+    (!categoryFilter || item.category === categoryFilter) &&
+    (!productFlag ||
+      (productFlag === 'Мало товара'
+        ? item.stockMode === 'tracked' && (item.stock < item.pack || item.stock <= item.minimum)
+        : productFlag === 'Под заказ'
+          ? item.stockMode === 'daily'
+          : productFlag === 'Без остатка'
+            ? item.stockMode === 'free'
+            : productFlag === 'Архив'
+              ? !item.active
+              : inventoryFlag(item, deliveryDate) === productFlag)),
   )
   const selectedRows = Object.entries(selected).map(([id, qty]) => ({
     id,
@@ -349,6 +363,27 @@ export function ClientPortal() {
               <div className="stack clientCatalog">
                 <div className="clientCatalogToolbar">
                   <Search value={search} change={setSearch} placeholder="Поиск товара" />
+                </div>
+                <div className="row wrap clientCatalogFilters">
+                  <SelectFilter
+                    label="Все категории"
+                    values={(history?.products ?? []).map((item) => item.category)}
+                    value={categoryFilter}
+                    change={setCategoryFilter}
+                  />
+                  <SelectFilter
+                    label="Все товары"
+                    values={[
+                      'Мало товара',
+                      'Просрочено',
+                      'Срок до 7 дней',
+                      'Под заказ',
+                      'Без остатка',
+                      'Архив',
+                    ]}
+                    value={productFlag}
+                    change={setProductFlag}
+                  />
                 </div>
                 {!!notice && (
                   <p className="clientRequestNotice" role="status">
