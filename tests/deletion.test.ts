@@ -270,6 +270,22 @@ test('Удаление сводной накладной не пересчиты
   expect(removed.orders).toHaveLength(1)
   expect(removed.returns).toHaveLength(1)
 })
+test('Выгрузка допускает сводные документы без старых orderIds после удаления исходных заявок', () => {
+  const orphanSummary = {
+    ...documentMeta(order),
+    id: 'orphan-summary',
+    kind: 'summary',
+    period: 'Всё время',
+    orderIds: ['already-deleted-order'],
+  } as const
+  const snapshot = validateBackup({
+    ...data,
+    orders: [],
+    returns: [],
+    invoices: [orphanSummary],
+  })
+  expect(snapshot.invoices).toHaveLength(1)
+})
 test('Удаление акта, накладной, сводки и клиента не оставляет ссылок. Склад корректируется один раз', () => {
   const first = pruneBackup(data, [{ kind: 'return', id: 'a' }])
   expect(first.returns).toHaveLength(0)

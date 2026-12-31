@@ -237,7 +237,8 @@ export function validateBackup(input: unknown) {
   for (const doc of data.invoices)
     if (
       !clients.has(doc.clientId) ||
-      doc.orderIds.some((id) => orders.get(id)?.clientId !== doc.clientId)
+      ((doc.kind === 'order' || doc.kind === 'return') &&
+        doc.orderIds.some((id) => orders.get(id)?.clientId !== doc.clientId))
     )
       throw Error('Не найден заказ в накладной')
   if (data.orders.some((o) => o.transfers?.length)) {
