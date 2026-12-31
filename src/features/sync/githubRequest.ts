@@ -50,7 +50,7 @@ export async function githubRequest(
   } finally {
     clearTimeout(timeout)
   }
-  if (!res.ok && !(res.status === 404 && method === 'GET' && resource.startsWith('/contents/') && !raw))
+  if (!res.ok && !(res.status === 404 && method === 'GET' && resource.startsWith('/contents/')))
     throw Error(githubError(res, device, resource, method))
   return res
 }
