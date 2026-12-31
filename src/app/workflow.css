@@ -244,6 +244,10 @@ dialog:not(.lightbox) {
   body dialog:not(.lightbox) > .dialogBody {
     height: 100%;
   }
+  dialog .dialogBody iframe {
+    height: calc(100dvh - 118px);
+    max-height: calc(100dvh - 118px);
+  }
 }
 dialog .dialogBody {
   min-width: 0;
@@ -259,7 +263,14 @@ dialog .dialogBody > div:first-child {
   padding-block: 6px;
 }
 dialog .dialogBody iframe {
-  min-height: 72dvh;
+  display: block;
+  width: 100%;
+  height: min(72dvh, 760px);
+  min-height: 0;
+  border: 1px solid #e4e6f0;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
 }
 dialog .dialogBody iframe.productionPdf {
   flex: 1 1 auto;
