@@ -8,7 +8,8 @@ import { paymentTerm } from '@/entities/orders/paymentTerm'
 import { requestClientOrderInbox } from './requestClientOrderInbox'
 import { acknowledgeClientOrder } from './acknowledgeClientOrder'
 import { notify } from '@/shared/lib/notify'
-import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { readGithubClientAccounts } from './readGithubClientAccounts'
+import { writePublicFile } from './writePublicFile'
 
 const failedRequests = new Map<string, string>()
 
@@ -24,10 +25,20 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
       const previous = await db.orders.get(request.id)
       if (previous && previous.status !== 'Черновик') {
         if (!import.meta.env.DEV) {
-          await replaceGithubOrderQueue(
-            inbox.requests.filter((item) => item.id !== request.id),
-            inbox.deletedIds,
-          )
+          // Удаляем обработанную заявку из публичной очереди
+          const database = await readGithubClientAccounts()
+          const token = database.publicToken
+          if (token) {
+            await writePublicFile(
+              'client-order-requests.json',
+              {
+                requests: inbox.requests.filter((item) => item.id !== request.id),
+                deletedIds: inbox.deletedIds,
+              },
+              token,
+              'basket · подтверждение заявки',
+            )
+          }
         } else {
           await acknowledgeClientOrder(request.id)
         }

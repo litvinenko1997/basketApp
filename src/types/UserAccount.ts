@@ -30,7 +30,13 @@ export const ClientAccount = z
   })
   .strict()
 export const UserAccount = z.discriminatedUnion('role', [AdminAccount, ClientAccount])
-export const UserDatabase = z.object({ users: z.array(UserAccount) }).strict()
+export const UserDatabase = z
+  .object({
+    users: z.array(UserAccount),
+    publicToken: z.string().optional(),
+  })
+  .strict()
 export type ClientAccount = z.infer<typeof ClientAccount>
 export type UserAccount = z.infer<typeof UserAccount>
 export type UserDatabase = z.infer<typeof UserDatabase>
+export type LoginCredentials = z.infer<typeof LoginCredentials>

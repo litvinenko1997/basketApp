@@ -31,10 +31,19 @@ export function gitCandidate(form: HTMLFormElement, current: Device): Device {
   if (changed && !token && current.token) throw Error('Для смены адреса введите токен заново')
   if (token && !/^[a-zA-Z0-9_]+$/.test(token))
     throw Error('Вставьте только токен без кавычек, пробелов и названия.')
+
+  const publicToken =
+    String(data.get('publicToken') ?? '')
+      .trim()
+      .replace(/^Bearer\s+/i, '') || current.publicToken || ''
+  if (publicToken && !/^[a-zA-Z0-9_]+$/.test(publicToken))
+    throw Error('Публичный токен содержит недопустимые символы.')
+
   return {
     ...current,
     github,
     token,
+    publicToken,
     automatic: data.has('automatic'),
     lastRemote: changed ? '' : current.lastRemote,
     lastDay: current.lastDay || day(),

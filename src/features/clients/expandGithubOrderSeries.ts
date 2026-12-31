@@ -1,17 +1,29 @@
-import { getDevice } from '@/shared/db/getDevice'
 import { day } from '@/shared/lib/day'
 import { shiftDate } from '@/shared/lib/shiftDate'
 import { ClientOrderRequest } from '@/types/ClientOrderRequest'
-import { readGithubOrderQueue } from './readGithubOrderQueue'
-import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { readPublicOrderQueue } from './readPublicOrderQueue'
+import { readGithubClientAccounts } from './readGithubClientAccounts'
+import { writePublicFile } from './writePublicFile'
 
+/**
+ * Раскрывает серии повторяющихся заявок.
+ * Вызывается со стороны пользователя (без PAT) и со стороны админа (с PAT).
+ * Запись идёт через publicToken из client-accounts.json.
+ */
 export async function expandGithubOrderSeries() {
-  const device = await getDevice()
-  if (!device.token) throw Error('Для заявок через GitHub нужен Fine-grained PAT в профиле')
-  const queue = await readGithubOrderQueue()
+  const database = await readGithubClientAccounts()
+  const token = database.publicToken
+  if (!token) {
+    // Нет publicToken — просто возвращаем очередь без расширения серий
+    const queue = await readPublicOrderQueue()
+    return queue.requests
+  }
+
+  const queue = await readPublicOrderQueue()
   const today = day()
   const nextRequests = [...queue.requests]
   let changed = false
+
   for (const base of queue.requests.filter((request) => request.seriesId)) {
     const series = nextRequests.filter((request) => request.seriesId === base.seriesId)
     let latest = series.reduce(
@@ -48,6 +60,15 @@ export async function expandGithubOrderSeries() {
       changed = true
     }
   }
-  if (changed) await replaceGithubOrderQueue(nextRequests, queue.deletedIds)
+
+  if (changed) {
+    await writePublicFile(
+      'client-order-requests.json',
+      { requests: nextRequests, deletedIds: queue.deletedIds },
+      token,
+      'basket · расширение серии заявок',
+    )
+  }
+
   return nextRequests
 }

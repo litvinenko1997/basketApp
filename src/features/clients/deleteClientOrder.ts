@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { readGithubOrderQueue } from './readGithubOrderQueue'
-import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { readPublicOrderQueue } from './readPublicOrderQueue'
+import { readGithubClientAccounts } from './readGithubClientAccounts'
+import { writePublicFile } from './writePublicFile'
 import { db } from '@/shared/db/db'
 
 export async function deleteClientOrder(
@@ -10,24 +11,41 @@ export async function deleteClientOrder(
   scope: 'only' | 'following' = 'only',
 ) {
   if (!import.meta.env.DEV) {
-    const queue = await readGithubOrderQueue()
+    const database = await readGithubClientAccounts()
+    const token = database.publicToken
+    if (!token)
+      throw Error('Администратор не настроил публичный токен. Обратитесь к администратору.')
+
+    const queue = await readPublicOrderQueue()
     const current = queue.requests.find((request) => request.id === requestId)
     if (!current) throw Error('Заявка не найдена')
-    const selected = scope === 'following' && current.seriesId
-      ? queue.requests.filter(
-          (request) =>
-            request.seriesId === current.seriesId &&
-            request.deliveryDate >= current.deliveryDate,
-        )
-      : [current]
+
+    const selected =
+      scope === 'following' && current.seriesId
+        ? queue.requests.filter(
+            (request) =>
+              request.seriesId === current.seriesId &&
+              request.deliveryDate >= current.deliveryDate,
+          )
+        : [current]
+
     const deletedIds = new Set(selected.map((request) => request.id))
-    await replaceGithubOrderQueue(
-      queue.requests.filter((request) => !deletedIds.has(request.id)),
-      [...new Set([...queue.deletedIds, ...deletedIds])],
+    const mergedDeletedIds = [...new Set([...(queue.deletedIds ?? []), ...deletedIds])]
+
+    await writePublicFile(
+      'client-order-requests.json',
+      {
+        requests: queue.requests.filter((request) => !deletedIds.has(request.id)),
+        deletedIds: mergedDeletedIds,
+      },
+      token,
+      'basket · удаление заявки',
     )
     await db.orders.bulkDelete([...deletedIds])
     return
   }
+
+  // DEV: локальный сервер
   const response = await fetch('/api/client-orders', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },

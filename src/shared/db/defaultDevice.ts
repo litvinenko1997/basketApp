@@ -9,6 +9,7 @@ export const defaultDevice: Device = {
     includePdf: true,
   },
   token: '',
+  publicToken: '',
   automatic: true,
   lastDay: '',
   digest: '',

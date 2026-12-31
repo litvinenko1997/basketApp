@@ -5,7 +5,7 @@ export async function readGithubClientAccounts() {
     'https://raw.githubusercontent.com/litvinenko1997/basketApp/main/public/client-accounts.json',
     { cache: 'no-store' },
   )
-  if (response.status === 404) return { users: [] }
+  if (response.status === 404) return { users: [], publicToken: undefined }
   if (!response.ok) throw Error('Не удалось получить публичную JSON-базу клиентских входов')
   let value: unknown
   try {

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { ClientOrderEditSubmission, ClientOrderRequest } from '@/types/ClientOrderRequest'
-import { readGithubOrderQueue } from './readGithubOrderQueue'
-import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { readPublicOrderQueue } from './readPublicOrderQueue'
+import { readGithubClientAccounts } from './readGithubClientAccounts'
+import { writePublicFile } from './writePublicFile'
 
 export async function updateClientOrder(
   clientId: string,
@@ -12,7 +13,7 @@ export async function updateClientOrder(
   deliveryAddress?: string,
   scope: 'only' | 'following' = 'only',
 ) {
-  const submission = ClientOrderEditSubmission.parse({
+  ClientOrderEditSubmission.parse({
     clientId,
     sessionId,
     requestId,
@@ -21,10 +22,17 @@ export async function updateClientOrder(
     deliveryAddress,
     scope,
   })
+
   if (!import.meta.env.DEV) {
-    const queue = await readGithubOrderQueue()
+    const database = await readGithubClientAccounts()
+    const token = database.publicToken
+    if (!token)
+      throw Error('Администратор не настроил публичный токен. Обратитесь к администратору.')
+
+    const queue = await readPublicOrderQueue()
     const current = queue.requests.find((request) => request.id === requestId)
     if (!current) throw Error('Заявка не найдена')
+
     const requests = queue.requests.map((request) =>
       scope === 'following' &&
       current.seriesId &&
@@ -35,13 +43,20 @@ export async function updateClientOrder(
           ? { ...request, items, deliveryAddressId, deliveryAddress }
           : request,
     )
-    await replaceGithubOrderQueue(requests, queue.deletedIds)
+    await writePublicFile(
+      'client-order-requests.json',
+      { requests, deletedIds: queue.deletedIds },
+      token,
+      'basket · изменение заявки',
+    )
     return requests.find((request) => request.id === requestId)!
   }
+
+  // DEV: локальный сервер
   const response = await fetch('/api/client-orders', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(submission),
+    body: JSON.stringify({ clientId, sessionId, requestId, items, deliveryAddressId, deliveryAddress, scope }),
   })
   let result: unknown
   try {

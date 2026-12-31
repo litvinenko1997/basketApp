@@ -26,7 +26,7 @@ export function BackupPanel() {
   const restore = useLiveQuery(() => db.settings.get('restore-point'), [])
   useEffect(() => {
     change(false)
-  }, [device?.github.owner, device?.github.repo, device?.github.branch, device?.github.path, device?.automatic])
+  }, [device?.github.owner, device?.github.repo, device?.github.branch, device?.github.path, device?.automatic, device?.token, device?.publicToken])
   if (!device) return null
   return (
     <>
@@ -44,7 +44,7 @@ export function BackupPanel() {
           </span>
         </div>
         <form
-          key={JSON.stringify(device.github) + device.automatic}
+          key={JSON.stringify(device.github) + device.automatic + !!device.token + !!device.publicToken}
           className="stack"
           autoComplete="off"
           onChange={() => {
@@ -67,6 +67,19 @@ export function BackupPanel() {
                   await saveGitSettings(f)
                   change(false)
                   report({ message: 'Настройки GitHub сохранены на этом устройстве.' })
+                  // Если есть publicToken — сразу публикуем его в client-accounts.json
+                  const saved = await getDevice()
+                  if (saved.publicToken && saved.token) {
+                    try {
+                      const { readGithubClientAccounts } = await import('@/features/clients/readGithubClientAccounts')
+                      const { writeGithubClientAccounts } = await import('@/features/clients/writeGithubClientAccounts')
+                      const database = await readGithubClientAccounts()
+                      await writeGithubClientAccounts(database.users, saved.publicToken)
+                      report({ message: 'Настройки сохранены. Публичный токен опубликован в client-accounts.json.' })
+                    } catch {
+                      report({ message: 'Настройки сохранены. Публичный токен будет опубликован при следующей синхронизации учётных записей.' })
+                    }
+                  }
                 }
               } catch (err) {
                 report({ error: true, message: err instanceof Error ? err.message : 'Ошибка GitHub' })
@@ -82,7 +95,7 @@ export function BackupPanel() {
               </label>
             ))}
             <label className="wide">
-              Fine-grained PAT
+              Fine-grained PAT (приватный репо)
               <input
                 spellCheck={false}
                 autoCapitalize="none"
@@ -96,38 +109,26 @@ export function BackupPanel() {
                 }
               />
             </label>
+            <label className="wide">
+              Fine-grained PAT (публичный репо, для клиентов)
+              <input
+                spellCheck={false}
+                autoCapitalize="none"
+                type="password"
+                autoComplete="off"
+                name="publicToken"
+                placeholder={
+                  device.publicToken
+                    ? 'Сохранён локально. Оставьте пустым, чтобы не менять'
+                    : 'Токен с правами write на basketApp (для приёма заявок)'
+                }
+              />
+            </label>
           </div>
-          <small>
-            В{' '}
-            <a
-              className="link"
-              href="https://github.com/settings/personal-access-tokens/new?name=basket-backup&target_name=litvinenko1997&contents=write"
-              target="_blank"
-              rel="noreferrer"
-            >
-              настройках GitHub
-            </a>{' '}
-            укажите владельца litvinenko1997. В Repository access выберите Only select repositories →
-            basketBaza и basketApp. В Permissions добавьте Contents → Read and write. Копии и заявки
-            хранятся в приватном basketBaza; временная JSON-база входов публикуется в basketApp.
-            Токен хранится в браузере без шифрования. Используйте личное устройство.
-          </small>
-          <small className="danger">
-            Временный вход через публичный JSON предназначен только для тестовых данных: логины и
-            пароли видны всем. Не используйте реальные пароли или клиентские данные.
-          </small>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
             Автовыгрузка в 00:00 по времени устройства
           </label>
-          <small>
-            Если браузер закрыт, выгрузка пройдёт при следующем запуске с доступом к сети. Автовыгрузка
-            работает и после выхода из кабинета.
-          </small>
-          <small>
-            Полная копия включает фото клиентов, товаров и возвратов, все PDF, заказы, оплаты, черновик,
-            контакты, настройки продаж и журнал. Ключ и пароль остаются на устройстве.
-          </small>
           <div className="row backupActions backupActionsSecondary">
             <button className="tint" value="save" title="Сохранить настройки">
               <Save />
@@ -144,15 +145,15 @@ export function BackupPanel() {
                 onClick={(e) => {
                   const f = e.currentTarget.form
                   void task(async () => {
-                    await updateDevice({ token: '', automatic: false })
+                    await updateDevice({ token: '', publicToken: '', automatic: false })
                     f?.reset()
                     change(false)
                     report(undefined)
-                  }, 'Токен удалён')
+                  }, 'Токены удалены')
                 }}
               >
                 <Trash2 />
-                <span>Удалить токен</span>
+                <span>Удалить токены</span>
               </button>
             )}
           </div>

@@ -1,9 +1,7 @@
 import { z } from 'zod'
 import { ClientOrderRequest, ClientOrderSubmission } from '@/types/ClientOrderRequest'
-import { readGithubOrderQueue } from './readGithubOrderQueue'
-import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { writePublicOrderQueue } from './writePublicOrderQueue'
 import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
-import { getDevice } from '@/shared/db/getDevice'
 
 export async function submitClientOrder(
   clientId: string,
@@ -16,7 +14,7 @@ export async function submitClientOrder(
   repeatUntil?: string,
   repeatWeekdays?: boolean,
 ) {
-  const submission = ClientOrderSubmission.parse({
+  ClientOrderSubmission.parse({
     clientId,
     sessionId,
     items,
@@ -27,15 +25,9 @@ export async function submitClientOrder(
     repeatUntil,
     repeatWeekdays,
   })
+
   if (!import.meta.env.DEV) {
-    const device = await getDevice()
-    if (!device.token)
-      throw Error(
-        'Для демо-отправки заявки откройте приложение в браузере администратора и сохраните PAT.',
-      )
-    const queue = await readGithubOrderQueue()
-    const seriesId =
-      repeatUntil ? crypto.randomUUID() : undefined
+    const seriesId = repeatUntil ? crypto.randomUUID() : undefined
     const request = ClientOrderRequest.parse({
       id: crypto.randomUUID(),
       clientId,
@@ -49,16 +41,25 @@ export async function submitClientOrder(
       repeatUntil,
       repeatWeekdays,
     })
-    await replaceGithubOrderQueue(
-      [...queue.requests, request],
-      queue.deletedIds,
-    )
+    await writePublicOrderQueue([request])
     return request
   }
+
+  // DEV: локальный сервер
   const response = await fetch('/api/client-orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(submission),
+    body: JSON.stringify({
+      clientId,
+      sessionId,
+      items,
+      deliveryAddressId,
+      deliveryAddress,
+      deliveryDate,
+      repeatStep,
+      repeatUntil,
+      repeatWeekdays,
+    }),
   })
   let result: unknown
   try {
