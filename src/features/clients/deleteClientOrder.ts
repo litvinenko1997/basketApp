@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { readGithubOrderQueue } from './readGithubOrderQueue'
 import { replaceGithubOrderQueue } from './replaceGithubOrderQueue'
+import { db } from '@/shared/db/db'
 
 export async function deleteClientOrder(
   clientId: string,
@@ -24,6 +25,7 @@ export async function deleteClientOrder(
       queue.requests.filter((request) => !deletedIds.has(request.id)),
       [...new Set([...queue.deletedIds, ...deletedIds])],
     )
+    await db.orders.bulkDelete([...deletedIds])
     return
   }
   const response = await fetch('/api/client-orders', {
