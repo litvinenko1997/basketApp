@@ -5,18 +5,6 @@ import { UserDatabase, AdminAccount, adminLogin } from '@/types/UserAccount'
 
 export async function readGithubClientAccounts() {
   const device = await getDevice()
-  try {
-    const response = await fetch(
-      'https://raw.githubusercontent.com/litvinenko1997/basketApp/main/public/client-accounts.json',
-      { cache: 'no-store' },
-    )
-    if (response.ok) {
-      const parsed = UserDatabase.safeParse(await response.json())
-      if (parsed.success) return parsed.data
-    }
-  } catch {
-    // Если статический файл недоступен, пробуем приватную JSON-базу администраторского устройства.
-  }
   if (!device.token)
     return { users: [AdminAccount.parse({ login: adminLogin, role: 'admin' })] }
   const file =
