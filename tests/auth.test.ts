@@ -9,6 +9,7 @@ import { db } from '@/shared/db/db'
 afterEach(async () => {
   await db.settings.clear()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 test('вход пользователя-клиента открывает пользовательскую сессию', async () => {
@@ -66,6 +67,25 @@ test('отклоняет вход, если учётную запись клие
 
   await expect(signIn({} as HTMLFormElement)).rejects.toThrow('Неверный логин или пароль')
   expect(setItem).not.toHaveBeenCalled()
+})
+
+test('объясняет отсутствие доступа к приватной базе клиентских учёток', async () => {
+  vi.stubEnv('DEV', false)
+  vi.stubGlobal(
+    'FormData',
+    class {
+      get(name: string) {
+        return name === 'login' ? 'clientlogin123' : name === 'password' ? '12345678' : null
+      }
+    },
+  )
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+
+  await expect(signIn({} as HTMLFormElement)).rejects.toThrow(
+    'Нет доступа к базе учётных записей клиентов',
+  )
+  expect(fetch).not.toHaveBeenCalled()
 })
 
 test('убирает пробелы из паролей перед проверкой и сохранением', async () => {
