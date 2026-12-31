@@ -15,7 +15,8 @@ import { DeliveryAddress } from '@/types/DeliveryAddress'
  */
 export async function publishClientSnapshot(backup: Backup): Promise<void> {
   const device = await getDevice()
-  if (!device.token) return // Нет токена — пропускаем тихо
+  // Публикуем только если задан publicToken — он нужен для записи в публичный репо
+  if (!device.publicToken) return
 
   const snapshot = {
     exportedAt: backup.exportedAt,
@@ -39,6 +40,7 @@ export async function publishClientSnapshot(backup: Backup): Promise<void> {
 
   const publicDevice = {
     ...device,
+    token: device.publicToken, // используем publicToken для записи в публичный репо
     github: {
       ...device.github,
       repo: 'basketApp',
