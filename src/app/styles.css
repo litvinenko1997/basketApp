@@ -199,6 +199,9 @@ small {
   gap: 8px;
   width: 100%;
 }
+.backupActionsSecondary:has(> :nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .backupActions > button {
   width: 100%;
   min-width: 0;
