@@ -206,6 +206,20 @@ small {
   font-size: 12px;
 }
 @media (max-width: 640px) {
+  .backupActionsSecondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .backupActionsSecondary > button {
+    padding-inline: 6px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .backupActionsSecondary > button > svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 640px) {
   .backupActions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -213,13 +227,17 @@ small {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .backupActions > button {
-    padding-inline: 6px;
-    gap: 4px;
-    font-size: 11px;
+    padding-inline: 0;
+    gap: 0;
+    justify-content: center;
+    font-size: 0;
   }
   .backupActions > button > svg {
-    width: 15px;
-    height: 15px;
+    width: 18px;
+    height: 18px;
+  }
+  .backupActions > button > span {
+    display: none;
   }
 }
 .spread {

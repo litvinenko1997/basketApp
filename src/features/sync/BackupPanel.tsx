@@ -15,7 +15,7 @@ import { RestorePreview } from '@/features/sync/RestorePreview'
 import { download } from '@/shared/lib/download'
 import { day } from '@/shared/lib/day'
 import { db } from '@/shared/db/db'
-import { CloudUpload, CloudDownload, FileUp, Download, ShieldCheck, History, Trash2 } from 'lucide-react'
+import { CloudUpload, CloudDownload, FileUp, Download, ShieldCheck, History, Trash2, Save } from 'lucide-react'
 import { useEffect } from 'react'
 export function BackupPanel() {
   const device = useLiveQuery(getDevice, []),
@@ -123,13 +123,14 @@ export function BackupPanel() {
             Полная копия включает фото клиентов, товаров и возвратов, все PDF, заказы, оплаты, черновик,
             контакты, настройки продаж и журнал. Ключ и пароль остаются на устройстве.
           </small>
-          <div className="row backupActions">
-            <button className="tint" value="save">
-              Сохранить настройки
+          <div className="row backupActions backupActionsSecondary">
+            <button className="tint" value="save" title="Сохранить настройки">
+              <Save />
+              <span>Сохранить настройки</span>
             </button>
-            <button type="submit" value="test">
+            <button type="submit" value="test" title="Тест соединения">
               <ShieldCheck />
-              Тест соединения
+              <span>Тест соединения</span>
             </button>
             {device.token && (
               <button
@@ -146,7 +147,7 @@ export function BackupPanel() {
                 }}
               >
                 <Trash2 />
-                Удалить токен
+                <span>Удалить токен</span>
               </button>
             )}
           </div>
