@@ -22,6 +22,7 @@ export async function requestClientAccess(clientId: string, sessionId: string, i
     const device = await getDevice()
     const snapshot = await readSnapshot(device)
     const queue = await requestClientOrderInbox()
+    const deletedIds = new Set(queue.deletedIds)
     const client = snapshot.clients.find((item) => item.id === clientId)
     const data = ClientPortalData.parse({
       clientId,
@@ -41,7 +42,9 @@ export async function requestClientAccess(clientId: string, sessionId: string, i
       adminPhone: snapshot.settings.phone ?? '',
       minimumOrder: snapshot.settings.minimumOrder,
       products: snapshot.products,
-      orders: snapshot.orders.filter((order) => order.clientId === clientId),
+      orders: snapshot.orders.filter(
+        (order) => order.clientId === clientId && !deletedIds.has(order.id),
+      ),
       returns: snapshot.returns.filter((record) => record.clientId === clientId),
       requests: queue.requests.filter((request) => request.clientId === clientId),
       returnRequests: [],
