@@ -12,6 +12,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/manrope": "^6.0.0",
     "dejavu-fonts-ttf": "^2.37.3",

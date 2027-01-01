@@ -9,6 +9,7 @@ import { Status } from '@/types/Status'
 export const Order = z
   .object({
     id: z.string().min(1),
+    invoiceDeleted: z.boolean().optional(),
     number: z.string().min(1),
     created: z.string(),
     createdOn: z.iso.date().optional(),

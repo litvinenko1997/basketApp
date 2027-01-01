@@ -1,9 +1,10 @@
+import { contactTime } from './contactTime'
 import type { Client } from '@/types/Client'
 export function visitsToday(clients: Client[], date: string) {
   const d = new Date(date + 'T12:00:00').getDay()
   return clients.filter((c) => {
     const start = c.visitStart ?? c.created
-    if (date < start || ['Пауза', 'Отказ'].includes(c.stage)) return false
+    if (!contactTime(c,date) || date < start || ['Пауза', 'Отказ'].includes(c.stage)) return false
     if (c.schedule === 'Разово') return date === start
     if (/ежедневно|каждый день/i.test(c.schedule)) return true
     if (c.schedule === 'Через день' || c.schedule === 'Каждые N дней')

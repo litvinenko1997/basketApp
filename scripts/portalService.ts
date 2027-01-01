@@ -572,7 +572,8 @@ export function portalService(storage: {
           if (!database?.client)
             return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
           const now = new Date()
-          const deliveryDate = parsed.data.deliveryDate ?? orderDeliveryDate(now)
+          const earliest = orderDeliveryDate(now)
+          const deliveryDate = parsed.data.deliveryDate && parsed.data.deliveryDate > earliest ? parsed.data.deliveryDate : earliest
           if (deliveryDate < day())
             return { error: 'Дата доставки не может быть раньше текущего дня', status: 409 }
           const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
@@ -1189,6 +1190,8 @@ export function portalService(storage: {
           parsed.data.orders = previous?.orders ?? []
           parsed.data.returns = previous?.returns ?? []
         }
+        const deleted=new Set(previous?.orders.filter(o=>o.invoiceDeleted).map(o=>o.id))
+        for(const order of parsed.data.orders) if(deleted.has(order.id)) order.invoiceDeleted=true
         await writeClientDatabase(parsed.data)
         if (!account && clientAccount) {
           const users = database.users.filter(

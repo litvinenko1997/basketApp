@@ -62,7 +62,10 @@ export function VisitFields({ client: c }: { client?: Client }) {
             <input type="date" name="visitStart" required defaultValue={c?.visitStart ?? day()} />
           </label>
           <label>
-            Для какой поставки
+            Время напоминания (мск)
+<input type="time" required name="visitTime" defaultValue={c?.visitTime??'10:00'}/>
+</label>
+<label>Для какой поставки
             <select name="visitLead" defaultValue={c?.visitLead ?? 1}>
               <option value="1">На следующий день</option>
               <option value="0">В день контакта</option>
@@ -97,7 +100,8 @@ export function VisitFields({ client: c }: { client?: Client }) {
             </div>
           )}
           <small className="wide">
-            План цеха ждёт только клиентов со статусом «Работает». После разговора оформите заявку,
+            Если точка ещё закрыта, напомним к открытию. После закрытия — за минуту до конца смены. В выходные точки регулярных задач нет. Для своего графика укажите, например, «Пн–Пт 09:00–18:00». Если часы не распознаны, используется выбранное время.
+</small><small className="wide">План цеха ждёт только клиентов со статусом «Работает». После разговора оформите заявку,
             пропустите конкретный день или укажите новую дату контакта.
           </small>
         </>

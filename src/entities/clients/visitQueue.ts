@@ -1,8 +1,9 @@
+import { contactTime } from './contactTime'
 import type { Client } from '@/types/Client'
 import type { Order } from '@/types/Order'
-import { shiftDate } from '@/shared/lib/shiftDate'
+import { shiftDate } from '../../shared/lib/shiftDate'
 import { visitsToday } from './visitsToday'
-import { posted } from '@/entities/orders/posted'
+import { posted } from '../orders/posted'
 export function visitQueue(clients: Client[], orders: Order[], today: string, delivery?: string) {
   const covered = new Set(orders.filter(posted).map((o) => o.clientId + '|' + o.date))
   return clients
@@ -49,7 +50,7 @@ export function visitQueue(clients: Client[], orders: Order[], today: string, de
       }
       return [
         {
-          client: c,
+          client: c,time:contactTime(c,date,due ? c.nextTime||c.visitTime : c.visitTime)||c.nextTime||c.visitTime||'10:00',
           date,
           target,
           required,

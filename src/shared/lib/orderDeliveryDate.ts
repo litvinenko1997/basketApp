@@ -1,9 +1,5 @@
 export function orderDeliveryDate(now = new Date()) {
-  const date = new Date(now)
-  date.setDate(date.getDate() + (now.getHours() < 19 ? 1 : 2))
-  return [
-    String(date.getFullYear()).padStart(4, '0'),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-')
+  const local = new Date(now.getTime()+3*3600000)
+  local.setUTCDate(local.getUTCDate()+(local.getUTCHours()<18?1:2))
+  return local.toISOString().slice(0,10)
 }

@@ -29,6 +29,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+ importScripts:['push.js'],
         globPatterns: ['**/*.{html,js,css,svg,woff2,ttf,png,webmanifest}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

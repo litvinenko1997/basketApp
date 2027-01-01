@@ -1,3 +1,4 @@
+import {PushSettings} from '@/features/clients/PushSettings'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
@@ -26,7 +27,7 @@ export function Profile({ anchor }: { anchor?: string }) {
   )
   return (
     <div className="stack editor">
-      <Sections items={tabs} active={tab} select={set} />
+      <PushSettings/> <Sections items={tabs} active={tab} select={set} />
       {tab === 'Реквизиты' && (
         <section className="panel stack">
           <div className="row spread">

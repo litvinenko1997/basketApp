@@ -1,3 +1,5 @@
+import {Push} from './push'
+import {orderDeliveryDate} from '../src/shared/lib/orderDeliveryDate'
 import { GitHubStore, Conflict, GithubFailure } from './github'
 import { seal, unseal } from './vault'
 import { Buffer } from 'node:buffer'
@@ -14,7 +16,8 @@ type Env = {
   ORIGIN: string
   LOGIN_LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
-interface Storage {
+export interface Storage {
+ setAlarm?(time:number):Promise<void>
   sql: {
     databaseSize: number
     exec(sql: string, ...args: (string | number)[]): Iterable<Record<string, string>>
@@ -33,13 +36,15 @@ interface Context {
   getWebSockets(): Socket[]
 }
 export class Portal {
-  private storage: Storage
+  private push:Push
+private storage: Storage
   private pending = Promise.resolve()
   constructor(
     private ctx: Context,
     private env: Env,
   ) {
     this.storage = ctx.storage
+this.push=new Push(this.storage,env.PORTAL_VAULT_KEY,env.ORIGIN)
     ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS files (name TEXT, part INTEGER, data TEXT, PRIMARY KEY(name,part))',
     )
@@ -98,7 +103,17 @@ export class Portal {
     this.remote = git
     return Response.json({ github: true })
   }
-  private upgrade() {
+  async alarm(){
+await this.push.alarm(async()=>{
+const placed=new Set<string>()
+const git=await this.store(),view=await git?.open()
+const raw=git&&view?await git.read(view,'client-order-requests.json'):Array.from(this.storage.sql.exec("SELECT data FROM files WHERE name='client-order-requests.json' ORDER BY part"),r=>r.data).join('')
+const target=orderDeliveryDate()
+for(const item of JSON.parse(raw||'{"requests":[]}').requests)if(item.deliveryDate===target)placed.add(item.clientId)
+return placed
+})
+}
+private upgrade() {
     const pair = new WebSocketPair()
     this.ctx.acceptWebSocket(pair[1])
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit)
@@ -200,7 +215,8 @@ export class Portal {
   private async handle(req: Request, body: Buffer) {
     const { sql } = this.storage
     const path = new URL(req.url).pathname
-    if (path === '/api/storage') {
+    if(path==='/api/push' && req.headers.get('X-Admin')==='1')return this.push.register(req.method,'admin',body.length?JSON.parse(body.toString()):{})
+if (path === '/api/storage') {
       if (req.method === 'PUT') {
         try {
           const result = await this.configure(body)
@@ -238,7 +254,13 @@ export class Portal {
             (row) => row.data,
           ).join('')
     const raw = async (key: string) => (writes.has(key) ? writes.get(key) : source(key))
-    const nonce = req.headers.get('Idempotency-Key')
+    if(path==='/api/push'){
+const clientId=req.headers.get('X-Client-Id'),session=req.headers.get('Authorization')
+const users=JSON.parse(await source('users.json')).users
+if(!clientId||!session||!users.some((u:{role:string,clientId:string,sessionId:string})=>u.role==='user'&&u.clientId===decodeURIComponent(clientId)&&u.sessionId&&session==='Bearer '+u.sessionId))return Response.json({error:'Требуется вход'},{status:403})
+return this.push.register(req.method,'user:'+decodeURIComponent(clientId),body.length?JSON.parse(body.toString()):{})
+}
+const nonce = req.headers.get('Idempotency-Key')
     let receipt = ''
     if (
       nonce &&
@@ -331,11 +353,14 @@ export class Portal {
         for (const type of ['orders', 'returns'])
           writes.set('receipt/api/client-' + type + '/' + id, null)
       }
-      const oldCatalogs = new Set<string>()
+      let previous='',current=''
+const oldCatalogs = new Set<string>()
       for (const [key, text] of writes) {
         if (!key.startsWith('client-accounts/')) continue
         const old = await source(key)
-        const prev = old && JSON.parse(old).catalogFile
+        previous=old||''
+current=text||''
+const prev = old && JSON.parse(old).catalogFile
         const next = text && JSON.parse(text).catalogFile
         if (prev === next) continue
         if (prev) {
@@ -360,6 +385,7 @@ export class Portal {
             }
           }
         })
+    if(body.length)await this.push.changed(path,req.method,JSON.parse(body.toString()),previous,current).catch(()=>console.warn('Push queue unavailable'))
     }
     if (writes.size && output.statusCode < 300) this.broadcast(req, body)
     return new Response(result, { status: output.statusCode })
@@ -385,6 +411,7 @@ async function route(req: Request, env: Env) {
   if (
     !admin &&
     ![
+      'GET /api/push','POST /api/push','DELETE /api/push',
       'POST /api/login',
       'GET /api/client-data',
       'GET /api/client-session',
@@ -395,9 +422,9 @@ async function route(req: Request, env: Env) {
     ].includes(action)
   )
     return fail(403, 'Проверьте ключ администратора')
-  if (!/^\/api\/(login|users|storage|publish|client-(orders|returns|session|data))$/.test(path))
+  if (!/^\/api\/(push|login|users|storage|publish|client-(orders|returns|session|data))$/.test(path))
     return fail(404, 'Нет такого метода')
-  if (!admin && method === 'GET') {
+  if (!admin && path!=='/api/push' && method === 'GET') {
     if (!auth?.startsWith('Bearer ') || !req.headers.get('X-Client-Id'))
       return fail(401, 'Требуется вход')
     url.searchParams.set('clientId', decodeURIComponent(req.headers.get('X-Client-Id')!))
@@ -413,7 +440,7 @@ async function route(req: Request, env: Env) {
   const body = Buffer.from(await req.arrayBuffer())
   if (body.length > limit) return fail(413, 'Слишком большой запрос')
   if (
-    !admin &&
+    !admin && path!=='/api/push' &&
     method === 'DELETE' &&
     !ClientOrderDeleteSubmission.safeParse(JSON.parse(body.toString())).success
   )
@@ -421,7 +448,7 @@ async function route(req: Request, env: Env) {
   return env.PORTAL.get(env.PORTAL.idFromName('main')).fetch(
     new Request(url, {
       method,
-      headers: { 'Idempotency-Key': req.headers.get('Idempotency-Key') ?? '' },
+      headers: { 'X-Admin':admin?'1':'0','X-Client-Id':req.headers.get('X-Client-Id')||'',Authorization:admin?'':auth||'', 'Idempotency-Key': req.headers.get('Idempotency-Key') ?? '' },
       body: method === 'GET' ? undefined : body,
     }),
   )

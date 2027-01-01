@@ -1,3 +1,4 @@
+import {contactTime} from '@/entities/clients/contactTime'
 import { Client } from '@/types/Client'
 import { db } from '@/shared/db/db'
 import { VisitFields } from './VisitFields'
@@ -38,7 +39,7 @@ export function VisitSchedule({ client: c }: { client: Client }) {
     >
       <div className="row spread wrap">
         <h3>Звонки и визиты</h3>
-        {next && <small>Следующий по графику · {shortDate(next)}</small>}
+        {next && <small>Следующий по графику · {shortDate(next)} · {contactTime(c,next)} мск</small>}
       </div>
       <div className="fields">
         <VisitFields client={c} />

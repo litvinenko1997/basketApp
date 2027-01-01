@@ -1,3 +1,4 @@
+import {PushSettings} from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
 import {
@@ -213,7 +214,8 @@ export function ClientPortal() {
   const section = clientNavigation.some((item) => item.key === route) ? route : 'catalog'
   const product = history?.products.find((item) => item.id === productId)
   const clientPhone = history?.adminPhone ?? ''
-  const deliveryDate = orderDeliveryDate()
+  const [deliveryDate,setDeliveryDate]=useState(orderDeliveryDate)
+useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),15000);return ()=>clearInterval(timer)},[])
   const availableProducts = (history?.products ?? []).filter(
     (item) =>
       item.active &&
@@ -277,6 +279,8 @@ export function ClientPortal() {
       pendingReturnQuantities.set(key, (pendingReturnQuantities.get(key) ?? 0) + item.qty)
     }
   const returnOrders = orders.filter((order) => {
+ 
+
     const shipped = shipmentDay(order)
     return (
       !!shipped &&
@@ -524,7 +528,7 @@ export function ClientPortal() {
                 )}
                 {!!selectedRows.length && (
                   <div className="clientOrderActions">
-                    <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
+                    <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>{!editingRequestId && <small>До 18:00 мск — на завтра, с 18:00 — на послезавтра.</small>}
                     <div className="clientOrderTotals">
                       <p>
                         <span>Сумма заявки</span>
@@ -845,12 +849,12 @@ export function ClientPortal() {
                             label="Позвонить администратору"
                             missingLabel="Телефон администратора не указан"
                           />
-                          <PdfActions
+                          {!order.invoiceDeleted && <PdfActions
                             id={order.id}
                             compact
                             eyeOnly
                             loadDocument={() => createDocument(order, returns)}
-                          />
+                          />}
                           {status === 'Доставляется' && (
                             <button
                               type="button"
@@ -972,7 +976,7 @@ export function ClientPortal() {
                       }}
                     >
                       <span>
-                        <b>Накладная № {order.number}</b>
+                        <b>{order.invoiceDeleted?'Заказ':'Накладная'} № {order.number}</b>
                         <small>Отгружена · {shortDate(shipmentDay(order) ?? order.date)}</small>
                       </span>
                       <span>Оформить возврат</span>
@@ -1005,7 +1009,7 @@ export function ClientPortal() {
               <h2>Данные профиля</h2>
               {history.client ? (
                 <>
-                  <dl className="facts">
+                  <PushSettings/><dl className="facts">
                     {[
                       ['Клиент', history.client.name],
                       ['Торговая точка', history.client.outlet],
@@ -1105,7 +1109,7 @@ export function ClientPortal() {
                 </li>
               ))}
             </ul>
-            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
+            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>{!editingRequestId && <small>До 18:00 мск — на завтра, с 18:00 — на послезавтра.</small>}
             {history?.client && (
               <label>
                 Адрес доставки
@@ -1149,6 +1153,7 @@ export function ClientPortal() {
                 disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
                 onClick={() => {
                   if (!identity || !meetsMinimum) return
+if(!editingRequestId && deliveryDate!==orderDeliveryDate()){setDeliveryDate(orderDeliveryDate());setNotice('Дата доставки изменилась. Проверьте заявку ещё раз.');return}
                   setSending(true)
                   const items = Object.entries(selected).map(([productId, qty]) => ({
                     productId,
@@ -1286,7 +1291,7 @@ export function ClientPortal() {
                   </div>
                 </>
               )}
-              {previewDocument && (
+              {previewDocument && !orders.find(item=>item.id===previewDocument.id)?.invoiceDeleted && (
                 <PdfActions
                   id={previewDocument.id}
                   loadDocument={() => createDocument(previewDocument, previewReturns)}

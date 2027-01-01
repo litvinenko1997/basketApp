@@ -4,6 +4,7 @@ import { createSummary } from '@/features/pdf/createSummary'
 import { profile } from '@/shared/db/profile'
 import { saveStatement } from './saveStatement'
 export async function getDocument(id: string, rebuild = false) {
+  if((await db.orders.get(id))?.invoiceDeleted)throw Error('Накладная удалена')
   const doc = await db.invoices.get(id)
   if (doc?.pdf && !rebuild) return doc
   if (doc?.kind === 'statement' && doc.range) return saveStatement(doc.clientId, doc.range, doc)

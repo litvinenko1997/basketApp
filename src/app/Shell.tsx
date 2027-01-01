@@ -30,7 +30,7 @@ import { isOpen } from '@/entities/orders/isOpen'
 export function Shell() {
   const data = useData(),
     { orders, clients, settings, today, online, products, returns } = data
-  useContactReminder(clients)
+  useContactReminder(clients, orders)
   const [hash, setHash] = useState(location.hash)
   const [alerts, setAlerts] = useState(false)
   const device = useLiveQuery(getDevice, [])

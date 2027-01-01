@@ -1,3 +1,5 @@
+import { Trash2 as DeleteInvoiceIcon } from 'lucide-react'
+import {deleteInvoice} from '@/features/pdf/deleteInvoice'
 import { income } from '@/entities/metrics/income'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
@@ -77,7 +79,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
     .filter((o) => {
       const date = shipmentDay(o)
       return (
-        date !== null &&
+        !o.invoiceDeleted && date !== null &&
         within(date, p) &&
         (pay === 'Все' ||
           (posted(o) &&
@@ -425,7 +427,10 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                           id={o.id}
                           compact
                         />
-                        <strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
+                        <button type="button" className="icon danger" title="Удалить накладную" aria-label={'Удалить накладную № '+o.number} onClick={()=>{
+if(confirm('Удалить накладную № '+o.number+' у вас и у клиента? Заказ, оплаты и возвраты сохранятся. Отменить удаление нельзя.'))void task(()=>deleteInvoice(o),'Накладная удалена. Кабинет клиента обновится при синхронизации.')
+}}><DeleteInvoiceIcon/></button>
+<strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
                       </div>
                     </div>
                     {!!attachedReturns.length && (

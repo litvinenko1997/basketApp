@@ -19,7 +19,8 @@ export async function commitDocuments(
       .modify({ pdf: undefined })
   for (const { before, after, invoice } of changes) {
     if (before && posted(before)) await refreshSummaries(before, after)
+    if(before?.invoiceDeleted)after.invoiceDeleted=true
     await db.orders.put(after)
-    await db.invoices.put(invoice)
+    if(!after.invoiceDeleted)await db.invoices.put(invoice)
   }
 }

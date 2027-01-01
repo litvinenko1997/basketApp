@@ -221,7 +221,7 @@ export function OrderDetails({ id }: { id: string }) {
         {shipped && !available && (
           <small>По всем позициям уже есть возвраты. Для исправления откройте нужный акт выше.</small>
         )}
-        <PdfActions
+        {!o.invoiceDeleted && <PdfActions
           key={
             o.status +
             o.paid +
@@ -231,7 +231,7 @@ export function OrderDetails({ id }: { id: string }) {
             JSON.stringify(o.includedReturnIds)
           }
           id={id}
-        />
+        />}
       </section>
       {posted(o) && (
         <section className="panel stack">

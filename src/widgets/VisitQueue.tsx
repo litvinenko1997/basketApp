@@ -26,14 +26,14 @@ export function VisitQueue({
           или перенесите контакт.
         </small>
       )}
-      {rows.map(({ client: c, date, target, reason, required }) => (
+      {rows.map(({ client: c, date, time, target, reason, required }) => (
         <div key={c.id} className="stack visitLine">
           <div className="row spread wrap">
             <a href={'#/clients/' + c.id} className="grow">
               <b>{c.name}</b>
               <small>{[c.route, c.address].filter(Boolean).join(' · ')}</small>
               <small>
-                {shortDate(date, false)} · {reason}
+                {shortDate(date, false)} · {time} мск · {reason}
                 {c.contact ? ' · ' + c.contact : ''}
                 {c.hours && c.hours !== 'Не указан' ? ' · ' + c.hours : ''}
               </small>

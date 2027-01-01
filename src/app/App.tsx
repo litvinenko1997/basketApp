@@ -1,3 +1,4 @@
+import {useVisitPush} from '@/features/clients/useVisitPush'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { usePortalConnection } from '@/features/clients/usePortalConnection'
@@ -43,7 +44,8 @@ export function App() {
   const data = useLiveQuery(async () => (admin ? readData() : null), [admin])
   const key = usePortalConnection(admin && online)
   const sync = admin && (import.meta.env.DEV || (!!key && online))
-  useClientDatabaseSync(sync, data ?? null)
+  useVisitPush(sync,data)
+ useClientDatabaseSync(sync, data ?? null)
   useClientOrderInbox(sync, key, data ?? null)
   return (
     <>
