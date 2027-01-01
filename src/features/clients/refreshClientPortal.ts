@@ -38,7 +38,14 @@ export async function refreshClientPortal(
     }
     if (active.current) {
       setAccessVerified(false)
-      setError(error instanceof Error ? error.message : 'Не удалось проверить доступ клиента')
+      setError(
+        error instanceof TypeError
+          ? 'Проверьте интернет.'
+          : error instanceof Error
+            ? error.message
+            : 'Не удалось проверить доступ клиента',
+      )
+      return false
     }
   } finally {
     checking.current = false

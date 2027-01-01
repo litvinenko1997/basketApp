@@ -24,34 +24,40 @@ export async function publishClientData(
     returns.set(record.clientId, rows)
   }
   const catalog = data.products.filter((product) => product.active)
+  const failed: string[] = []
   for (const account of accounts)
     if (account.role === 'user') {
       const client = clients.get(account.clientId)
       if (!client) continue
-      const clientOrders = (orders.get(account.clientId) ?? []).map((order) => {
-        const publishedOrder = { ...order }
-        delete publishedOrder.courier
-        return publishedOrder
-      })
-      const database = ClientDatabase.parse({
-        clientId: account.clientId,
-        account,
-        client,
-        adminPhone: data.settings.phone ?? '',
-        minimumOrder: minimumFor(data.settings, client),
-        deliveryDays: data.settings.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
-        products: catalog,
-        orders: clientOrders,
-        returns: returns.get(account.clientId) ?? [],
-      })
-      const signature = Array.from(
-        new Uint8Array(
-          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(database))),
-        ),
-      ).join('.')
+      try {
+        const clientOrders = (orders.get(account.clientId) ?? []).map((order) => {
+          const publishedOrder = { ...order }
+          delete publishedOrder.courier
+          return publishedOrder
+        })
+        const database = ClientDatabase.parse({
+          clientId: account.clientId,
+          account,
+          client,
+          adminPhone: data.settings.phone ?? '',
+          minimumOrder: minimumFor(data.settings, client),
+          deliveryDays: data.settings.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
+          products: catalog,
+          orders: clientOrders,
+          returns: returns.get(account.clientId) ?? [],
+        })
+        const signature = Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(database))),
+          ),
+        ).join('.')
 
-      if (saved?.get(account.clientId) === signature) continue
-      await saveClientDatabase(database, !import.meta.env.DEV)
-      saved?.set(account.clientId, signature)
+        if (saved?.get(account.clientId) === signature) continue
+        await saveClientDatabase(database, !import.meta.env.DEV)
+        saved?.set(account.clientId, signature)
+      } catch (error) {
+        failed.push(client.name + ' — ' + (error instanceof Error ? error.message : 'ошибка записи'))
+      }
     }
+  if (failed.length) throw Error(failed.slice(0, 3).join('. '))
 }

@@ -1,3 +1,4 @@
+import { RemoveButton } from '@/features/removal/RemoveButton'
 import { OrderTimeline } from '@/entities/orders/OrderTimeline'
 import { PaymentHistory } from '@/entities/orders/PaymentHistory'
 import { useData } from '@/shared/db/useData'
@@ -43,9 +44,7 @@ export function OrderDetails({ id }: { id: string }) {
     shipped = shipmentDay(o),
     canEdit = editable(o, today)
   const records = returns.filter(
-      (r) =>
-        r.lines.some((l) => l.sourceId === id) &&
-        !o.includedReturnIds?.includes(r.id),
+      (r) => r.lines.some((l) => l.sourceId === id) && !o.includedReturnIds?.includes(r.id),
     ),
     includedReturns = returns.filter(
       (r) => r.settlementOrderId === id || o.includedReturnIds?.includes(r.id),
@@ -122,21 +121,19 @@ export function OrderDetails({ id }: { id: string }) {
               title="Подтвердить заявку"
               aria-label="Подтвердить заявку"
               onClick={() =>
-                void task(
-                  async () => {
-                    await saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm')
-                    try {
-                      await approveLinkedClientReturns(o.id)
-                    } catch (error) {
-                      notify(
-                        'Заявка подтверждена, но связанный возврат не обработан: ' +
-                          (error instanceof Error ? error.message : 'неизвестная ошибка'),
-                        true,
-                      )
-                    }
-                  },
-                  'Заказ подтверждён',
-                )
+                void task(async () => {
+                  await saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm')
+                  try {
+                    await approveLinkedClientReturns(o.id)
+                    notify('Заказ подтверждён')
+                  } catch (error) {
+                    notify(
+                      'Заявка подтверждена, но связанный возврат не обработан: ' +
+                        (error instanceof Error ? error.message : 'неизвестная ошибка'),
+                      true,
+                    )
+                  }
+                })
               }
             >
               <Check />
@@ -258,17 +255,19 @@ export function OrderDetails({ id }: { id: string }) {
         {shipped && !available && (
           <small>По всем позициям уже есть возвраты. Для исправления откройте нужный акт выше.</small>
         )}
-        {!o.invoiceDeleted && <PdfActions
-          key={
-            o.status +
-            o.paid +
-            o.total +
-            (o.refunded ?? 0) +
-            JSON.stringify(o.transfers) +
-            JSON.stringify(o.includedReturnIds)
-          }
-          id={id}
-        />}
+        {!o.invoiceDeleted && (
+          <PdfActions
+            key={
+              o.status +
+              o.paid +
+              o.total +
+              (o.refunded ?? 0) +
+              JSON.stringify(o.transfers) +
+              JSON.stringify(o.includedReturnIds)
+            }
+            id={id}
+          />
+        )}
       </section>
       {posted(o) && (
         <section className="panel stack">
@@ -289,22 +288,26 @@ export function OrderDetails({ id }: { id: string }) {
           <PaymentHistory order={o} />
         </section>
       )}
+      <details className="panel">
+        <summary>Удаление заказа целиком</summary>
+        <div className="row spread">
+          <small>Удалить заказ вместе с оплатами, возвратами и накладной</small>
+          <RemoveButton kind="order" id={id} />
+        </div>
+      </details>
       {cancellationOpen && (
         <Modal title="Отменить заявку" close={() => setCancellationOpen(false)}>
           <form
             className="stack"
             onSubmit={(event) => {
               event.preventDefault()
-              const reason = String(new FormData(event.currentTarget).get('cancellationReason') ?? '').trim()
+              const reason = String(
+                new FormData(event.currentTarget).get('cancellationReason') ?? '',
+              ).trim()
               if (!reason) return
               setCancellationOpen(false)
               void task(
-                () =>
-                  saveOrder(
-                    { ...o, status: 'Отменён', cancellationReason: reason },
-                    o,
-                    'cancel',
-                  ),
+                () => saveOrder({ ...o, status: 'Отменён', cancellationReason: reason }, o, 'cancel'),
                 'Заявка отменена',
               )
             }}

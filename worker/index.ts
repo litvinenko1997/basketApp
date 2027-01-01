@@ -103,6 +103,10 @@ export class Portal {
     return Response.json({ github: true })
   }
   async alarm() {
+    if (this.push.seriesDue()) {
+      const result = await this.fetch(new Request('https://internal/api/client-orders'))
+      if (!result.ok) throw Error('Recurring order sync failed')
+    }
     await this.push.alarm(async () => {
       const git = await this.store(),
         view = await git?.open()
@@ -312,10 +316,16 @@ export class Portal {
           return new Response(previous.result)
       }
     }
+    const expanding = path === '/api/client-orders' && req.method === 'GET'
+    let oldQueue: string | undefined
+    let seriesFile: string | undefined
     let returnOwner: string | undefined
     const service = portalService({
       async readFile(key) {
         const value = await raw(key)
+        if (expanding && key === 'client-order-requests.json' && oldQueue === undefined)
+          oldQueue = value || '{"requests":[]}'
+        if (expanding && key === 'client-order-series.json') seriesFile = value || '{"series":[]}'
         if (
           value &&
           key === 'client-return-requests.json' &&
@@ -436,7 +446,30 @@ export class Portal {
           )
           .catch(() => console.warn('Push queue unavailable'))
     }
-    if (writes.size && output.statusCode < 300) this.broadcast(req, body, returnOwner)
+    if (output.statusCode < 300) {
+      const series = writes.get('client-order-series.json') ?? seriesFile
+      if (series)
+        await this.push
+          .scheduleSeries(
+            JSON.parse(series).series.some(
+              (s: { until: string; lastDate: string }) => s.until > s.lastDate,
+            ),
+          )
+          .catch(() => console.warn('Series schedule unavailable'))
+      const expanded = writes.get('client-order-requests.json')
+      if (expanding && oldQueue && expanded) {
+        const previous = new Set(JSON.parse(oldQueue).requests.map((r: { id: string }) => r.id))
+        const owners = new Set<string>()
+        for (const r of JSON.parse(expanded).requests) if (!previous.has(r.id)) owners.add(r.clientId)
+        for (const clientId of owners) {
+          this.broadcast(req, Buffer.from(JSON.stringify({ clientId })))
+          await this.push
+            .changed(path, 'POST', { clientId }, '', '')
+            .catch(() => console.warn('Series push unavailable'))
+        }
+      }
+      if (writes.size) this.broadcast(req, body, returnOwner)
+    }
     return new Response(result, { status: output.statusCode })
   }
 }

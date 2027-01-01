@@ -1,3 +1,4 @@
+import { getDevice } from '@/shared/db/getDevice'
 import { db } from '@/shared/db/db'
 import { profile } from '@/shared/db/profile'
 import { day } from '@/shared/lib/day'
@@ -10,9 +11,11 @@ import { requestClientReturnInbox } from '@/features/clients/requestClientReturn
 import type { ReturnRecord } from '@/types/ReturnRecord'
 
 export async function approveLinkedClientReturns(orderId: string) {
+  if (!import.meta.env.DEV && !(await getDevice()).portalKey) return
   const requests = await requestClientReturnInbox()
   for (const request of requests) {
     if (request.status !== 'pending' || request.linkedOrderId !== orderId) continue
+    if (request.resolution === 'Скидка') throw Error('Укажите сумму скидки в разделе «Возвраты»')
     const existing = await db.returns.get(request.id)
     if (existing) {
       await acknowledgeClientReturn(request.id)

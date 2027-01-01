@@ -36,9 +36,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
         </div>
         <div className="salesAmount">
           <strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
-          {previousDebt > 0 && (
-            <small className="warning">Долг · {money(previousDebt)}</small>
-          )}
+          {previousDebt > 0 && <small className="warning">Долг · {money(previousDebt)}</small>}
           {posted(o) && (due !== o.total || date) && due !== 0 && (
             <small>
               {due < 0 ? 'Зачёт ' : date ? 'Долг ' : 'Осталось '}
@@ -67,34 +65,31 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
       </a>
       <div className="row smallGap saleActions">
         {client && <ClientActions client={client} order={false} />}
-        {o.status === 'Черновик' &&
-          o.comment === 'Заявка отправлена клиентом через личный кабинет' && (
-            <button
-              type="button"
-              className="icon primary"
-              title="Принять заявку"
-              aria-label="Принять заявку"
-              onClick={() =>
-                void task(
-                  async () => {
-                    await saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm')
-                    try {
-                      await approveLinkedClientReturns(o.id)
-                    } catch (error) {
-                      notify(
-                        'Заявка подтверждена, но связанный возврат не обработан: ' +
-                          (error instanceof Error ? error.message : 'неизвестная ошибка'),
-                        true,
-                      )
-                    }
-                  },
-                  'Заявка принята',
-                )
-              }
-            >
-              <Check />
-            </button>
-          )}
+        {o.status === 'Черновик' && o.comment === 'Заявка отправлена клиентом через личный кабинет' && (
+          <button
+            type="button"
+            className="icon primary"
+            title="Принять заявку"
+            aria-label="Принять заявку"
+            onClick={() =>
+              void task(async () => {
+                await saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm')
+                try {
+                  await approveLinkedClientReturns(o.id)
+                  notify('Заявка принята')
+                } catch (error) {
+                  notify(
+                    'Заявка подтверждена, но связанный возврат не обработан: ' +
+                      (error instanceof Error ? error.message : 'неизвестная ошибка'),
+                    true,
+                  )
+                }
+              })
+            }
+          >
+            <Check />
+          </button>
+        )}
         <InvoiceMessage client={client} order={o} />
         {posted(o) && <SettlementAction order={o} compact />}
       </div>

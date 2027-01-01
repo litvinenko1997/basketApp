@@ -14,14 +14,23 @@ const failedRequests = new Map<string, string>()
 export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'products' | 'settings'>) {
   const inbox = await requestClientOrderInbox()
   for (const id of inbox.deletedIds) {
-    const order = await db.orders.get(id)
-    if (
-      order?.status === 'Черновик' &&
-      order.comment === 'Заявка отправлена клиентом через личный кабинет'
-    )
-      await db.orders.delete(id)
+    await db.transaction('rw', db.orders, db.invoices, async () => {
+      const order = await db.orders.get(id)
+      if (
+        order?.status === 'Черновик' &&
+        order.comment === 'Заявка отправлена клиентом через личный кабинет'
+      ) {
+        await db.orders.delete(id)
+        await db.invoices
+          .where('kind')
+          .equals('order')
+          .and((invoice) => invoice.orderIds.includes(id))
+          .delete()
+      }
+    })
     await acknowledgeClientOrder(id)
   }
+  let failed = false
   const requests = inbox.requests
   for (const request of requests) {
     try {
@@ -86,6 +95,7 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
       notify(previous ? 'Заявка клиента обновлена' : 'Новая заявка клиента добавлена в раздел «Заявки»')
       failedRequests.delete(request.id)
     } catch (error) {
+      failed = true
       const message = error instanceof Error ? error.message : 'Не удалось создать заявку'
       if (failedRequests.get(request.id) !== message) {
         notify('Заявка клиента не добавлена в список: ' + message, true)
@@ -93,4 +103,5 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
       }
     }
   }
+  return !failed
 }

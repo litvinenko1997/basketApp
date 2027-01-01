@@ -46,11 +46,14 @@ test('Нет фонового опроса. Новое событие во вр�
   finish()
   await vi.advanceTimersByTimeAsync(180000)
   expect(load).toHaveBeenCalledTimes(2)
+  load.mockResolvedValueOnce(false)
   event('orders')
   expect(load).toHaveBeenCalledTimes(3)
+  await vi.advanceTimersByTimeAsync(180000)
+  expect(load).toHaveBeenCalledTimes(4)
   stop()
   event('orders')
-  expect(load).toHaveBeenCalledTimes(3)
+  expect(load).toHaveBeenCalledTimes(4)
 })
 
 test('Короткий обрыв проходит тихо, длительный вызывает одно предупреждение и сообщение о восстановлении', async () => {

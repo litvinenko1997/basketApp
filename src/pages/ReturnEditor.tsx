@@ -91,10 +91,11 @@ export function ReturnEditor({
         choose(request.clientId)
         select(request.orderId)
         if (request.linkedOrderId) setSettlementOrderId(request.linkedOrderId)
-        set(Object.fromEntries(request.items.map((item) => [
-          JSON.stringify([request.orderId, item.productId]),
-          item.qty,
-        ])))
+        set(
+          Object.fromEntries(
+            request.items.map((item) => [JSON.stringify([request.orderId, item.productId]), item.qty]),
+          ),
+        )
         resolve(request.resolution)
         setComment(request.comment)
       })
@@ -117,8 +118,7 @@ export function ReturnEditor({
   const history = returns.filter((r) => r.id !== previous?.id)
   const available = orders.filter(
     (o) =>
-      returnable(o, clientId, date) &&
-      o.lines.some((line) => remaining(o.id, line, history).qty > 0),
+      returnable(o, clientId, date) && o.lines.some((line) => remaining(o.id, line, history).qty > 0),
   )
   const hasShippedOrder = orders.some((o) => {
     const shipped = shipmentDay(o)
@@ -163,8 +163,7 @@ export function ReturnEditor({
     )
     .map((x) => returnLine(x.o.id, x.l, qty[x.key], history))
   const restricted =
-    c?.exchange === false ||
-    options.some((x) => qty[x.key] > 0 && x.product?.exchange === false)
+    c?.exchange === false || options.some((x) => qty[x.key] > 0 && x.product?.exchange === false)
   const total = sum(lines.map((l) => l.lineTotal))
   const initial = settlementTarget
     ? sum(settlementTarget.lines.map((l) => l.lineTotal))
@@ -193,7 +192,9 @@ export function ReturnEditor({
         if (!lines.length) return notify('Выберите товары к возврату', true)
         if (
           resolution === 'Скидка' &&
-          (!Number.isFinite(Number(discount)) || Number(discount) <= 0 || (percent && Number(discount) > 100))
+          (!Number.isFinite(Number(discount)) ||
+            Number(discount) <= 0 ||
+            (percent && Number(discount) > 100))
         )
           return notify('Укажите сумму или процент скидки', true)
         const data = new FormData(e.currentTarget),
@@ -254,8 +255,8 @@ export function ReturnEditor({
         <h2>Исходная продажа</h2>
         {clientRequest && (
           <div className="notice">
-            Заявка от клиента · {clientRequest.reason} · {clientRequest.resolution}. Проверьте
-            позиции и оформите акт возврата.
+            Заявка от клиента · {clientRequest.reason} · {clientRequest.resolution}. Проверьте позиции и
+            оформите акт возврата.
             {!clientRequest.linkedOrderId && new Date().getUTCHours() >= 15 && (
               <> Одобрение после 18:00 МСК — возврат прикрепится только к следующей новой заявке.</>
             )}
@@ -443,37 +444,36 @@ export function ReturnEditor({
                 {!other &&
                   (resolution !== 'Обмен' || eligibility.eligible) &&
                   !exchangeBlockedForLine && (
-                  <div className="counter">
-                    <button
-                      type="button"
-                      aria-label="Уменьшить возврат"
-                      disabled={!qty[key] || !eligibility.eligible}
-                      onClick={() => set({ ...qty, [key]: qty[key] - 1 })}
-                    >
-                      <Minus />
-                    </button>
-                    <input
-                      className="quantity"
-                      type="number"
-                      inputMode="numeric"
-                      aria-label={'Вернуть ' + l.name}
-                      min="0"
-                      max={max}
-                      value={qty[key] || ''}
-                      placeholder="0"
-                      disabled={!eligibility.eligible}
-                      onChange={(e) => set({ ...qty, [key]: Number(e.target.value) })}
-                    />
-                    <button
-                      type="button"
-                      aria-label="Увеличить возврат"
-                      disabled={!eligibility.eligible || qty[key] >= max}
-                      onClick={() => set({ ...qty, [key]: (qty[key] || 0) + 1 })}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                )}
+                    <div className="counter">
+                      <button
+                        type="button"
+                        aria-label="Уменьшить возврат"
+                        disabled={!qty[key]}
+                        onClick={() => set({ ...qty, [key]: qty[key] - 1 })}
+                      >
+                        <Minus />
+                      </button>
+                      <input
+                        className="quantity"
+                        type="number"
+                        inputMode="numeric"
+                        aria-label={'Вернуть ' + l.name}
+                        min="0"
+                        max={max}
+                        value={qty[key] || ''}
+                        placeholder="0"
+                        onChange={(e) => set({ ...qty, [key]: Number(e.target.value) })}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Увеличить возврат"
+                        disabled={qty[key] >= max}
+                        onClick={() => set({ ...qty, [key]: (qty[key] || 0) + 1 })}
+                      >
+                        <Plus />
+                      </button>
+                    </div>
+                  )}
               </div>
             )
           })}
@@ -584,7 +584,11 @@ export function ReturnEditor({
         </label>
         <label>
           Комментарий
-          <textarea name="comment" value={comment} onChange={(event) => setComment(event.target.value)} />
+          <textarea
+            name="comment"
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+          />
         </label>
         {resolution !== 'Обмен' && (
           <small>

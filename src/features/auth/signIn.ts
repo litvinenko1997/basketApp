@@ -26,11 +26,15 @@ export async function signIn(form: HTMLFormElement) {
     await updateDevice({ initialized: true })
     if (import.meta.env.DEV) await getUserAccounts()
     localStorage.setItem('basket.session', 'admin')
+  } else if (login === adminLogin) {
+    throw Error('Неверный логин или пароль')
   } else if (!import.meta.env.DEV) {
     const response = await portalFetch(false, '/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials.data),
+    }).catch(() => {
+      throw Error('Не удалось связаться с сервисом входа. Проверьте подключение и повторите попытку.')
     })
     const result = await response.json()
     if (!response.ok) throw Error(result.error || 'Не удалось войти')

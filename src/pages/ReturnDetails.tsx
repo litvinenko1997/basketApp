@@ -40,11 +40,7 @@ export function ReturnDetails({ id }: { id: string }) {
             <dt>Решение</dt>
             <dd>
               {r.resolution ?? 'Возврат денег'}{' '}
-              {r.discountRate !== undefined
-                ? r.discountRate + '%'
-                : r.credit
-                  ? money(r.credit)
-                  : ''}
+              {r.discountRate !== undefined ? r.discountRate + '%' : r.credit ? money(r.credit) : ''}
             </dd>
           </div>
           <div>
@@ -56,6 +52,20 @@ export function ReturnDetails({ id }: { id: string }) {
             <dd>{r.restock === false ? 'Без пополнения' : 'По режиму учёта'}</dd>
           </div>
         </dl>
+        {!r.settlementOrderId && r.deliveryMode && r.resolution !== 'Обмен' && (
+          <div className="notice">
+            <b>
+              К зачёту{' '}
+              {r.discountRate !== undefined
+                ? r.discountRate + '%'
+                : money(r.resolution === 'Скидка' ? (r.credit ?? 0) : r.total)}
+            </b>
+            <p>
+              Сумма будет учтена в ближайшей подходящей подтверждённой накладной. Сумма исходного заказа
+              не меняется.
+            </p>
+          </div>
+        )}
         <div className="returnRelatedLinks">
           {[...new Set(r.lines.map((l) => l.sourceId))].map((order) => (
             <a className="link" key={order} href={'#/orders/' + order}>

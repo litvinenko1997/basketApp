@@ -1,4 +1,4 @@
-import {PushSettings} from '@/features/clients/PushSettings'
+import { PushSettings } from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
 import {
@@ -57,10 +57,7 @@ import { SelectFilter } from '@/shared/ui/SelectFilter'
 import { OrderCard } from '@/entities/orders/OrderCard'
 import { DEFAULT_CLIENT_RETURN_OPTIONS } from '@/types/ReturnResolution'
 import type { ReturnResolution } from '@/types/ReturnResolution'
-import {
-  DEFAULT_EXCHANGE_WINDOW_DAYS,
-  exchangeWindowOpen,
-} from '@/entities/orders/exchangeWindow'
+import { DEFAULT_EXCHANGE_WINDOW_DAYS, exchangeWindowOpen } from '@/entities/orders/exchangeWindow'
 import { makePeriod } from '@/shared/lib/makePeriod'
 import { within } from '@/shared/lib/within'
 import { ReturnsToolbar } from '@/features/returns/ReturnsToolbar'
@@ -203,7 +200,7 @@ export function ClientPortal() {
     setSubmitted((current) => {
       const next = current.filter((request) => {
         const order = history.orders.find((item) => item.id === request.id)
-        if (!order) return true
+        if (!order) return !history.requests.some((item) => item.id === request.id)
         if (order.status !== 'Черновик') return false
         return !(
           order.lines.length === request.items.length &&
@@ -218,8 +215,10 @@ export function ClientPortal() {
   useEffect(() => {
     if (!history) return
     setSubmittedReturns((current) => {
-      const next = current.filter((request) =>
-        history.returnRequests.some((item) => item.id === request.id),
+      const next = current.filter(
+        (request) =>
+          !history.returnRequests.some((item) => item.id === request.id) &&
+          !history.returns.some((record) => record.id === request.id),
       )
       return next.length === current.length ? current : next
     })
@@ -235,7 +234,7 @@ export function ClientPortal() {
   const [deliveryDate, setDeliveryDate] = useState(() => orderDeliveryDate(new Date(), deliveryDays))
   useEffect(() => {
     setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays))
-const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliveryDays)),15000)
+    const timer = setInterval(() => setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays)), 15000)
     return () => clearInterval(timer)
   }, [deliveryDaysKey])
   const availableProducts = catalogProducts.filter(
@@ -280,23 +279,21 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
   const pendingRequests = new Map(
     [...(history?.requests ?? []), ...submitted].map((request) => [request.id, request]),
   )
-  const submittedById = new Map(submitted.map((request) => [request.id, request]))
+  const submittedById = pendingRequests
   const requests = [...pendingRequests.values()].filter(
-    (request) =>
-      !history?.orders.some((order) => order.id === request.id) && !submittedById.has(request.id),
+    (request) => !history?.orders.some((order) => order.id === request.id),
   )
   const orders = [...(history?.orders ?? [])].sort((a, b) => b.created.localeCompare(a.created))
   const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
   const today = day()
   const returnRequestMap = new Map(
-    [...(history?.returnRequests ?? []), ...submittedReturns].map((request) => [request.id, request]),
+    [...submittedReturns, ...(history?.returnRequests ?? [])].map((request) => [request.id, request]),
   )
   const returnRequests = [...returnRequestMap.values()].filter(
     (request) => !returns.some((record) => record.id === request.id),
   )
   const clientReturnOptions = history?.client?.returnOptions ?? DEFAULT_CLIENT_RETURN_OPTIONS
-  const exchangeWindowDays =
-    history?.client?.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS
+  const exchangeWindowDays = history?.client?.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS
   const availableReturnResolutions = clientReturnOptions.filter(
     (resolution) => resolution !== 'Обмен' || history?.client?.exchange !== false,
   )
@@ -318,8 +315,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
     if (!shipped || shipped > today || order.clientId !== history?.clientId) return false
     return order.lines.some((line) => {
       const key = JSON.stringify([order.id, line.productId])
-      const available =
-        remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
+      const available = remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
       const product = history?.products.find((item) => item.id === line.productId)
       const allowedResolution = availableReturnResolutions.some(
         (resolution) =>
@@ -359,8 +355,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
   const filteredReturnRecords = returns.filter(
     (record) =>
       within(record.date, returnPeriod) &&
-      (!returnResolutionFilter ||
-        (record.resolution ?? 'Возврат денег') === returnResolutionFilter) &&
+      (!returnResolutionFilter || (record.resolution ?? 'Возврат денег') === returnResolutionFilter) &&
       matches(
         returnSearchQuery,
         record.number,
@@ -384,11 +379,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
               remaining(selectedReturnOrder.id, line, returns).qty -
               (pendingReturnQuantities.get(key) ?? 0),
             eligibility: returnEligibility(line, selectedReturnShipped, today),
-            exchangeWindowOpen: exchangeWindowOpen(
-              selectedReturnShipped,
-              today,
-              exchangeWindowDays,
-            ),
+            exchangeWindowOpen: exchangeWindowOpen(selectedReturnShipped, today, exchangeWindowDays),
             product: history?.products.find((item) => item.id === line.productId),
           }
         })
@@ -403,12 +394,9 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
   )
   const returnExchangeBlocked =
     history?.client?.exchange === false ||
-    (!!selectedReturnShipped &&
-      !exchangeWindowOpen(selectedReturnShipped, today, exchangeWindowDays)) ||
-    returnOptions.some(
-      ({ key, product }) => returnQuantities[key] > 0 && product?.exchange === false,
-    )
-  const editingRequest = requests.find((request) => request.id === editingRequestId)
+    (!!selectedReturnShipped && !exchangeWindowOpen(selectedReturnShipped, today, exchangeWindowDays)) ||
+    returnOptions.some(({ key, product }) => returnQuantities[key] > 0 && product?.exchange === false)
+  const editingRequest = pendingRequests.get(editingRequestId)
   const editingOrder = orders.find((order) => order.id === editingRequestId)
   const activeDeliveryDate = editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
   const previewDocument = orderPreview?.document
@@ -465,7 +453,8 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
             />
           </div>
         </header>
-        <div className="content clientContent"><PushSettings profile={section==='profile'} ready={accessVerified}/>
+        <div className="content clientContent">
+          <PushSettings profile={section === 'profile'} ready={accessVerified} />
           {history && !accessVerified && (
             <p role="status">Локальная копия. {error || 'Проверяем соединение…'}</p>
           )}
@@ -777,8 +766,10 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                                 aria-label="Редактировать заявку"
                                 title="Редактировать заявку · до 18:00 накануне доставки"
                                 onClick={() => {
-                                  if (request.seriesId) setSeriesAction({ kind: 'edit', request })
-                                  else {
+                                  if (request.seriesId) {
+                                    setSeriesScope('only')
+                                    setSeriesAction({ kind: 'edit', request })
+                                  } else {
                                     if (
                                       request.items.some(
                                         (item) =>
@@ -798,6 +789,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                                       ),
                                     )
                                     setSearch('')
+                                    setDeliveryAddressId(request.deliveryAddressId ?? '')
                                     setEditingRequestId(request.id)
                                     setNotice('')
                                     location.hash = '#/catalog'
@@ -811,8 +803,10 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                                 aria-label="Удалить заявку"
                                 title="Удалить заявку · до 18:00 накануне доставки"
                                 onClick={() => {
-                                  if (request.seriesId) setSeriesAction({ kind: 'delete', request })
-                                  else if (identity && confirm('Удалить заявку?'))
+                                  if (request.seriesId) {
+                                    setSeriesScope('only')
+                                    setSeriesAction({ kind: 'delete', request })
+                                  } else if (identity && confirm('Удалить заявку?'))
                                     void deleteClientOrder(
                                       identity.clientId,
                                       identity.sessionId,
@@ -843,6 +837,18 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                   })}
                   {orders.map((order) => {
                     const localEdit = submittedById.get(order.id)
+                    const draftRequest: ClientOrderRequest = localEdit ?? {
+                      id: order.id,
+                      createdAt: order.created,
+                      clientId: order.clientId,
+                      items: order.lines.map(({ productId, qty }) => ({ productId, qty })),
+                      deliveryDate: order.date,
+                      deliveryAddress: order.buyer.address,
+                      deliveryAddressId: history.client?.addresses?.find(
+                        (a) => a.address === order.buyer.address,
+                      )?.id,
+                      seriesId: order.repeat?.seriesId,
+                    }
                     const displayTotal = localEdit
                       ? clientRequestAmount(localEdit.items, history.products)
                       : order.total
@@ -887,15 +893,15 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                               setOrderPreview({
                                 title: 'Заявка № ' + order.number,
                                 deliveryDate: order.date,
-                                address: order.buyer.address,
+                                address: draftRequest.deliveryAddress,
                                 status,
                                 lines: displayLines,
-                                total: order.total,
+                                total: displayTotal,
                                 comment: order.comment,
                                 adjustment: order.adjustment,
                                 returnCredit: order.returnCredit,
                                 cancellationReason: order.cancellationReason,
-                                document: order,
+                                document: localEdit ? undefined : order,
                                 documentReturns: returns,
                               })
                             }
@@ -904,15 +910,13 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                           </button>
                         }
                         deliveryDate={order.date}
-                        address={order.buyer.address}
+                        address={draftRequest.deliveryAddress ?? order.buyer.address}
                         status={status}
                         amount={localEdit ? displayTotal : netOrderTotal}
                         cancellationReason={order.cancellationReason}
                         repeat={order.repeat}
                         payment={
-                          status === 'Частично оплачена'
-                            ? { remaining: remainingAmount }
-                            : undefined
+                          status === 'Частично оплачена' ? { remaining: remainingAmount } : undefined
                         }
                       >
                         {!!attachedReturns.length && (
@@ -928,67 +932,90 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                             label="Позвонить администратору"
                             missingLabel="Телефон администратора не указан"
                           />
-                          {!order.invoiceDeleted && <PdfActions
-                            id={order.id}
-                            compact
-                            eyeOnly
-                            loadDocument={() => createDocument(order, returns)}
-                          />}
-                          {order.status === 'Черновик' &&
+                          {!localEdit && !order.invoiceDeleted && (
+                            <PdfActions
+                              id={order.id}
+                              compact
+                              eyeOnly
+                              loadDocument={() => createDocument(order, returns)}
+                            />
+                          )}
+                          {order.comment === 'Заявка отправлена клиентом через личный кабинет' &&
+                            order.status === 'Черновик' &&
                             canEditClientOrder(order.created, order.date) && (
-                            <>
-                              <button
-                                className="icon"
-                                aria-label="Редактировать заявку"
-                                title="Редактировать заявку · до 18:00 накануне доставки"
-                                onClick={() => {
-                                  if (
-                                    order.lines.some(
-                                      (line) =>
-                                        !history.products.some(
-                                          (product) => product.id === line.productId,
-                                        ),
-                                    )
-                                  ) {
-                                    setNotice(
-                                      'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
-                                    )
-                                    return
-                                  }
-                                  setSelected(
-                                    Object.fromEntries(
-                                      order.lines.map(({ productId, qty }) => [productId, qty]),
-                                    ),
-                                  )
-                                  setSearch('')
-                                  setEditingRequestId(order.id)
-                                  setNotice('')
-                                  location.hash = '#/catalog'
-                                }}
-                              >
-                                <Pencil />
-                              </button>
-                              <button
-                                className="icon danger"
-                                aria-label="Удалить заявку"
-                                title="Удалить заявку · до 18:00 накануне доставки"
-                                onClick={() => {
-                                  if (!identity || !confirm('Удалить заявку?')) return
-                                  void deleteClientOrder(identity.clientId, identity.sessionId, order.id)
-                                    .then(() => setNotice('Заявка удалена.'))
-                                    .catch((cause: unknown) =>
+                              <>
+                                <button
+                                  className="icon"
+                                  aria-label="Редактировать заявку"
+                                  title="Редактировать заявку · до 18:00 накануне доставки"
+                                  onClick={() => {
+                                    if (
+                                      draftRequest.items.some(
+                                        (line) =>
+                                          !history.products.some(
+                                            (product) => product.id === line.productId,
+                                          ),
+                                      )
+                                    ) {
                                       setNotice(
-                                        cause instanceof Error
-                                          ? cause.message
-                                          : 'Не удалось удалить заявку',
+                                        'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
+                                      )
+                                      return
+                                    }
+                                    if (draftRequest.seriesId) {
+                                      setSeriesScope('only')
+                                      setSeriesAction({ kind: 'edit', request: draftRequest })
+                                      return
+                                    }
+                                    setDeliveryAddressId(draftRequest.deliveryAddressId ?? '')
+                                    setSelected(
+                                      Object.fromEntries(
+                                        draftRequest.items.map(({ productId, qty }) => [productId, qty]),
                                       ),
                                     )
-                                }}
-                              >
-                                <Trash2 />
-                              </button>
-                            </>
-                          )}
+                                    setSearch('')
+                                    setEditingRequestId(order.id)
+                                    setNotice('')
+                                    location.hash = '#/catalog'
+                                  }}
+                                >
+                                  <Pencil />
+                                </button>
+                                <button
+                                  className="icon danger"
+                                  aria-label="Удалить заявку"
+                                  title="Удалить заявку · до 18:00 накануне доставки"
+                                  onClick={() => {
+                                    if (draftRequest.seriesId) {
+                                      setSeriesScope('only')
+                                      setSeriesAction({ kind: 'delete', request: draftRequest })
+                                      return
+                                    }
+                                    if (!identity || !confirm('Удалить заявку?')) return
+                                    void deleteClientOrder(
+                                      identity.clientId,
+                                      identity.sessionId,
+                                      order.id,
+                                    )
+                                      .then(() => {
+                                        setSubmitted((current) =>
+                                          current.filter((item) => item.id !== order.id),
+                                        )
+                                        setNotice('Заявка удалена.')
+                                      })
+                                      .catch((cause: unknown) =>
+                                        setNotice(
+                                          cause instanceof Error
+                                            ? cause.message
+                                            : 'Не удалось удалить заявку',
+                                        ),
+                                      )
+                                  }}
+                                >
+                                  <Trash2 />
+                                </button>
+                              </>
+                            )}
                         </div>
                       </OrderCard>
                     )
@@ -1022,7 +1049,11 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                     ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
                 }}
               />
-              {!!returnSectionNotice && <p className="notice" role="status">{returnSectionNotice}</p>}
+              {!!returnSectionNotice && (
+                <p className="notice" role="status">
+                  {returnSectionNotice}
+                </p>
+              )}
               {filteredReturnRequests.length > 0 && (
                 <section className="panel stack">
                   <h3>Заявки на возврат · {filteredReturnRequests.length}</h3>
@@ -1042,9 +1073,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                         </div>
                         <div>
                           <Tag
-                            value={
-                              request.status === 'rejected' ? 'Отказано' : 'Ожидает обработки'
-                            }
+                            value={request.status === 'rejected' ? 'Отказано' : 'Ожидает обработки'}
                           />
                           {request.status === 'rejected' && request.rejectionReason && (
                             <small>Причина отказа · {request.rejectionReason}</small>
@@ -1074,9 +1103,8 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                           exchangeWindowOpen(shipped, today, exchangeWindowDays) &&
                           order.lines.some(
                             (line) =>
-                              history.products.find((item) => item.id === line.productId)
-                                ?.exchange !== false &&
-                              returnEligibility(line, shipped, today).eligible,
+                              history.products.find((item) => item.id === line.productId)?.exchange !==
+                                false && returnEligibility(line, shipped, today).eligible,
                           )
                         setReturningOrderId(order.id)
                         setLinkedOrderId('')
@@ -1094,7 +1122,9 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                       }}
                     >
                       <span>
-                        <b>{order.invoiceDeleted?'Заказ':'Накладная'} № {order.number}</b>
+                        <b>
+                          {order.invoiceDeleted ? 'Заказ' : 'Накладная'} № {order.number}
+                        </b>
                         <small>Отгружена · {shortDate(shipmentDay(order) ?? order.date)}</small>
                       </span>
                       <span>Оформить возврат</span>
@@ -1170,7 +1200,20 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                 if (!identity) return
                 if (seriesAction.kind === 'delete') {
                   void deleteClientOrder(identity.clientId, identity.sessionId, request.id, seriesScope)
-                    .then(() => setNotice('Заявка или серия заявок удалены.'))
+                    .then(() => {
+                      setSubmitted((current) =>
+                        current.filter(
+                          (item) =>
+                            item.id !== request.id &&
+                            !(
+                              seriesScope === 'following' &&
+                              item.seriesId === request.seriesId &&
+                              item.deliveryDate >= request.deliveryDate
+                            ),
+                        ),
+                      )
+                      setNotice('Заявка или серия заявок удалены.')
+                    })
                     .catch((cause: unknown) =>
                       setNotice(cause instanceof Error ? cause.message : 'Не удалось удалить заявку'),
                     )
@@ -1178,6 +1221,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                 }
                 setSelected(Object.fromEntries(request.items.map((item) => [item.productId, item.qty])))
                 setSearch('')
+                setDeliveryAddressId(request.deliveryAddressId ?? '')
                 setEditingRequestId(request.id)
                 setNotice('')
                 location.hash = '#/catalog'
@@ -1214,7 +1258,10 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                 </li>
               ))}
             </ul>
-            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>{!editingRequestId && <small>С 18:00 мск — не раньше послезавтра. Учитываем график доставки.</small>}
+            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
+            {!editingRequestId && (
+              <small>С 18:00 мск — не раньше послезавтра. Учитываем график доставки.</small>
+            )}
             {history?.client && (
               <label>
                 Адрес доставки
@@ -1341,8 +1388,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                           : 'Не удалось отправить заявку',
                     )
                   } finally {
-                    const remainingIndicatorMs =
-                      minimumSendingIndicatorMs - (Date.now() - startedAt)
+                    const remainingIndicatorMs = minimumSendingIndicatorMs - (Date.now() - startedAt)
                     if (remainingIndicatorMs > 0)
                       await new Promise<void>((resolve) =>
                         window.setTimeout(resolve, remainingIndicatorMs),
@@ -1412,12 +1458,13 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                   </div>
                 </>
               )}
-              {previewDocument && !orders.find(item=>item.id===previewDocument.id)?.invoiceDeleted && (
-                <PdfActions
-                  id={previewDocument.id}
-                  loadDocument={() => createDocument(previewDocument, previewReturns)}
-                />
-              )}
+              {previewDocument &&
+                !orders.find((item) => item.id === previewDocument.id)?.invoiceDeleted && (
+                  <PdfActions
+                    id={previewDocument.id}
+                    loadDocument={() => createDocument(previewDocument, previewReturns)}
+                  />
+                )}
             </section>
           </div>
         </Modal>
@@ -1432,92 +1479,90 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
               {returnResolution === 'Обмен'
                 ? `Обмен доступен в течение ${exchangeWindowDays} дней после отгрузки и только после окончания срока хранения товара. `
                 : 'Выберите отгруженные товары для возврата. '}
-              Накладная отгружена{' '}
-              {shortDate(selectedReturnShipped ?? selectedReturnOrder.date)}.
+              Накладная отгружена {shortDate(selectedReturnShipped ?? selectedReturnOrder.date)}.
             </p>
             <div className="returnRows">
               {returnOptions.map(
                 ({ line, key, max, eligibility, exchangeWindowOpen: withinExchangeWindow, product }) => {
-                const exchangeBlockedForLine =
-                  returnResolution === 'Обмен' && product?.exchange === false
-                return (
-                  <div className="item refundLine" key={key}>
-                    <div className="grow">
-                      <b>{line.name}</b>
-                      <small>
-                        Отгружено {line.qty} {line.unit} · {money(line.lineTotal)}
-                      </small>
-                      {returnResolution === 'Обмен' &&
-                      (!withinExchangeWindow || !eligibility.eligible) ? (
+                  const exchangeBlockedForLine =
+                    returnResolution === 'Обмен' && product?.exchange === false
+                  return (
+                    <div className="item refundLine" key={key}>
+                      <div className="grow">
+                        <b>{line.name}</b>
                         <small>
-                          {!withinExchangeWindow
-                            ? 'Срок обмена истёк.'
-                            : 'Доступно для обмена с ' +
-                              (eligibility.availableDate
-                                ? shortDate(eligibility.availableDate)
-                                : '')}
+                          Отгружено {line.qty} {line.unit} · {money(line.lineTotal)}
                         </small>
-                      ) : (
-                        <small>
-                          Доступно {Math.max(0, max)} {line.unit}
-                        </small>
-                      )}
-                      {exchangeBlockedForLine && (
-                        <small className="warning">Обмен этого товара отключён.</small>
-                      )}
+                        {returnResolution === 'Обмен' &&
+                        (!withinExchangeWindow || !eligibility.eligible) ? (
+                          <small>
+                            {!withinExchangeWindow
+                              ? 'Срок обмена истёк.'
+                              : 'Доступно для обмена с ' +
+                                (eligibility.availableDate ? shortDate(eligibility.availableDate) : '')}
+                          </small>
+                        ) : (
+                          <small>
+                            Доступно {Math.max(0, max)} {line.unit}
+                          </small>
+                        )}
+                        {exchangeBlockedForLine && (
+                          <small className="warning">Обмен этого товара отключён.</small>
+                        )}
+                      </div>
+                      {(returnResolution !== 'Обмен' ||
+                        (withinExchangeWindow && eligibility.eligible)) &&
+                        max > 0 &&
+                        !exchangeBlockedForLine && (
+                          <div className="counter">
+                            <button
+                              type="button"
+                              aria-label={'Уменьшить возврат ' + line.name}
+                              disabled={!returnQuantities[key]}
+                              onClick={() =>
+                                setReturnQuantities({
+                                  ...returnQuantities,
+                                  [key]: Math.max(0, (returnQuantities[key] ?? 0) - 1),
+                                })
+                              }
+                            >
+                              <Minus />
+                            </button>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              aria-label={'Количество к возврату ' + line.name}
+                              step="1"
+                              min="0"
+                              max={max}
+                              value={returnQuantities[key] || ''}
+                              placeholder="0"
+                              onChange={(event) =>
+                                setReturnQuantities({
+                                  ...returnQuantities,
+                                  [key]: Number(event.target.value),
+                                })
+                              }
+                            />
+                            <button
+                              type="button"
+                              aria-label={'Увеличить возврат ' + line.name}
+                              disabled={(returnQuantities[key] ?? 0) >= max}
+                              onClick={() =>
+                                setReturnQuantities({
+                                  ...returnQuantities,
+                                  [key]: (returnQuantities[key] ?? 0) + 1,
+                                })
+                              }
+                            >
+                              <Plus />
+                            </button>
+                          </div>
+                        )}
                     </div>
-                    {(returnResolution !== 'Обмен' ||
-                      (withinExchangeWindow && eligibility.eligible)) &&
-                      max > 0 &&
-                      !exchangeBlockedForLine && (
-                        <div className="counter">
-                          <button
-                            type="button"
-                            aria-label={'Уменьшить возврат ' + line.name}
-                            disabled={!returnQuantities[key]}
-                            onClick={() =>
-                              setReturnQuantities({
-                                ...returnQuantities,
-                                [key]: Math.max(0, (returnQuantities[key] ?? 0) - 1),
-                              })
-                            }
-                          >
-                            <Minus />
-                          </button>
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            aria-label={'Количество к возврату ' + line.name}
-                            step="1"
-                            min="0"
-                            max={max}
-                            value={returnQuantities[key] || ''}
-                            placeholder="0"
-                            onChange={(event) =>
-                              setReturnQuantities({
-                                ...returnQuantities,
-                                [key]: Number(event.target.value),
-                              })
-                            }
-                          />
-                          <button
-                            type="button"
-                            aria-label={'Увеличить возврат ' + line.name}
-                            disabled={(returnQuantities[key] ?? 0) >= max}
-                            onClick={() =>
-                              setReturnQuantities({
-                                ...returnQuantities,
-                                [key]: (returnQuantities[key] ?? 0) + 1,
-                              })
-                            }
-                          >
-                            <Plus />
-                          </button>
-                        </div>
-                      )}
-                  </div>
-                )
-              })}
+                  )
+                },
+              )}
             </div>
             <label>
               Причина возврата *
@@ -1567,10 +1612,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
             )}
             <label>
               Привязать к заявке
-              <select
-                value={linkedOrderId}
-                onChange={(event) => setLinkedOrderId(event.target.value)}
-              >
+              <select value={linkedOrderId} onChange={(event) => setLinkedOrderId(event.target.value)}>
                 <option value="">Отдельное согласование администратором</option>
                 {linkableOrders.map((order) => (
                   <option key={order.id} value={order.id}>
@@ -1578,9 +1620,7 @@ const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliver
                   </option>
                 ))}
               </select>
-              <small>
-                При выборе заявки возврат будет принят вместе с её подтверждением.
-              </small>
+              <small>При выборе заявки возврат будет принят вместе с её подтверждением.</small>
             </label>
             <label>
               Комментарий

@@ -27,6 +27,13 @@ test('управляет доступом, копирует данные и по
       },
     })
   })
+  await page.routeWebSocket('wss://*.workers.dev/**', (socket) =>
+    socket.onMessage(() => socket.send('ready')),
+  )
+  await page.route('**/api/client-orders', (r) => r.fulfill({ json: { requests: [] } }))
+  await page.route('**/api/client-returns', (r) => r.fulfill({ json: { requests: [] } }))
+  await page.route('**/api/publish', (r) => r.fulfill({ json: r.request().postDataJSON() }))
+  await page.route('**/api/client-data', (r) => r.fulfill({ json: r.request().postDataJSON() }))
   await page.goto('./')
   await login(page)
   await page.evaluate(
@@ -53,7 +60,8 @@ test('управляет доступом, копирует данные и по
             stockMode: 'tracked',
             stock: 10,
             active: true,
-            photo: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+            photo:
+              'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
             barcode: '',
             manufacturer: '',
             description: '',
@@ -70,6 +78,7 @@ test('управляет доступом, копирует данные и по
         }
       }),
   )
+  await page.reload()
   await page.locator('nav a[href="#/clients"]').click()
   await page.getByRole('link', { name: 'Новый клиент' }).first().click()
   await expect(page).toHaveURL(/#\/clients\/new$/)

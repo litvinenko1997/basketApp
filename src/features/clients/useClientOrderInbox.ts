@@ -16,13 +16,15 @@ export function useClientOrderInbox(
   useEffect(() => {
     if (import.meta.env.DEV || !enabled || !key || !ready) return
     const stop = portalEvents({ key }, async () => {
-      if (latest.current) await pollClientOrderInbox(latest.current, running, lastError)
+      if (latest.current) return pollClientOrderInbox(latest.current, running, lastError)
     })
     let timer: ReturnType<typeof setTimeout>
     const daily = {
       schedule: () => {
         const now = new Date()
-        const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2)
+        const next = new Date(now.getTime() + 3 * 3600000)
+        next.setUTCHours(24, 0, 2, 0)
+        next.setTime(next.getTime() - 3 * 3600000)
         timer = setTimeout(() => {
           if (latest.current) void pollClientOrderInbox(latest.current, running, lastError)
           daily.schedule()

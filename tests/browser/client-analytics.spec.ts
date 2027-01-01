@@ -14,7 +14,7 @@ test('Предложения клиента учитывают каталог и
   await page.getByRole('button', { name: 'Продажи', exact: true }).click()
   await page.locator('[name=productInactivityDays]').fill('14')
   await page.getByText('Сохранить условия').click()
-  await expect(page.getByRole('alert')).toContainText('Условия продаж сохранены')
+  await expect(page.getByRole('alert')).toContainText('Условия продаж и доставки сохранены')
 
   await page.locator('nav a[href="#/catalog"]').click()
   await page.getByRole('link', { name: 'Новый товар' }).click()
@@ -55,11 +55,7 @@ test('Предложения клиента учитывают каталог и
   const financeTitleBox = await financeDashboard.locator('.clientFinanceHeader h2').boundingBox()
   expect(periodBox && financeTitleBox).toBeTruthy()
   expect(
-    Math.abs(
-      periodBox!.y +
-        periodBox!.height / 2 -
-        (financeTitleBox!.y + financeTitleBox!.height / 2),
-    ),
+    Math.abs(periodBox!.y + periodBox!.height / 2 - (financeTitleBox!.y + financeTitleBox!.height / 2)),
   ).toBeLessThanOrEqual(2)
   await periodToggle.click()
   await expect(periodControl).toBeVisible()

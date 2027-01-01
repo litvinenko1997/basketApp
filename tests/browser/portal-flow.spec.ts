@@ -1,0 +1,222 @@
+import { test, expect, type Page } from '@playwright/test'
+import { DatabaseSync } from 'node:sqlite'
+import { login } from './login'
+import api, { Portal } from '../../worker/index'
+test.use({ serviceWorkers: 'block' })
+test('Два кабинета · вход, заявка, перезагрузка, приём, статус и отзыв доступа', async ({
+  browser,
+  page,
+}) => {
+  const db = new DatabaseSync(':memory:')
+  type Socket = Parameters<Portal['webSocketMessage']>[0]
+  const sockets = new Set<Socket>()
+  let portal: Portal
+  const env = {
+    ADMIN_KEY: 'x'.repeat(64),
+    PORTAL_VAULT_KEY: 'a'.repeat(64),
+    ORIGIN: 'https://test.example',
+    LOGIN_LIMIT: { limit: async () => ({ success: true }) },
+    PORTAL: { idFromName: () => '', get: () => portal },
+  }
+  portal = new Portal(
+    {
+      storage: {
+        sql: {
+          databaseSize: 0,
+          exec(q, ...params) {
+            return db.prepare(q).all(...params) as Record<string, string>[]
+          },
+        },
+        transactionSync(action) {
+          action()
+        },
+      },
+      getWebSockets: () => Array.from(sockets),
+      acceptWebSocket() {},
+    },
+    env,
+  )
+  const client = await browser.newPage()
+  const errors: string[] = []
+  let account: { login: string; password: string } | undefined
+  let published = false
+  async function connect(tab: Page) {
+    tab.on('pageerror', (e) => errors.push(e.message))
+    await tab.routeWebSocket('wss://*.workers.dev/**', (ws) => {
+      let attachment: object | null = null
+      const socket = {
+        send: (v: string) => ws.send(v),
+        close: (code: number) => ws.close({ code }),
+        deserializeAttachment: () => attachment,
+        serializeAttachment: (a: object) => {
+          attachment = a
+        },
+      } as unknown as Socket
+      sockets.add(socket)
+      ws.onClose(() => {
+        sockets.delete(socket)
+      })
+      ws.onMessage((m) => portal.webSocketMessage(socket, String(m)))
+    })
+    await tab.route('https://*.workers.dev/**', async (route) => {
+      const r = route.request()
+      const response = await api.fetch(
+        new Request(r.url(), {
+          method: r.method(),
+          body: r.postData() ?? undefined,
+          headers: { ...r.headers(), origin: env.ORIGIN },
+        }),
+        env,
+      )
+      const body = await response.text()
+      if (!response.ok)
+        errors.push(
+          r.method() +
+            ' ' +
+            new URL(r.url()).pathname +
+            ' ' +
+            response.status +
+            ' ' +
+            JSON.parse(body).error,
+        )
+      if (r.url().endsWith('/users') && r.method() === 'PUT') account = r.postDataJSON()
+      if (r.url().endsWith('/publish') && response.ok) published = true
+      await route.fulfill({ status: response.status, contentType: 'application/json', body })
+    })
+  }
+  try {
+    await connect(page)
+    await connect(client)
+    await page.goto('./')
+    await login(page)
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open('basket-sales-v1')
+          request.onerror = () => reject(request.error)
+          request.onsuccess = () => {
+            const database = request.result
+            const transaction = database.transaction(['settings', 'products'], 'readwrite')
+            const settings = transaction.objectStore('settings')
+            const device = settings.get('device')
+            device.onsuccess = () =>
+              settings.put({
+                ...device.result,
+                id: 'device',
+                portalKey: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+              })
+            transaction.objectStore('products').put({
+              id: 'access-photo-test',
+              sku: '',
+              name: 'Фото товара',
+              category: 'Тестовая категория',
+              unit: 'шт.',
+              price: 100,
+              vat: 0,
+              pack: 1,
+              stockMode: 'tracked',
+              stock: 10,
+              active: true,
+              photo:
+                'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+              barcode: '',
+              manufacturer: '',
+              description: '',
+              produced: '',
+              expires: '',
+              shelfDays: 0,
+              minimum: 0,
+            })
+            transaction.oncomplete = () => {
+              database.close()
+              resolve()
+            }
+            transaction.onerror = () => reject(transaction.error)
+          }
+        }),
+    )
+    await page.reload()
+    await page.locator('nav a[href="#/clients"]').click()
+    await page.getByRole('link', { name: 'Новый клиент' }).first().click()
+    await expect(page).toHaveURL(/#\/clients\/new$/)
+    await expect(page.locator('[name=name]')).toBeVisible()
+    for (const [name, value] of Object.entries({
+      name: 'Copy test',
+      outlet: 'Copy test',
+      contact: 'Test',
+      phone: '00000000',
+      locality: 'Locality',
+      street: 'Street',
+      house: '1',
+    }))
+      await page.locator('[name=' + name + ']').fill(value)
+    await page.getByText('Сохранить клиента').click()
+    await page.locator('.clientCard a[href^="#/clients/"]').click()
+    await expect(page.locator('body')).not.toHaveAttribute('data-busy', 'true')
+    await page.getByLabel('Создать логин и пароль').click()
+
+    await expect.poll(() => published || errors.join(',')).toBe(true)
+    await client.goto(page.url().split('#')[0])
+    await client.locator('[name=login]').fill(account!.login)
+    await client.locator('[name=password]').fill(account!.password)
+    await client.getByRole('button', { name: 'Войти' }).click()
+    await client.getByRole('button', { name: /Добавить Фото товара/ }).click()
+    await client.getByRole('button', { name: 'Отправить заявку' }).click()
+    await client.getByRole('dialog').getByRole('button', { name: 'Отправить заявку' }).click()
+    await expect(client.getByRole('dialog')).toHaveCount(0)
+    await client.locator('nav a[href="#/orders"]').click()
+    await expect(client.locator('.clientOrderCard')).toHaveCount(1)
+    await client.reload()
+    await expect(client.locator('.clientOrderCard')).toHaveCount(1)
+    const clientURL = page.url()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('nav a[href="#/orders"]').click()
+    await page.getByLabel('Период заявок').selectOption('all')
+    await expect(page.locator('a.orderRow')).toHaveCount(1)
+    await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(1)
+    client.once('dialog', (d) => d.dismiss())
+    await client.getByLabel('Удалить заявку').click()
+    await expect(client.locator('.clientOrderCard')).toHaveCount(1)
+    client.once('dialog', (d) => d.accept())
+    await client.getByLabel('Удалить заявку').click()
+    await expect(page.locator('a.orderRow')).toHaveCount(0)
+    await client.reload()
+    await expect(client.getByText('Заявок пока нет.')).toBeVisible()
+    await client.locator('nav a[href="#/catalog"]').click()
+    await client.getByRole('button', { name: /Добавить Фото товара/ }).click()
+    await client.getByRole('button', { name: 'Отправить заявку' }).click()
+    await client.getByRole('dialog').getByRole('button', { name: 'Отправить заявку' }).click()
+    await expect(client.getByRole('dialog')).toHaveCount(0)
+    await client.locator('nav a[href="#/orders"]').click()
+    await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(1)
+    await client.getByLabel('Редактировать заявку').click()
+    await client.getByLabel('Увеличить Фото товара').click()
+    await client.getByRole('button', { name: 'Сохранить изменения' }).click()
+    await client.getByRole('dialog').getByRole('button', { name: 'Сохранить изменения' }).click()
+    await expect(client.getByRole('dialog')).toHaveCount(0)
+    await client.locator('nav a[href="#/orders"]').click()
+    await expect(page.locator('a.orderRow').locator('..')).toContainText('200')
+    await client.reload()
+    await expect(client.locator('.clientOrderCard')).toContainText('200')
+    await page.getByRole('button', { name: 'Принять заявку' }).click()
+    await expect(client.locator('.clientOrderCard .tag').first()).toHaveText('Подтверждена')
+    await expect(client.locator('.clientOrderCard')).toHaveCount(1)
+    await page.locator('a.orderRow').click()
+    await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(1)
+    page.once('dialog', (d) => d.accept())
+    await page.getByRole('button', { name: /Удалить накладную №/ }).click()
+    await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(0)
+    await expect(client.locator('.clientOrderCard')).toHaveCount(1)
+    await page.goto(clientURL)
+    await page.getByLabel('Настроить доступ клиента').click()
+    page.once('dialog', (d) => d.accept())
+    await page.getByLabel('Отозвать доступ').click()
+    await expect(client.locator('[name=login]')).toBeVisible()
+    await expect(client.getByRole('alert')).toContainText('Доступ клиента отозван')
+    expect(errors).toEqual([])
+  } finally {
+    await client.close()
+    await page.close()
+    db.close()
+  }
+})

@@ -19,6 +19,12 @@ test('клиент открывает возвраты без фильтра к�
     }),
   )
 
+  await page.routeWebSocket('wss://*.workers.dev/**', (socket) =>
+    socket.onMessage(() => socket.send('ready')),
+  )
+  await page.route('**/api/client-orders', (r) => r.fulfill({ json: { requests: [] } }))
+  await page.route('**/api/client-returns', (r) => r.fulfill({ json: { requests: [] } }))
+  await page.route('**/api/publish', (r) => r.fulfill({ json: r.request().postDataJSON() }))
   await page.goto('./')
   await page.getByRole('link', { name: 'Возвраты', exact: true }).click()
 

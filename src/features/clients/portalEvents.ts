@@ -4,7 +4,7 @@ import { notify } from '@/shared/lib/notify'
 
 export function portalEvents(
   auth: { key: string } | { clientId: string; sessionId: string },
-  refresh: () => Promise<void>,
+  refresh: () => Promise<void | boolean>,
 ) {
   let socket: WebSocket | undefined
   let stopped = false,
@@ -14,6 +14,8 @@ export function portalEvents(
   let timer: ReturnType<typeof setTimeout>
   let timeout: ReturnType<typeof setTimeout>
   let warning: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout>
+  let failures = 0
   let warned = false
   const abort = new AbortController()
   const events = {
@@ -24,7 +26,11 @@ export function portalEvents(
       try {
         while (dirty && !stopped) {
           dirty = false
-          await refresh()
+          clearTimeout(retry)
+          const loaded = await refresh().catch(() => false)
+          if (loaded === false && !stopped && !dirty && failures < 5) {
+            retry = setTimeout(events.update, 3000 * 2 ** failures++)
+          } else if (loaded !== false) failures = 0
         }
       } finally {
         busy = false
@@ -58,7 +64,7 @@ export function portalEvents(
         if (code === 4003) {
           clearTimeout(warning)
           stopped = true
-          if ('clientId' in auth) signOut()
+          if ('clientId' in auth) signOut('Доступ клиента отозван')
           else notify('Проверьте доступ к сервису заявок в профиле', true)
           return
         }
@@ -89,6 +95,7 @@ export function portalEvents(
   return () => {
     stopped = true
     abort.abort()
+    clearTimeout(retry)
     clearTimeout(timer)
     clearTimeout(timeout)
     clearTimeout(warning)

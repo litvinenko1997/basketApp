@@ -18,6 +18,7 @@ export function useClientDatabaseSync(
       'basket:accounts',
       () => {
         accounts.current = undefined
+        saved.current.clear()
         refresh((n) => n + 1)
       },
       { signal: abort.signal },

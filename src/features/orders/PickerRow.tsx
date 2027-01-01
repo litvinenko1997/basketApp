@@ -23,16 +23,15 @@ export function PickerRow({
 }) {
   const latest = history.find((o) => o.lines.some((l) => l.productId === p.id))
   const last = latest?.lines.find((l) => l.productId === p.id)
-  const issue =
-    !p.active
-      ? 'Товар в архиве'
-      : p.expires && p.expires < date
-        ? 'Истекает до поставки'
-        : p.produced && p.produced > date
-          ? 'Ещё не произведён'
-          : p.stockMode === 'tracked' && qty + p.pack > available
-            ? 'Мало товара'
-            : ''
+  const issue = !p.active
+    ? 'Товар в архиве'
+    : p.expires && p.expires < date
+      ? 'Истекает до поставки'
+      : p.produced && p.produced > date
+        ? 'Ещё не произведён'
+        : p.stockMode === 'tracked' && qty + p.pack > available
+          ? 'Мало товара'
+          : ''
   return (
     <ProductCard product={p}>
       <div className="stack grow orderProductActions">
@@ -62,8 +61,7 @@ export function PickerRow({
                     Number.isInteger(next) &&
                     next >= 0 &&
                     next % p.pack === 0 &&
-                    (!issue || next <= qty) &&
-                    (p.stockMode !== 'tracked' || next <= available)
+                    (!issue || issue === 'Мало товара' || next <= qty)
                   )
                     changeQty(next)
                 }}

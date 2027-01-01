@@ -13,22 +13,23 @@ import {
   ClientReturnSubmission,
   CLIENT_RETURN_REJECTION_REASONS,
 } from '../src/types/ClientReturnRequest'
-import { DEFAULT_DELIVERY_DAYS, isDeliveryDay, nextDeliveryDay } from '../src/shared/lib/deliverySchedule'
+import {
+  DEFAULT_DELIVERY_DAYS,
+  isDeliveryDay,
+  nextDeliveryDay,
+} from '../src/shared/lib/deliverySchedule'
 import { orderDeliveryDate } from '../src/shared/lib/orderDeliveryDate'
 import { clientOrderAmount } from '../src/shared/lib/clientOrderAmount'
 import { canEditClientOrder } from '../src/shared/lib/canEditClientOrder'
 import { returnEligibility } from '../src/entities/orders/returnEligibility'
-import { day } from '../src/shared/lib/day'
+
 import { shiftDate } from '../src/shared/lib/shiftDate'
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 import { DeliveryAddress } from '../src/types/DeliveryAddress'
 import { DeliveryDays } from '../src/types/Settings'
 import { DEFAULT_CLIENT_RETURN_OPTIONS, ReturnOptions } from '../src/types/ReturnResolution'
-import {
-  DEFAULT_EXCHANGE_WINDOW_DAYS,
-  exchangeWindowOpen,
-} from '../src/entities/orders/exchangeWindow'
+import { DEFAULT_EXCHANGE_WINDOW_DAYS, exchangeWindowOpen } from '../src/entities/orders/exchangeWindow'
 
 const deleteRequest = z
   .object({ clientId: z.string().min(1), preserveData: z.boolean().optional() })
@@ -103,6 +104,8 @@ const clientData = z
         exchange: z.boolean().optional(),
         exchangeWindowDays: z.number().int().min(1).max(365).optional(),
         returnOptions: ReturnOptions.optional(),
+        portalCatalogCategories: z.array(z.string()).optional(),
+        portalCatalogProductIds: z.array(z.string()).optional(),
         addresses: z.array(DeliveryAddress).optional(),
       })
       .passthrough()
@@ -146,14 +149,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function customerDocument(row: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(row.seller)) return row
+  const { agent, position, address, phone, company, inn, details } = row.seller
+  return { ...row, seller: { id: 'profile', agent, position, address, phone, company, inn, details } }
+}
+function moscowDay() {
+  return new Date(Date.now() + 10800000).toISOString().slice(0, 10)
+}
+function portalProducts(database?: ClientData) {
+  const categories = database?.client?.portalCatalogCategories
+  const ids = database?.client?.portalCatalogProductIds
+  const products = database?.products ?? []
+  if (categories === undefined && ids === undefined) return products
+  return products.filter((p) => categories?.includes(String(p.category)) || ids?.includes(String(p.id)))
+}
 function validateClientOrderItems(
   database: ClientData,
   items: z.infer<typeof ClientOrderItem>[],
   deliveryDate: string,
 ): ClientOrderValidation {
+  const products = portalProducts(database)
   const amountItems: { price: number; qty: number }[] = []
   for (const item of items) {
-    const product = database.products?.find((candidate) => candidate.id === item.productId)
+    const product = products.find((candidate) => candidate.id === item.productId)
     if (!product || product.active !== true)
       return { valid: false, error: 'Один из товаров больше недоступен', status: 409 }
     if (typeof product.price !== 'number' || !Number.isFinite(product.price) || product.price < 0)
@@ -436,27 +455,58 @@ export function portalService(storage: {
     await serialize(async () => {
       const queue = await readClientOrderQueue()
       const schedule = await readClientOrderSeries()
+      const allowed = new Set(
+        schedule.series.length
+          ? (await readDatabase()).users.flatMap((u) => (u.role === 'user' ? [u.clientId] : []))
+          : [],
+      )
       const expanded = [...queue.requests]
       let changed = false
       const updatedSeries: z.infer<typeof ClientOrderSeries>[] = []
       for (const series of schedule.series) {
+        if (!allowed.has(series.clientId)) {
+          changed = true
+          continue
+        }
         let latest = series
-        while (latest.lastDate < today && latest.lastDate < latest.until) {
-          const database = await readClientDatabase(latest.clientId)
-          if (!database?.client) break
+        const horizon = shiftDate(today, 1)
+        if (latest.lastDate >= horizon || latest.lastDate >= latest.until) {
+          updatedSeries.push(latest)
+          continue
+        }
+        const database = await readClientDatabase(latest.clientId)
+        if (!database?.client) {
+          updatedSeries.push(latest)
+          continue
+        }
+        while (latest.lastDate < horizon && latest.lastDate < latest.until) {
           const configuredDays = database.deliveryDays ?? DEFAULT_DELIVERY_DAYS
           const deliveryDays = latest.weekdays
             ? configuredDays.filter((day) => day !== 0 && day !== 6)
             : configuredDays
           if (!deliveryDays.length) break
           const next = nextDeliveryDay(shiftDate(latest.lastDate, latest.step), deliveryDays)
-          if (next > today || next > latest.until) break
-          if (
-            expanded.some((request) => request.seriesId === latest.id && request.deliveryDate === next)
-          )
+          if (next > latest.until) {
+            latest = { ...latest, lastDate: latest.until }
+            changed = true
             break
+          }
+          if (next > horizon) break
+          if (
+            next < today ||
+            expanded.some((request) => request.seriesId === latest.id && request.deliveryDate === next)
+          ) {
+            latest = { ...latest, lastDate: next }
+            changed = true
+            continue
+          }
           const validation = validateClientOrderItems(database, latest.items, next)
-          if (!validation.valid) break
+          if (!validation.valid) {
+            if (next >= today) break
+            latest = { ...latest, lastDate: next }
+            changed = true
+            continue
+          }
           const generated = ClientOrderRequest.parse({
             id: randomUUID(),
             clientId: latest.clientId,
@@ -557,7 +607,7 @@ export function portalService(storage: {
     }
     if (pathname === '/api/client-orders') {
       if (request.method === 'GET') {
-        await expandClientOrderSeries(day())
+        await expandClientOrderSeries(moscowDay())
         const clientId = url.searchParams.get('clientId')
         const sessionId = url.searchParams.get('sessionId')
         if (clientId || sessionId) {
@@ -620,8 +670,16 @@ export function portalService(storage: {
             return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
           const now = new Date()
           const earliest = orderDeliveryDate(now, database.deliveryDays)
-          const deliveryDate = parsed.data.deliveryDate && parsed.data.deliveryDate > earliest ? parsed.data.deliveryDate : earliest
-          if (deliveryDate < day())
+          const deliveryDate =
+            parsed.data.deliveryDate && parsed.data.deliveryDate > earliest
+              ? parsed.data.deliveryDate
+              : earliest
+          if (parsed.data.repeatUntil && parsed.data.repeatUntil < deliveryDate)
+            return {
+              error: 'Конец повтора раньше первой доступной доставки. Проверьте даты.',
+              status: 409,
+            }
+          if (deliveryDate < moscowDay())
             return { error: 'Дата доставки не может быть раньше текущего дня', status: 409 }
           if (!isDeliveryDay(deliveryDate, database.deliveryDays))
             return { error: 'В выбранный день доставка не осуществляется', status: 409 }
@@ -762,7 +820,9 @@ export function portalService(storage: {
           let requests = queue.requests
           if (following) {
             requests = queue.requests.map((item) =>
-              item.seriesId === seriesId && item.deliveryDate >= deliveryDate
+              item.clientId === updatedRequest.clientId &&
+              item.seriesId === seriesId &&
+              item.deliveryDate >= deliveryDate
                 ? {
                     ...updatedRequest,
                     id: item.id,
@@ -772,10 +832,34 @@ export function portalService(storage: {
                   }
                 : item,
             )
+            const queued = new Set(requests.map((item) => item.id))
+            for (const item of database.orders) {
+              const draft = editableClientOrder.safeParse(item)
+              if (
+                !draft.success ||
+                draft.data.clientId !== updatedRequest.clientId ||
+                draft.data.status !== 'Черновик' ||
+                draft.data.comment !== 'Заявка отправлена клиентом через личный кабинет' ||
+                readRepeat(item)?.seriesId !== seriesId ||
+                draft.data.date < deliveryDate ||
+                queued.has(draft.data.id)
+              )
+                continue
+              const valid = validateClientOrderItems(database, parsed.data.items, draft.data.date)
+              if (!valid.valid) return { error: valid.error, status: valid.status }
+              requests.push(
+                ClientOrderRequest.parse({
+                  ...updatedRequest,
+                  id: draft.data.id,
+                  createdAt: draft.data.created,
+                  deliveryDate: draft.data.date,
+                }),
+              )
+            }
             const schedule = await readClientOrderSeries()
             await writeClientOrderSeries(
               schedule.series.map((series) =>
-                series.id === seriesId
+                series.clientId === updatedRequest.clientId && series.id === seriesId
                   ? {
                       ...series,
                       items: parsed.data.items,
@@ -790,42 +874,6 @@ export function portalService(storage: {
             requests.push(updatedRequest)
           }
           await writeClientOrderQueue(requests)
-          if (orderRecord) {
-            await writeClientDatabase({
-              ...database,
-              orders: database.orders.map((item) => {
-                if (!isRecord(item)) return item
-                const itemRepeat = readRepeat(item)
-                const itemDate = typeof item.date === 'string' ? item.date : ''
-                const rawLines = Array.isArray(item.lines) ? item.lines : []
-                if (
-                  item.id === parsed.data.requestId ||
-                  (following && itemRepeat?.seriesId === seriesId && itemDate >= deliveryDate)
-                ) {
-                  const lines = parsed.data.items
-                    .map((entry) => {
-                      const existing = rawLines
-                        .filter(isRecord)
-                        .find((line) => line.productId === entry.productId)
-                      return existing ? { ...existing, qty: entry.qty } : undefined
-                    })
-                    .filter((line) => !!line) as Record<string, unknown>[]
-                  return {
-                    ...item,
-                    lines,
-                    ...(updatedRequest.deliveryAddress
-                      ? {
-                          buyer: isRecord(item.buyer)
-                            ? { ...item.buyer, address: updatedRequest.deliveryAddress }
-                            : item.buyer,
-                        }
-                      : {}),
-                  }
-                }
-                return item
-              }),
-            })
-          }
           return { request: updatedRequest, status: 200 }
         })
         if ('error' in result) {
@@ -902,12 +950,31 @@ export function portalService(storage: {
             const following = clientDelete.data.scope === 'following' && !!seriesId
             const deletedRequests = following
               ? queue.requests.filter(
-                  (item) => item.seriesId === seriesId && item.deliveryDate >= selectedDate,
+                  (item) =>
+                    item.clientId === clientDelete.data.clientId &&
+                    item.seriesId === seriesId &&
+                    item.deliveryDate >= selectedDate,
                 )
               : pending
                 ? [pending]
                 : []
-            const deletedIds = new Set(deletedRequests.map((item) => item.id))
+            const deletedIds = new Set([
+              clientDelete.data.requestId,
+              ...deletedRequests.map((item) => item.id),
+            ])
+            if (following)
+              for (const item of clientDatabase?.orders ?? []) {
+                const draft = editableClientOrder.safeParse(item)
+                if (
+                  draft.success &&
+                  draft.data.clientId === clientDelete.data.clientId &&
+                  draft.data.status === 'Черновик' &&
+                  draft.data.comment === 'Заявка отправлена клиентом через личный кабинет' &&
+                  readRepeat(item)?.seriesId === seriesId &&
+                  draft.data.date >= selectedDate
+                )
+                  deletedIds.add(draft.data.id)
+              }
             const nextQueue = queue.requests.filter((item) => !deletedIds.has(item.id))
             await writeClientOrderQueue(nextQueue)
             if (deletedIds.size) {
@@ -926,7 +993,7 @@ export function portalService(storage: {
               await writeClientOrderSeries(
                 schedule.series
                   .map((series) =>
-                    series.id === seriesId
+                    series.clientId === clientDelete.data.clientId && series.id === seriesId
                       ? {
                           ...series,
                           until: selectedDate ? shiftDate(selectedDate, -1) : series.until,
@@ -935,11 +1002,6 @@ export function portalService(storage: {
                   )
                   .filter((series) => series.until >= series.lastDate),
               )
-            } else if (seriesId && !following) {
-              // Removing one occurrence keeps the schedule active for its remaining dates.
-            } else if (seriesId) {
-              const schedule = await readClientOrderSeries()
-              await writeClientOrderSeries(schedule.series.filter((series) => series.id !== seriesId))
             }
             if (clientDatabase) {
               await writeClientDatabase({
@@ -1068,8 +1130,7 @@ export function portalService(storage: {
           if (parsed.data.linkedOrderId) {
             const orderQueue = await readClientOrderQueue()
             const linkedRequest = orderQueue.requests.some(
-              (item) =>
-                item.id === parsed.data.linkedOrderId && item.clientId === parsed.data.clientId,
+              (item) => item.id === parsed.data.linkedOrderId && item.clientId === parsed.data.clientId,
             )
             const linkedDraft = database.orders.some(
               (item) =>
@@ -1083,7 +1144,7 @@ export function portalService(storage: {
                 status: 409,
               }
           }
-          const validation = validateClientReturn(database, parsed.data, queue.requests, day())
+          const validation = validateClientReturn(database, parsed.data, queue.requests, moscowDay())
           if (!validation.valid) return { error: validation.error, status: validation.status }
           const request = ClientReturnRequest.parse({
             id: randomUUID(),
@@ -1235,21 +1296,20 @@ export function portalService(storage: {
                         : undefined,
                     exchangeWindowDays:
                       database.client.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS,
-                    returnOptions:
-                      database.client.returnOptions ?? DEFAULT_CLIENT_RETURN_OPTIONS,
+                    returnOptions: database.client.returnOptions ?? DEFAULT_CLIENT_RETURN_OPTIONS,
                   },
                 }
               : {}),
             adminPhone: database?.adminPhone ?? '',
             minimumOrder: database?.minimumOrder ?? 0,
             deliveryDays: database?.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
-            products: database?.products ?? [],
+            products: portalProducts(database),
             orders: (database?.orders ?? []).map((order) => {
               const clientOrder = { ...order }
               delete clientOrder.courier
-              return clientOrder
+              return customerDocument(clientOrder)
             }),
-            returns: database?.returns ?? [],
+            returns: database?.returns.map(customerDocument) ?? [],
             requests: orderQueue.requests.filter((item) => item.clientId === parsed.data.clientId),
             returnRequests: returnQueue.requests.filter(
               (item) => item.clientId === parsed.data.clientId,
@@ -1308,8 +1368,8 @@ export function portalService(storage: {
           parsed.data.orders = previous?.orders ?? []
           parsed.data.returns = previous?.returns ?? []
         }
-        const deleted=new Set(previous?.orders.filter(o=>o.invoiceDeleted).map(o=>o.id))
-        for(const order of parsed.data.orders) if(deleted.has(order.id)) order.invoiceDeleted=true
+        const deleted = new Set(previous?.orders.filter((o) => o.invoiceDeleted).map((o) => o.id))
+        for (const order of parsed.data.orders) if (deleted.has(order.id)) order.invoiceDeleted = true
         await writeClientDatabase(parsed.data)
         if (!account && clientAccount) {
           const users = database.users.filter(
@@ -1438,6 +1498,17 @@ export function portalService(storage: {
           await writeDatabase({ ...database, users, revokedLogins: [...revokedLogins] })
         }
         const orderQueue = await readClientOrderQueue()
+        const schedule = await readClientOrderSeries()
+        const remainingSeries = schedule.series.filter((s) => s.clientId !== parsed.data.clientId)
+        if (remainingSeries.length !== schedule.series.length)
+          await writeClientOrderSeries(remainingSeries)
+        if (!parsed.data.preserveData) {
+          const queue = await readClientReturnQueue()
+          if (queue.requests.some((r) => r.clientId === parsed.data.clientId))
+            await writeClientReturnQueue(
+              queue.requests.filter((r) => r.clientId !== parsed.data.clientId),
+            )
+        }
         const removedRequests = orderQueue.requests.filter(
           (request) => request.clientId === parsed.data.clientId,
         )
@@ -1457,7 +1528,14 @@ export function portalService(storage: {
         }
         try {
           if (parsed.data.preserveData && clientDatabase) {
-            const retained = { ...clientDatabase }
+            const retained = {
+              ...clientDatabase,
+              orders: clientDatabase.orders.filter(
+                (order) =>
+                  order.status !== 'Черновик' ||
+                  order.comment !== 'Заявка отправлена клиентом через личный кабинет',
+              ),
+            }
             delete retained.account
             await writeClientDatabase(retained)
           } else {

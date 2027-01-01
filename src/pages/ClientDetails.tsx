@@ -1,3 +1,4 @@
+import { ClientSourceDetails } from '@/features/clients/ClientSourceDetails'
 import { income } from '@/entities/metrics/income'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
@@ -12,13 +13,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
 import { Empty } from '@/shared/ui/Empty'
-import {
-  Save,
-  Edit3,
-  FileText,
-  Undo2,
-  KeyRound,
-} from 'lucide-react'
+import { Save, Edit3, FileText, Undo2, KeyRound } from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
 import { makePeriod } from '@/shared/lib/makePeriod'
@@ -119,6 +114,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
         />
         {tab === 'Контакты' && (
           <>
+            {c.source && <ClientSourceDetails source={c.source} />}
             <div className="customerInfo">
               {c.photo && <ZoomImage src={c.photo} alt="Фасад" className="facade" />}
               <dl className="facts">
@@ -247,11 +243,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                 title={hasPortalAccess ? 'Настроить доступ клиента' : 'Создать логин и пароль'}
                 onClick={() => {
                   if (hasPortalAccess) setCatalogAccessOpen(true)
-                  else
-                    void task(
-                      () => generateClientCredentials(c.id),
-                      'Данные доступа созданы',
-                    )
+                  else void task(() => generateClientCredentials(c.id), 'Данные доступа созданы')
                 }}
               >
                 {hasPortalAccess ? <Edit3 /> : <KeyRound />}
@@ -346,9 +338,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                     cancellationReason={o.cancellationReason}
                     repeat={o.repeat}
                     payment={
-                      paymentStatus === 'Частично оплачена'
-                        ? { remaining: remainingAmount }
-                        : undefined
+                      paymentStatus === 'Частично оплачена' ? { remaining: remainingAmount } : undefined
                     }
                   >
                     {!!attachedReturns.length && (
@@ -386,11 +376,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
         </>
       )}
       {catalogAccessOpen && hasPortalAccess && (
-        <ClientAccessDialog
-          client={c}
-          products={products}
-          close={() => setCatalogAccessOpen(false)}
-        />
+        <ClientAccessDialog client={c} products={products} close={() => setCatalogAccessOpen(false)} />
       )}
     </div>
   )

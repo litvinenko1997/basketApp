@@ -133,3 +133,127 @@ test('Перенос в приватный GitHub, повтор запроса, 
   expect(JSON.stringify([...blobs.values()])).not.toContain(token)
   db.close()
 })
+
+test('Личный каталог и повторы по Москве работают без открытой админки до отзыва доступа', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date('2027-01-04T14:00:00Z'))
+    let alarm = 0
+    const db = new DatabaseSync(':memory:')
+    const ctx = {
+      storage: {
+        async setAlarm(time: number) {
+          alarm = time
+        },
+        sql: {
+          databaseSize: 0,
+          exec(query: string, ...args: (string | number)[]) {
+            return db.prepare(query).all(...args) as Record<string, string>[]
+          },
+        },
+        transactionSync(run: () => void) {
+          run()
+        },
+      },
+      getWebSockets: () => [],
+      acceptWebSocket() {},
+    }
+    let portal: Portal
+    const env = {
+      ORIGIN: 'https://test.example',
+      ADMIN_KEY: 'x'.repeat(64),
+      PORTAL_VAULT_KEY: 'a'.repeat(64),
+      LOGIN_LIMIT: { limit: async () => ({ success: true }) },
+      PORTAL: { idFromName: () => '', get: () => portal },
+    }
+    portal = new Portal(ctx, env)
+    const call = async (path: string, method: string, body?: object, admin = false, nonce = '') =>
+      api.fetch(
+        new Request('https://api.example/api/' + path, {
+          method,
+          headers: {
+            Origin: env.ORIGIN,
+            Authorization: admin ? 'Bearer ' + env.ADMIN_KEY : '',
+            'Idempotency-Key': nonce,
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        }),
+        env,
+      )
+    const account = {
+      clientId: 'test',
+      role: 'user',
+      sessionId: crypto.randomUUID(),
+      password: '123456789',
+      login: 'client123',
+      createdAt: new Date().toISOString(),
+    }
+    const client = {
+      id: 'test',
+      name: 'test',
+      contact: '',
+      address: '',
+      outlet: '',
+      kind: '',
+      phone: '',
+    }
+    expect((await call('users', 'PUT', account, true)).ok).toBe(true)
+    expect(
+      (
+        await call(
+          'publish',
+          'PUT',
+          {
+            clientId: 'test',
+            client: { ...client, portalCatalogProductIds: ['p'] },
+            account,
+            orders: [],
+            returns: [],
+            products: [
+              { id: 'hidden', pack: 1, price: 20, active: true },
+              { id: 'p', pack: 1, price: 20, active: true },
+            ],
+          },
+          true,
+        )
+      ).ok,
+    ).toBe(true)
+
+    const session = { clientId: 'test', sessionId: account.sessionId }
+    const hidden = await call('client-orders', 'POST', {
+      ...session,
+      items: [{ productId: 'hidden', qty: 1 }],
+    })
+    expect(hidden.status).toBe(409)
+    const order = await call('client-orders', 'POST', {
+      ...session,
+      items: [{ productId: 'p', qty: 1 }],
+      repeatStep: 1,
+      repeatUntil: '2027-01-12',
+    })
+    expect(order.status).toBe(201)
+    expect(new Date(alarm).toISOString()).toBe('2027-01-04T21:00:00.000Z')
+    vi.setSystemTime(alarm + 100)
+    portal = new Portal(ctx, env)
+    await portal.alarm()
+    const queue = () =>
+      JSON.parse(
+        String(db.prepare("SELECT data FROM files WHERE name='client-order-requests.json'").get()?.data),
+      ).requests
+    expect(queue().map((r: { deliveryDate: string }) => r.deliveryDate)).toEqual([
+      '2027-01-05',
+      '2027-01-06',
+    ])
+    await call('client-orders', 'GET', undefined, true)
+    expect(queue()).toHaveLength(2)
+    expect((await call('users', 'DELETE', { clientId: 'test', preserveData: true }, true)).status).toBe(
+      200,
+    )
+    vi.setSystemTime(new Date('2027-01-08T10:00:00Z'))
+    await call('client-orders', 'GET', undefined, true)
+    expect(queue()).toHaveLength(0)
+    db.close()
+  } finally {
+    vi.useRealTimers()
+  }
+})

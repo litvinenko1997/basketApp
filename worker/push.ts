@@ -227,6 +227,16 @@ export class Push {
     }
     return visitQueue(plan.clients, plan.orders, date)
   }
+  seriesDue() {
+    const at = Number(this.get('seriesAlarm'))
+    return at > 0 && at <= Date.now()
+  }
+  async scheduleSeries(active: boolean) {
+    const next = active ? Date.parse(local(Date.now()).slice(0, 10) + 'T00:00:00+03:00') + 86400000 : 0
+    if (this.get('seriesAlarm') === String(next)) return
+    this.set('seriesAlarm', String(next))
+    await this.schedule()
+  }
   private async schedule() {
     const now = Date.now(),
       date = local(now).slice(0, 10)
@@ -243,6 +253,8 @@ export class Push {
         if (at > tick && at > now - 60000) next = Math.min(next, at)
       }
     }
+    const series = Number(this.get('seriesAlarm'))
+    if (series > 0) next = Math.min(next, series)
     if (Number.isFinite(next)) await this.storage.setAlarm?.(Math.max(now + 100, next))
   }
   async alarm(covered: () => Promise<Map<string, Set<string>>>) {
