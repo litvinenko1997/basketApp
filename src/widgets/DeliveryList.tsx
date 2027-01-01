@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState, useRef, useEffect } from 'react'
 import { Route, LocateFixed, RotateCcw } from 'lucide-react'
 import type { Order } from '@/types/Order'
@@ -13,17 +14,20 @@ export function DeliveryList({
   date,
   rows,
   deliveries,
+  routeTools,
   showMap,
   closeMap,
 }: {
   date: string
   rows: Order[]
   deliveries: ReturnType<typeof deliveryStops>
+  routeTools: HTMLSpanElement | null
   showMap: boolean
   closeMap: () => void
 }) {
   const { stops, keys } = deliveries
   const [route, setRoute] = useState(() => visitPlans(date)),
+    [expanded, setExpanded] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [manual, setManual] = useState(false)
@@ -44,6 +48,7 @@ export function DeliveryList({
       setManual(false)
       const next = start ? planVisits(start, current.current) : []
       setRoute(next)
+      setExpanded(false)
       try {
         visitPlans(date, next)
       } catch {
@@ -55,6 +60,7 @@ export function DeliveryList({
   const planned = route.length > 0
   const missing = keys.size - stops.reduce((n, s) => n + s.orders.length, 0)
   const unplanned = stops.filter((s) => !positions.has(s.gps)).length
+  const needsRoute = !planned || unplanned > 0
   const ranks = new Map(
     Array.from(keys, ([id, gps]) => [
       id,
@@ -66,7 +72,24 @@ export function DeliveryList({
     : rows
   return (
     <>
-      {keys.size > 0 && (
+      {keys.size > 0 &&
+        !needsRoute &&
+        routeTools &&
+        createPortal(
+          <button
+            type="button"
+            className={'icon shortAction' + (expanded ? ' tint' : '')}
+            aria-label="Настроить маршрут"
+            title="Настроить маршрут"
+            aria-expanded={expanded}
+            disabled={busy}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <Route />
+          </button>,
+          routeTools,
+        )}
+      {keys.size > 0 && (needsRoute || expanded) && (
         <div className="deliveryPlan" aria-label="Доставки за выбранный день">
           <div className="row spread wrap">
             <strong>

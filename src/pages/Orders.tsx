@@ -30,6 +30,7 @@ export function Orders() {
     [status, filter] = useState(''),
     [date, set] = useState<string>(),
     [tab, switchTo] = useState('В работе')
+  const [routeTools, setRouteTools] = useState<HTMLSpanElement | null>(null)
   const [mapDate, setMapDate] = useState('')
   const d = date ?? today
   const tomorrow = shiftDate(today, 1)
@@ -65,7 +66,11 @@ export function Orders() {
   return (
     <div className="stack ordersPage">
       <div className="row wrap toolbar slimTools">
-        <Search value={q} change={search} placeholder="Поиск заявок" />
+        <Search
+          value={q}
+          change={search}
+          placeholder={deliveries.keys.size ? 'Поиск' : 'Поиск заявок'}
+        />
         <div className="ordersToolbarButtons">
           <div
             className={'auto ordersStatusFilter' + (status ? ' active' : '')}
@@ -97,6 +102,7 @@ export function Orders() {
                 <MapIcon />
               </button>
             )}
+            <span style={{ display: 'contents' }} ref={setRouteTools} />
             {!!(productionOrders.length || pending.length) && (
               <ProductionActions key={d} date={d} orders={productionOrders} blocked={!!pending.length} />
             )}
@@ -222,6 +228,7 @@ export function Orders() {
             rows={rows}
             date={d}
             deliveries={deliveries}
+            routeTools={routeTools}
             showMap={mapDate === d}
             closeMap={() => setMapDate('')}
           />
