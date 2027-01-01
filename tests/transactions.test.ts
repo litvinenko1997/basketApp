@@ -3,6 +3,8 @@ import { allocateCredits } from '@/entities/orders/allocateCredits'
 import { transferred } from '@/entities/orders/transferred'
 import { balance } from '@/entities/orders/balance'
 import { buildReport } from '@/entities/analytics/buildReport'
+import { clientInvoiceList } from '@/entities/orders/clientInvoiceList'
+import { orderCardStatus } from '@/entities/orders/orderCardStatus'
 import { analyticsScope } from '@/entities/analytics/analyticsScope'
 import { emptyFilters } from '@/entities/analytics/emptyFilters'
 import { reportViews } from '@/entities/analytics/reportViews'
@@ -101,6 +103,24 @@ test('Артикул товара может отсутствовать', () => 
     manufacturer: '',
   })
   expect(withoutSku.sku).toBe('')
+})
+test('Отменённые накладные видны в карточке клиента и фильтруются по дате плана', () => {
+  const cancelled = Order.parse({
+    ...order,
+    status: 'Отменён',
+    shippedOn: null,
+    date: day(),
+  })
+  const period = makePeriod('Сегодня', day())
+  expect(orderCardStatus(cancelled)).toBe('Отменена')
+  expect(clientInvoiceList([cancelled], [], order.clientId, period, 'Все')).toEqual([cancelled])
+  expect(clientInvoiceList([cancelled], [], order.clientId, period, 'Отменённые')).toEqual([
+    cancelled,
+  ])
+  expect(clientInvoiceList([cancelled], [], order.clientId, period, 'Оплаченные')).toEqual([])
+  expect(
+    clientInvoiceList([cancelled], [], order.clientId, makePeriod('7 дней', day(-30)), 'Все'),
+  ).toEqual([])
 })
 test('Возврат исключает другого клиента, чужую накладную, подмену, повторы и превышение', () => {
   const original = prepareReturn(record, [], [order], [product])
@@ -480,6 +500,34 @@ test('Оплаченная поставка, зачёт в следующих н
   expect(scope.current.debt).toBe(0)
   expect(scope.current.credit).toBe(30)
   expect(scope.payments.map((e) => e.amount).sort((a, b) => a - b)).toEqual([150, 180, 400])
+  const overview = buildReport('Обзор', 'Динамика', scope)
+  expect(overview.columns[5][0]).toBe('Возвраты')
+  expect(overview.columns.every(([name]) => name.length <= 24)).toBe(true)
+  expect(sum(overview.rows.map((row) => Number(row.values[5])))).toBe(scope.refunds.length)
+  expect(
+    overview.rows.every((row) =>
+      row.values.some(
+        (value) => (typeof value === 'number' && value !== 0) || (typeof value === 'string' && value),
+      ),
+    ),
+  ).toBe(true)
+  const cancelledOrder = Order.parse({
+    ...order,
+    id: 'cancelled-overview',
+    number: 'cancelled-overview',
+    clientId: '2',
+    date: day(),
+    shippedOn: null,
+    status: 'Отменён',
+  })
+  const cancelledScope = analyticsScope(
+    { ...data, orders: [...data.orders, cancelledOrder] },
+    makePeriod('Сегодня', day()),
+    { ...emptyFilters, clientId: '2' },
+  )
+  const cancelledReport = buildReport('Обзор', 'Динамика', cancelledScope)
+  const cancelledColumn = cancelledReport.columns.findIndex(([name]) => name.includes('Отменено'))
+  expect(sum(cancelledReport.rows.map((row) => Number(row.values[cancelledColumn])))).toBe(1)
   for (const tab of Object.keys(reportViews) as AnalyticsTab[])
     for (const view of reportViews[tab]) {
       const r = buildReport(tab, view, scope)

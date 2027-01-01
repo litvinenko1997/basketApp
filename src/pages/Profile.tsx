@@ -32,7 +32,12 @@ export function Profile({ anchor }: { anchor?: string }) {
         <section className="panel stack">
           <div className="row spread">
             <h2>От кого накладная</h2>
-            <button className="icon danger" title="Выйти" aria-label="Выйти" onClick={signOut}>
+            <button
+              className="icon danger"
+              title="Выйти"
+              aria-label="Выйти"
+              onClick={() => void signOut()}
+            >
               <LogOut />
             </button>
           </div>

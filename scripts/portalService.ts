@@ -493,15 +493,27 @@ export function portalService(storage: {
     const pathname = url.pathname
     if (pathname === '/api/login') {
       const credentials = LoginCredentials.safeParse(await readBody(request))
+      const database = credentials.success ? await readDatabase() : undefined
+      if (
+        credentials.success &&
+        database?.revokedLogins?.includes(credentials.data.login.toLowerCase())
+      ) {
+        send(response, 401, { error: 'Доступ клиента отозван' })
+        return
+      }
       const user =
         credentials.success &&
-        (await readDatabase()).users.find(
+        database?.users.find(
           (item) =>
             item.role === 'user' &&
             item.login === credentials.data.login &&
             item.password === credentials.data.password,
         )
-      if (!user || user.role !== 'user' || !user.sessionId) {
+      if (user && user.role === 'user' && !user.sessionId) {
+        send(response, 401, { error: 'Доступ клиента отозван' })
+        return
+      }
+      if (!user || user.role !== 'user') {
         send(response, 401, { error: 'Неверный логин или пароль' })
         return
       }
@@ -1120,6 +1132,8 @@ export function portalService(storage: {
                     contact: database.client.contact,
                     phone: database.client.phone,
                     kind: database.client.kind,
+                    portalCatalogCategories: database.client.portalCatalogCategories,
+                    portalCatalogProductIds: database.client.portalCatalogProductIds,
                     exchange:
                       typeof database.client.exchange === 'boolean'
                         ? database.client.exchange
@@ -1199,7 +1213,13 @@ export function portalService(storage: {
           )
           users.push(clientAccount)
           try {
-            await writeDatabase({ users })
+            await writeDatabase({
+              ...database,
+              users,
+              revokedLogins: (database.revokedLogins ?? []).filter(
+                (login) => login !== clientAccount.login.toLowerCase(),
+              ),
+            })
           } catch (error) {
             if (previous) await writeClientDatabase(previous)
             else await deleteClientFile(parsed.data.clientId)
@@ -1247,6 +1267,10 @@ export function portalService(storage: {
           )
         )
           return undefined
+        const previousAccount = database.users.find(
+          (user): user is ClientAccount =>
+            user.role === 'user' && user.clientId === parsed.data.clientId,
+        )
         const previousClientDatabase = await readClientDatabase(parsed.data.clientId)
         const clientDatabase =
           previousClientDatabase ??
@@ -1261,8 +1285,12 @@ export function portalService(storage: {
           (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
         )
         users.push(parsed.data)
+        const revokedLogins = new Set(database.revokedLogins ?? [])
+        if (previousAccount && previousAccount.login !== parsed.data.login)
+          revokedLogins.add(previousAccount.login.toLowerCase())
+        revokedLogins.delete(parsed.data.login.toLowerCase())
         try {
-          await writeDatabase({ users })
+          await writeDatabase({ ...database, users, revokedLogins: [...revokedLogins] })
         } catch (error) {
           if (previousClientDatabase) await writeClientDatabase(previousClientDatabase)
           else await deleteClientFile(parsed.data.clientId)
@@ -1293,10 +1321,18 @@ export function portalService(storage: {
       const removed = await serialize(async () => {
         const database = await readDatabase()
         const clientDatabase = await readClientDatabase(parsed.data.clientId)
+        const removedAccount = database.users.find(
+          (user): user is ClientAccount =>
+            user.role === 'user' && user.clientId === parsed.data.clientId,
+        )
         const users = database.users.filter(
           (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
         )
-        if (users.length !== database.users.length) await writeDatabase({ users })
+        if (removedAccount) {
+          const revokedLogins = new Set(database.revokedLogins ?? [])
+          revokedLogins.add(removedAccount.login.toLowerCase())
+          await writeDatabase({ ...database, users, revokedLogins: [...revokedLogins] })
+        }
         const orderQueue = await readClientOrderQueue()
         const removedRequests = orderQueue.requests.filter(
           (request) => request.clientId === parsed.data.clientId,

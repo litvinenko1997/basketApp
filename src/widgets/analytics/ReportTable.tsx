@@ -4,13 +4,16 @@ import type { Period } from '@/types/Period'
 import type { ReactNode } from 'react'
 import { Search } from '@/shared/ui/Search'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { matches } from '@/shared/lib/matches'
 import { reportValue } from '@/entities/analytics/reportValue'
 import { exportReport } from '@/features/analytics/exportReport'
-import { Download, ChevronRight, ChevronLeft, ArrowUpDown } from 'lucide-react'
+import { Download, ChevronRight, ChevronLeft, ArrowUpDown, Eye, ExternalLink } from 'lucide-react'
 import { sum } from '@/shared/lib/sum'
 import { Empty } from '@/shared/ui/Empty'
+import { Modal } from '@/shared/ui/Modal'
+import { task } from '@/shared/lib/task'
+import { download } from '@/shared/lib/download'
 export function ReportTable({
   report: r,
   period,
@@ -29,7 +32,9 @@ export function ReportTable({
   const [q, query] = useState(''),
     [group, filter] = useState(''),
     [order, sort] = useState<{ index: number; desc: boolean }>(),
-    [page, move] = useState(0)
+    [page, move] = useState(0),
+    [pdf, setPdf] = useState<File>(),
+    [pdfUrl, setPdfUrl] = useState('')
   const base = r.trend ? r.rows.filter((row) => row.links.length) : r.rows
   const groups = [...new Set(base.map((row) => row.group ?? '').filter(Boolean))]
   const rows = base.filter(
@@ -51,21 +56,43 @@ export function ReportTable({
   const last = Math.max(0, Math.ceil(rows.length / 25) - 1),
     current = Math.min(last, page)
   const visibleRows = rows.slice(current * 25, current * 25 + 25)
+  useEffect(() => {
+    if (!pdf) return
+    const url = URL.createObjectURL(pdf)
+    setPdfUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [pdf])
   return (
     <section className="panel resultsPanel">
       <div className="row spread wrap">
         <h2>
           {r.trend ? 'Операции' : r.title} · {rows.length}
         </h2>
-        <button
-          className="tint"
-          disabled={!rows.length}
-          onClick={() => exportReport(r, rows, period)}
-          title="Выгрузить строки с учётом фильтров"
-        >
-          <Download />
-          CSV
-        </button>
+        <div className="row">
+          <button
+            className="icon tint"
+            disabled={!rows.length}
+            onClick={() => exportReport(r, rows, period)}
+            title="Скачать таблицу в Excel"
+            aria-label="Скачать таблицу в Excel"
+          >
+            <Download />
+          </button>
+          <button
+            className="icon tint"
+            disabled={!rows.length}
+            onClick={() =>
+              void task(async () => {
+                const { buildReportPdf } = await import('@/features/analytics/buildReportPdf')
+                setPdf(await buildReportPdf(r, rows, period))
+              })
+            }
+            title="Просмотреть таблицу в PDF"
+            aria-label="Просмотреть таблицу в PDF"
+          >
+            <Eye />
+          </button>
+        </div>
       </div>
       <div className="row wrap resultTools">
         <Search
@@ -89,11 +116,6 @@ export function ReportTable({
           />
         )}
       </div>
-      {r.columns.length > 3 && (
-        <small className="tableScrollHint">
-          Прокручивайте таблицу по горизонтали — название товара закреплено
-        </small>
-      )}
       {rows.length ? (
         <div className="resultScroll" tabIndex={0} role="region" aria-label="Подробная таблица">
           <table>
@@ -141,9 +163,7 @@ export function ReportTable({
                       {reportValue(row.values[i], c)}
                     </td>
                   ))}
-                  {rowAction && (
-                    <td onClick={(event) => event.stopPropagation()}>{rowAction(row)}</td>
-                  )}
+                  {rowAction && <td onClick={(event) => event.stopPropagation()}>{rowAction(row)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -188,6 +208,37 @@ export function ReportTable({
             <ChevronRight />
           </button>
         </div>
+      )}
+      {pdf && pdfUrl && (
+        <Modal
+          title={pdf.name}
+          close={() => {
+            setPdf(undefined)
+            setPdfUrl('')
+          }}
+        >
+          <div className="row">
+            <a
+              className="icon"
+              href={pdfUrl}
+              target="_blank"
+              rel="noreferrer"
+              title="Открыть PDF отдельно"
+              aria-label="Открыть PDF отдельно"
+            >
+              <ExternalLink />
+            </a>
+            <button
+              className="icon"
+              onClick={() => download(pdf, pdf.name)}
+              title="Скачать PDF"
+              aria-label="Скачать PDF"
+            >
+              <Download />
+            </button>
+          </div>
+          <iframe title={pdf.name} src={pdfUrl} />
+        </Modal>
       )}
     </section>
   )

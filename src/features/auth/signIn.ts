@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { passwordDigest } from '@/features/auth/passwordDigest'
 import { getDevice } from '@/shared/db/getDevice'
 import { updateDevice } from '@/shared/db/updateDevice'
-import { ClientAccount, LoginCredentials, adminLogin } from '@/types/UserAccount'
+import { ClientAccount, LoginCredentials, UserDatabase, adminLogin } from '@/types/UserAccount'
 import { getUserAccounts } from '@/features/clients/getUserAccounts'
+import { requestLocalUsers } from '@/features/clients/requestLocalUsers'
 import { removeAuthWhitespace } from './removeAuthWhitespace'
 import { createClientSession } from './clientSession'
 
@@ -42,19 +43,13 @@ export async function signIn(form: HTMLFormElement) {
       'user:' + encodeURIComponent(identity.clientId) + ':' + identity.sessionId,
     )
   } else {
-    const accounts = await getUserAccounts()
-    if (login !== adminLogin && !accounts.some((user) => user.role === 'user'))
-      throw Error(
-        'В базе нет клиентских учётных записей. Попросите администратора создать доступ и опубликовать базу.',
-      )
-    const account = accounts.find(
+    const database = UserDatabase.parse(await requestLocalUsers('GET'))
+    if (database.revokedLogins?.includes(login.toLowerCase())) throw Error('Доступ клиента отозван')
+    const account = database.users.find(
       (user): user is ClientAccount =>
         user.role === 'user' && user.login === login && user.password === password,
     )
-    if (!account)
-      throw Error(
-        'Неверный логин или пароль. Если данные взяты из карточки клиента, синхронизируйте доступ с JSON-базой в админке и попробуйте снова.',
-      )
+    if (!account) throw Error('Неверный логин или пароль')
     localStorage.setItem('basket.session', createClientSession(account))
   }
   window.dispatchEvent(new Event('basket:auth'))

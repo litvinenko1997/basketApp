@@ -133,7 +133,6 @@ export function ClientSales({
         </div>
       )}
       {view !== 'Покупки' && <ReportStats stats={report.stats} />}
-      {view !== 'Покупки' && <small>{report.explanation}</small>}
       <ReportTable
         key={view + showHidden + period.from + period.to}
         report={report}

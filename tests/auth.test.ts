@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test, vi } from 'vitest'
 import { signIn } from '@/features/auth/signIn'
+import { signOut } from '@/features/auth/signOut'
 import { changePassword } from '@/features/auth/changePassword'
 import { passwordDigest } from '@/features/auth/passwordDigest'
 import { getDevice } from '@/shared/db/getDevice'
@@ -51,7 +52,7 @@ test('вход пользователя-клиента открывает пол
   expect(dispatchEvent).toHaveBeenCalledWith(expect.any(Event))
 })
 
-test('отклоняет вход, если учётную запись клиента отозвали', async () => {
+test('сообщает об ошибке логина, если клиентской учётной записи нет в базе', async () => {
   const setItem = vi.fn()
   vi.stubGlobal(
     'FormData',
@@ -66,8 +67,40 @@ test('отклоняет вход, если учётную запись клие
     Response.json({ users: [{ login: 'litvinenko_n.v@mail.ru', role: 'admin' }] }),
   )
 
-  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('В базе нет клиентских учётных записей')
+  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('Неверный логин или пароль')
   expect(setItem).not.toHaveBeenCalled()
+})
+
+test('сообщает, если доступ клиента отозван', async () => {
+  vi.stubGlobal(
+    'FormData',
+    class {
+      get(name: string) {
+        return name === 'login' ? 'clientlogin123' : name === 'password' ? '12345678' : null
+      }
+    },
+  )
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      users: [{ login: 'litvinenko_n.v@mail.ru', role: 'admin' }],
+      revokedLogins: ['clientlogin123'],
+    }),
+  )
+
+  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('Доступ клиента отозван')
+})
+
+test('сохраняет сообщение об отзыве доступа перед возвратом ко входу', async () => {
+  const setNotice = vi.fn(),
+    reload = vi.fn()
+  vi.stubGlobal('localStorage', { getItem: () => null, removeItem: vi.fn() })
+  vi.stubGlobal('sessionStorage', { setItem: setNotice })
+  vi.stubGlobal('location', { hash: '#/catalog', reload })
+
+  await signOut('Доступ клиента отозван')
+
+  expect(setNotice).toHaveBeenCalledWith('basket.authNotice', 'Доступ клиента отозван')
+  expect(reload).toHaveBeenCalledOnce()
 })
 
 test('вход клиента получает только свою сессию', async () => {

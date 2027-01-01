@@ -154,30 +154,23 @@ test('Возвраты автоматически связываются с по
   await page.setViewportSize({ width: 320, height: 844 })
   const invoice = page.locator('.clientInvoice').first()
   const invoiceBox = await invoice.boundingBox()
-  const invoiceMetaBox = await invoice.locator('.clientInvoiceMeta').boundingBox()
-  const invoiceTitleBox = await invoice.locator('.clientInvoiceTitle').boundingBox()
-  const invoiceDateBox = await invoice.locator('.clientInvoiceFooter > small').boundingBox()
-  const invoiceAmountBox = await invoice.locator('.clientInvoiceFooterMeta > strong').boundingBox()
+  const invoiceMetaBox = await invoice.locator('.clientOrderCardStatus').boundingBox()
+  const invoiceTitleBox = await invoice.locator('.clientInvoiceTitle h3').boundingBox()
+  const invoiceDateBox = await invoice
+    .locator('.clientOrderCardInformation > small')
+    .first()
+    .boundingBox()
+  const invoiceAmountBox = await invoice.locator('.clientOrderCardStatus > b').boundingBox()
   expect(
     invoiceBox && invoiceMetaBox && invoiceTitleBox && invoiceDateBox && invoiceAmountBox,
   ).toBeTruthy()
   expect(invoiceMetaBox!.x + invoiceMetaBox!.width).toBeLessThanOrEqual(
     invoiceBox!.x + invoiceBox!.width + 1,
   )
-  expect(
-    Math.abs(
-      invoiceTitleBox!.y +
-        invoiceTitleBox!.height / 2 -
-        (invoiceMetaBox!.y + invoiceMetaBox!.height / 2),
-    ),
-  ).toBeLessThanOrEqual(1)
-  expect(
-    Math.abs(
-      invoiceDateBox!.y +
-        invoiceDateBox!.height / 2 -
-        (invoiceAmountBox!.y + invoiceAmountBox!.height / 2),
-    ),
-  ).toBeLessThanOrEqual(1)
+  expect(invoiceDateBox!.x).toBeGreaterThanOrEqual(invoiceBox!.x)
+  expect(invoiceAmountBox!.x + invoiceAmountBox!.width).toBeLessThanOrEqual(
+    invoiceBox!.x + invoiceBox!.width + 1,
+  )
   await expect(page.locator('.clientInvoice .tag').first()).toHaveText('Оплачена')
   await expect(page.getByRole('button', { name: 'Открыть PDF' }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Скачать PDF' }).first()).toBeVisible()

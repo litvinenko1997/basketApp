@@ -156,12 +156,6 @@ export function Analytics() {
       )}
       <ReportStats stats={report.stats} />
       {report.trend && <ReportTrend key={'chart' + key} report={report} open={select} />}
-      <small className="reportDescription">
-        {report.explanation}{' '}
-        {tab === 'Обзор' &&
-          scope.previous &&
-          'Сравнение с ' + shortDate(scope.previous.from) + ' – ' + shortDate(scope.previous.to) + '.'}
-      </small>
       <ReportTable key={'table' + key} report={report} period={period} open={select} />
       {selected && <ReportDetails row={selected} report={report} close={() => select(undefined)} />}
     </div>

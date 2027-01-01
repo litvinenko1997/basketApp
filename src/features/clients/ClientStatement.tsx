@@ -37,13 +37,13 @@ export function ClientStatement({
         Акт сверки
       </button>
       {data && (
-        <Modal title="Акт сверки" close={() => show(false)}>
+        <Modal title="Акт сверки" close={() => show(false)} className="clientStatementDialog">
           <div className="stack reconcile">
-            <b>
+            <b className="reconcileClient">
               {client.name} · {client.address}
             </b>
             <PeriodPicker all value={period} change={change} />
-            <div className="stats">
+            <div className="stats reconcileStats">
               {['На начало', 'Дебет', 'Кредит', 'На конец'].map((t, i) => (
                 <div key={t}>
                   <small>{t}</small>
@@ -51,7 +51,7 @@ export function ClientStatement({
                 </div>
               ))}
             </div>
-            <div className="notice row spread wrap">
+            <div className="notice reconcileBalance">
               <strong>
                 {balanceLabel(data.closing)} · {money(Math.abs(data.closing))}
               </strong>
@@ -67,7 +67,7 @@ export function ClientStatement({
                 Сохранить акт в PDF
               </button>
             </div>
-            <small>
+            <small className="reconcileHint">
               Плюс увеличивает долг покупателя, минус уменьшает. Взаимозачёты между накладными не меняют
               общий баланс. При повторном сохранении акт за этот период обновится.
             </small>

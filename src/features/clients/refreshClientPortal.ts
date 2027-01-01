@@ -20,7 +20,7 @@ export async function refreshClientPortal(
     if (!active.current) return
     if (typeof valid !== 'boolean') throw Error('Не удалось проверить доступ клиента')
     if (!valid) {
-      signOut()
+      signOut('Доступ клиента отозван')
       return
     }
     if (includeHistory) {
@@ -33,7 +33,7 @@ export async function refreshClientPortal(
     setError('')
   } catch (error) {
     if (active.current && error instanceof Error && error.message === 'Доступ клиента отозван') {
-      signOut()
+      signOut('Доступ клиента отозван')
       return
     }
     if (active.current) {

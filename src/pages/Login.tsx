@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, Eye, EyeOff, UserRound, LockKeyhole, CloudOff } from 'lucide-react'
 import { getDevice } from '@/shared/db/getDevice'
@@ -9,6 +9,14 @@ import { Brand } from '@/shared/ui/Brand'
 export function Login() {
   const device = useLiveQuery(getDevice, [])
   const [visible, toggle] = useState(false)
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    const message = sessionStorage.getItem('basket.authNotice')
+    if (message) {
+      sessionStorage.removeItem('basket.authNotice')
+      setNotice(message)
+    }
+  }, [])
   return (
     <main className="login">
       <div className="showcase">
@@ -41,6 +49,11 @@ export function Login() {
               <h1>Вход в basket</h1>
               <p>Войдите в свой рабочий кабинет</p>
             </div>
+            {notice && (
+              <div className="notice connectionStatus danger loginNotice" role="alert">
+                {notice}
+              </div>
+            )}
             <label>
               Логин
               <div className="inputIcon">

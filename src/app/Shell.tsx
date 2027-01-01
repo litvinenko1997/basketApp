@@ -50,6 +50,8 @@ export function Shell() {
   const [route, query = ''] = hash.replace(/^#\/?/, '').split('?')
   const [section, id, param, pathDelivery] = route.split('/')
   const delivery = pathDelivery || new URLSearchParams(query).get('date') || undefined
+  const routeKey =
+    section === 'clients' && id && id !== 'new' && id !== 'edit' ? 'client:' + id : hash
   const active = navigation.find((n) => n.key === section) ?? navigation[0]
   const title = id
     ? ((
@@ -127,6 +129,12 @@ export function Shell() {
                 className="icon"
                 aria-label="Назад"
                 href={'#/' + section + (id === 'edit' && param ? '/' + param : '')}
+                onClick={(event) => {
+                  if (window.history.length > 1) {
+                    event.preventDefault()
+                    window.history.back()
+                  }
+                }}
               >
                 <ChevronLeft />
               </a>
@@ -170,7 +178,7 @@ export function Shell() {
           </div>
         </header>
         <div className="content">
-          <Router key={hash} section={active.key} id={id} param={param} delivery={delivery} />
+          <Router key={routeKey} section={active.key} id={id} param={param} delivery={delivery} />
         </div>
       </main>
       {alerts && <Alerts close={() => setAlerts(false)} />}

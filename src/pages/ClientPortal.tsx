@@ -26,7 +26,8 @@ import { money } from '@/shared/lib/money'
 import { shortDate } from '@/shared/lib/shortDate'
 import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
 import { clientOrderAmount } from '@/shared/lib/clientOrderAmount'
-import { clientOrderDisplayStatus } from '@/shared/lib/clientOrderDisplayStatus'
+import { orderCardStatus } from '@/entities/orders/orderCardStatus'
+import { visiblePortalProducts } from '@/entities/clients/visiblePortalProducts'
 import { day } from '@/shared/lib/day'
 import { Modal } from '@/shared/ui/Modal'
 import { clientRequestAmount } from '@/features/clients/clientRequestAmount'
@@ -55,6 +56,7 @@ import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
 import { shiftDate } from '@/shared/lib/shiftDate'
 import { outstanding } from '@/entities/orders/outstanding'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
+import { OrderCard } from '@/entities/orders/OrderCard'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -212,11 +214,12 @@ export function ClientPortal() {
 
   const [route, productId] = hash.replace(/^#\/?/, '').split('/')
   const section = clientNavigation.some((item) => item.key === route) ? route : 'catalog'
-  const product = history?.products.find((item) => item.id === productId)
+  const catalogProducts = visiblePortalProducts(history?.products ?? [], history?.client)
+  const product = catalogProducts.find((item) => item.id === productId)
   const clientPhone = history?.adminPhone ?? ''
   const [deliveryDate,setDeliveryDate]=useState(orderDeliveryDate)
 useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),15000);return ()=>clearInterval(timer)},[])
-  const availableProducts = (history?.products ?? []).filter(
+  const availableProducts = catalogProducts.filter(
     (item) =>
       item.active &&
       (!item.expires || item.expires >= deliveryDate) &&
@@ -430,7 +433,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                 <div className="row wrap clientCatalogFilters">
                   <SelectFilter
                     label="Все категории"
-                    values={(history?.products ?? []).map((item) => item.category)}
+                    values={products.map((item) => item.category)}
                     value={categoryFilter}
                     change={setCategoryFilter}
                   />
@@ -780,7 +783,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                               }
                         })
                       : order.lines
-                    const status = clientOrderDisplayStatus(order.status, order.date)
+                    const status = orderCardStatus(order)
                     const remainingAmount = outstanding(order, returns)
                     const attachedReturns = returns.filter(
                       (record) =>
@@ -790,8 +793,9 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                     )
                     const netOrderTotal = Math.max(0, order.total - (order.returnCredit ?? 0))
                     return (
-                      <article className="panel clientHistoryCard clientOrderCard" key={order.id}>
-                        <div className="row spread clientOrderCardHeading">
+                      <OrderCard
+                        key={order.id}
+                        title={
                           <button
                             className="clientOrderTitle"
                             type="button"
@@ -813,29 +817,20 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                             }
                           >
                             <h3>Заявка № {order.number}</h3>
-                            <small>Доставка · {shortDate(order.date)}</small>
-                            <small>{order.buyer.address}</small>
-                            {order.repeat && (
-                              <small aria-label="Повторяющаяся заявка">
-                                <Repeat size={14} /> Повтор · каждые {order.repeat.step} дн.
-                              </small>
-                            )}
-                            {order.status === 'Отменён' && order.cancellationReason && (
-                              <small className="warning">
-                                Причина отмены · {order.cancellationReason}
-                              </small>
-                            )}
                           </button>
-                          <div className="clientOrderCardStatus">
-                            <b>{money(localEdit ? displayTotal : netOrderTotal)}</b>
-                            <Tag value={status} />
-                            {order.status === 'Частично оплачен' && (
-                              <small>
-                                Оплачено · {money(order.paid)} · Осталось · {money(remainingAmount)}
-                              </small>
-                            )}
-                          </div>
-                        </div>
+                        }
+                        deliveryDate={order.date}
+                        address={order.buyer.address}
+                        status={status}
+                        amount={localEdit ? displayTotal : netOrderTotal}
+                        cancellationReason={order.cancellationReason}
+                        repeat={order.repeat}
+                        payment={
+                          status === 'Частично оплачена'
+                            ? { remaining: remainingAmount }
+                            : undefined
+                        }
+                      >
                         {!!attachedReturns.length && (
                           <div className="clientOrderReturns">
                             {attachedReturns.map((record) => (
@@ -921,7 +916,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                             </>
                           )}
                         </div>
-                      </article>
+                      </OrderCard>
                     )
                   })}
                 </div>
@@ -1024,7 +1019,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                       </div>
                     ))}
                   </dl>
-                  <button className="btn" type="button" onClick={signOut}>
+                  <button className="btn" type="button" onClick={() => void signOut()}>
                     <LogOut />
                     Выйти
                   </button>

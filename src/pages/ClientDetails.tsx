@@ -1,11 +1,13 @@
-import { Trash2 as DeleteInvoiceIcon } from 'lucide-react'
-import {deleteInvoice} from '@/features/pdf/deleteInvoice'
 import { income } from '@/entities/metrics/income'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { clientInvoiceList, type ClientInvoiceFilter } from '@/entities/orders/clientInvoiceList'
+import { OrderCard } from '@/entities/orders/OrderCard'
+import { orderCardStatus } from '@/entities/orders/orderCardStatus'
+import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { minimumFor } from '@/entities/orders/minimumFor'
 import { ZoomImage } from '@/shared/ui/ZoomImage'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
@@ -15,18 +17,12 @@ import {
   Edit3,
   FileText,
   Undo2,
-  ArrowLeftRight,
-  DollarSign,
-  Percent,
   KeyRound,
-  Copy,
-  RefreshCw,
 } from 'lucide-react'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { PeriodPicker } from '@/shared/ui/PeriodPicker'
 import { makePeriod } from '@/shared/lib/makePeriod'
 import { metrics } from '@/entities/metrics/metrics'
-import { within } from '@/shared/lib/within'
 import { shortDate } from '@/shared/lib/shortDate'
 import { money } from '@/shared/lib/money'
 import { outstanding } from '@/entities/orders/outstanding'
@@ -35,30 +31,36 @@ import { PdfActions } from '@/features/pdf/PdfActions'
 import { task } from '@/shared/lib/task'
 import { ReturnsList } from '@/widgets/ReturnsList'
 
-import { posted } from '@/entities/orders/posted'
-import { Tag } from '@/shared/ui/Tag'
 import { payments } from '@/entities/metrics/payments'
-import { settleStatus } from '@/entities/orders/settleStatus'
 import { Sections } from '@/shared/ui/Sections'
 import { ClientSales } from '@/widgets/analytics/ClientSales'
 import { VisitQueue } from '@/widgets/VisitQueue'
 import { visitQueue } from '@/entities/clients/visitQueue'
 import { RemoveButton } from '@/features/removal/RemoveButton'
-import { removeClientCredentials } from '@/features/clients/removeClientCredentials'
 import { VisitSchedule } from '@/features/clients/VisitSchedule'
 import { visitLabel } from '@/features/clients/visitLabel'
 import { StagePicker } from '@/features/clients/StagePicker'
-import { ClientSourceDetails } from '@/features/clients/ClientSourceDetails'
 import { ClientStatement } from '@/features/clients/ClientStatement'
 import { generateClientCredentials } from '@/features/clients/generateClientCredentials'
-import { syncClientCredentials } from '@/features/clients/syncClientCredentials'
+import { ClientAccessDialog } from '@/features/clients/ClientCatalogAccessDialog'
+const clientSections: Record<string, string> = {
+  contacts: 'Контакты',
+  visits: 'Визиты',
+  orders: 'Заказы',
+  returns: 'Возвраты',
+  analytics: 'Аналитика',
+}
 export function ClientDetails({ id, section }: { id: string; section?: string }) {
-  const { clients, orders, returns, today, settings } = useData(),
+  const { clients, orders, products, returns, today, settings } = useData(),
     c = clients.find((v) => v.id === id)
-  const [tab, go] = useState(section === 'visits' ? 'Визиты' : 'Обзор')
+  const [tab, go] = useState(clientSections[section ?? ''] ?? 'Обзор')
+  useEffect(() => {
+    go(clientSections[section ?? ''] ?? 'Обзор')
+  }, [section])
   const [filterPeriod, set] = useState(makePeriod('Всё время', today))
   const p = filterPeriod.mode === 'Период' ? filterPeriod : makePeriod(filterPeriod.mode, today)
-  const [pay, filter] = useState('Все')
+  const [pay, filter] = useState<ClientInvoiceFilter>('Все')
+  const [catalogAccessOpen, setCatalogAccessOpen] = useState(false)
   const docs = useLiveQuery(
     () =>
       db.invoices
@@ -70,26 +72,12 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
     [id],
   )
   if (!c) return <Empty text="Клиент не найден" />
-  const credentialsDate = c.portalCreatedAt ? shortDate(c.portalCreatedAt.slice(0, 10)) : 'Не указана'
+  const hasPortalAccess = !!c.portalLogin && !!c.portalPassword
   const sales = orders.filter((o) => o.clientId === id),
     refunds = returns.filter((o) => o.clientId === id)
   const m = metrics(sales, refunds, [], p, today, settings.deductReturns)
   const { debt, credit } = payments(sales, refunds, today)
-  const list = sales
-    .filter((o) => {
-      const date = shipmentDay(o)
-      return (
-        !o.invoiceDeleted && date !== null &&
-        within(date, p) &&
-        (pay === 'Все' ||
-          (posted(o) &&
-            (pay === 'Оплаченные' ? outstanding(o, returns) <= 0 : outstanding(o, returns) > 0)))
-      )
-    })
-    .sort(
-      (a, b) =>
-        (shipmentDay(b) ?? '').localeCompare(shipmentDay(a) ?? '') || b.created.localeCompare(a.created),
-    )
+  const list = clientInvoiceList(sales, returns, id, p, pay)
   return (
     <div className="stack editor clientPage">
       <section className="panel stack docCard">
@@ -124,12 +112,13 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
           active={tab}
           select={(label) => {
             go(label)
+            const route = Object.entries(clientSections).find(([, title]) => title === label)?.[0]
+            location.hash = route ? '#/clients/' + id + '/' + route : '#/clients/' + id
             if (label === 'Аналитика' && p.mode === 'Всё время') set(makePeriod('30 дней', today))
           }}
         />
         {tab === 'Контакты' && (
           <>
-            {c.source && <ClientSourceDetails source={c.source} />}
             <div className="customerInfo">
               {c.photo && <ZoomImage src={c.photo} alt="Фасад" className="facade" />}
               <dl className="facts">
@@ -254,16 +243,18 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
               </button>
               <button
                 className="credentialIcon"
-                aria-label={c.portalLogin ? 'Создать новые данные доступа' : 'Создать логин и пароль'}
-                title={c.portalLogin ? 'Сгенерировать новые логин и пароль' : 'Создать логин и пароль'}
-                onClick={() =>
-                  void task(
-                    () => generateClientCredentials(c.id),
-                    c.portalLogin ? 'Данные доступа обновлены' : 'Данные доступа созданы',
-                  )
-                }
+                aria-label={hasPortalAccess ? 'Настроить доступ клиента' : 'Создать логин и пароль'}
+                title={hasPortalAccess ? 'Настроить доступ клиента' : 'Создать логин и пароль'}
+                onClick={() => {
+                  if (hasPortalAccess) setCatalogAccessOpen(true)
+                  else
+                    void task(
+                      () => generateClientCredentials(c.id),
+                      'Данные доступа созданы',
+                    )
+                }}
               >
-                <KeyRound />
+                {hasPortalAccess ? <Edit3 /> : <KeyRound />}
               </button>
             </div>
           )}
@@ -287,67 +278,6 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                   <h2>{money(Number(n))}</h2>
                 </div>
               ))}
-            </section>
-          )}
-          {tab === 'Обзор' && c.portalLogin && c.portalPassword && (
-            <section className="panel clientCredentials" aria-label="Данные доступа клиента">
-              <div className="row spread clientCredentialsHeader">
-                <h2>Данные доступа</h2>
-                <div className="row clientCredentialsActions">
-                  <button
-                    className="icon"
-                    title="Синхронизировать данные доступа с JSON-базой"
-                    aria-label="Синхронизировать данные доступа с JSON-базой"
-                    onClick={() =>
-                      void task(
-                        () => syncClientCredentials(c.id),
-                        'Данные доступа синхронизированы с JSON-базой',
-                      )
-                    }
-                  >
-                    <RefreshCw />
-                  </button>
-                  <button
-                    className="icon"
-                    title="Скопировать логин, пароль и дату"
-                    aria-label="Скопировать данные доступа"
-                    onClick={() =>
-                      void task(
-                        () => navigator.clipboard.writeText(`${c.portalLogin}\n${c.portalPassword}`),
-                        'Данные доступа скопированы',
-                      )
-                    }
-                  >
-                    <Copy />
-                  </button>
-                  <button
-                    className="icon danger"
-                    title="Отозвать доступ"
-                    aria-label="Отозвать доступ"
-                    onClick={() => {
-                      if (confirm('Отозвать доступ к кабинету клиента? История заказов сохранится.')) {
-                        void task(() => removeClientCredentials(c.id), 'Доступ клиента отозван')
-                      }
-                    }}
-                  >
-                    <KeyRound />
-                  </button>
-                </div>
-              </div>
-              <dl>
-                <div>
-                  <dt>Логин</dt>
-                  <dd>{c.portalLogin}</dd>
-                </div>
-                <div>
-                  <dt>Пароль</dt>
-                  <dd>{c.portalPassword}</dd>
-                </div>
-                <div className="credentialCreatedAt">
-                  <dt>Создано</dt>
-                  <dd>{credentialsDate}</dd>
-                </div>
-              </dl>
             </section>
           )}
           {tab === 'Обзор' && !!docs?.length && (
@@ -384,90 +314,58 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                   aria-label="Статус накладной"
                   className="auto"
                   value={pay}
-                  onChange={(e) => filter(e.target.value)}
+                  onChange={(e) => filter(e.target.value as ClientInvoiceFilter)}
                 >
-                  {['Все', 'Оплаченные', 'К оплате'].map((t) => (
+                  {['Все', 'Оплаченные', 'К оплате', 'Отменённые'].map((t) => (
                     <option key={t}>{t}</option>
                   ))}
                 </select>
               </div>
               {list.map((o) => {
-                const paymentStatus = settleStatus(o)
-                const statusLabel =
-                  paymentStatus === 'Оплачен'
-                    ? 'Оплачена'
-                    : paymentStatus === 'Частично оплачен'
-                      ? 'Частично оплачена'
-                      : paymentStatus === 'Отгружен'
-                        ? 'Не оплачена'
-                        : paymentStatus === 'Подтверждён'
-                          ? 'Ожидает отгрузки'
-                          : paymentStatus === 'Отменён'
-                            ? 'Отменена'
-                            : 'Ожидает'
+                const paymentStatus = orderCardStatus(o)
+                const remainingAmount = outstanding(o, returns)
                 const attachedReturns = refunds.filter(
                   (record) =>
-                    record.settlementOrderId === o.id || o.includedReturnIds?.includes(record.id),
+                    record.orderId === o.id ||
+                    record.settlementOrderId === o.id ||
+                    o.includedReturnIds?.includes(record.id),
                 )
                 return (
-                  <article key={o.id} className="clientInvoice">
-                    <div className="row spread clientInvoiceHeading">
-                      <a className="clientInvoiceTitle" href={'#/orders/' + o.id}>
-                        Накладная № {o.number}
+                  <OrderCard
+                    key={o.id}
+                    className="clientInvoice"
+                    title={
+                      <a className="clientOrderTitle clientInvoiceTitle" href={'#/orders/' + o.id}>
+                        <h3>Накладная № {o.number}</h3>
                       </a>
-                      <div className="row clientInvoiceMeta">
-                        <Tag value={statusLabel} />
-                      </div>
-                    </div>
-                    <div className="clientInvoiceFooter">
-                      <small>{shortDate(shipmentDay(o) ?? o.date)}</small>
-                      <div className="row clientInvoiceFooterMeta">
-                        <PdfActions
-                          key={JSON.stringify([o.status, o.paid, o.total, o.transfers, o.refunded])}
-                          id={o.id}
-                          compact
-                        />
-                        <button type="button" className="icon danger" title="Удалить накладную" aria-label={'Удалить накладную № '+o.number} onClick={()=>{
-if(confirm('Удалить накладную № '+o.number+' у вас и у клиента? Заказ, оплаты и возвраты сохранятся. Отменить удаление нельзя.'))void task(()=>deleteInvoice(o),'Накладная удалена. Кабинет клиента обновится при синхронизации.')
-}}><DeleteInvoiceIcon/></button>
-<strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
-                      </div>
-                    </div>
+                    }
+                    deliveryDate={shipmentDay(o) ?? o.date}
+                    address={o.buyer.address}
+                    status={paymentStatus}
+                    amount={Math.max(0, o.total - (o.returnCredit ?? 0))}
+                    cancellationReason={o.cancellationReason}
+                    repeat={o.repeat}
+                    payment={
+                      paymentStatus === 'Частично оплачена'
+                        ? { remaining: remainingAmount }
+                        : undefined
+                    }
+                  >
                     {!!attachedReturns.length && (
-                      <div className="row clientInvoiceReturns" aria-label="Возвраты по накладной">
-                        {attachedReturns.map((record) => {
-                          const resolution = record.resolution ?? 'Возврат денег'
-                          const quantity = record.lines
-                            .map((line) => line.qty + ' ' + line.unit)
-                            .join(', ')
-                          const label =
-                            resolution === 'Возврат денег'
-                              ? 'Возврат $'
-                              : resolution === 'Обмен'
-                                ? 'Обмен'
-                                : 'Скидка %'
-                          return (
-                            <span
-                              className="orderReturnIcon"
-                              key={record.id}
-                              title={label + ' · ' + quantity}
-                              aria-label={label + ' · ' + quantity}
-                            >
-                              {resolution === 'Обмен' ? (
-                                <ArrowLeftRight />
-                              ) : resolution === 'Скидка' ? (
-                                <Percent />
-                              ) : (
-                                <DollarSign />
-                              )}
-                              <span>{label}</span>
-                              <span>{quantity}</span>
-                            </span>
-                          )
-                        })}
+                      <div className="clientOrderReturns">
+                        {attachedReturns.map((record) => (
+                          <ReturnMarker key={record.id} order={o} record={record} />
+                        ))}
                       </div>
                     )}
-                  </article>
+                    <div className="row clientOrderCardActions">
+                      <PdfActions
+                        key={JSON.stringify([o.status, o.paid, o.total, o.transfers, o.refunded])}
+                        id={o.id}
+                        compact
+                      />
+                    </div>
+                  </OrderCard>
                 )
               })}
               {list.length === 0 && <Empty text="Нет накладных" />}
@@ -486,6 +384,13 @@ if(confirm('Удалить накладную № '+o.number+' у вас и у �
             </section>
           )}
         </>
+      )}
+      {catalogAccessOpen && hasPortalAccess && (
+        <ClientAccessDialog
+          client={c}
+          products={products}
+          close={() => setCatalogAccessOpen(false)}
+        />
       )}
     </div>
   )

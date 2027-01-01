@@ -14,7 +14,7 @@ import { outstanding } from '@/entities/orders/outstanding'
 import { SettlementAction } from '@/features/orders/SettlementAction'
 import { CreditList } from '@/entities/orders/CreditList'
 
-import { Ban, Undo2, Edit3, Copy, LockKeyhole, ChevronRight, Check } from 'lucide-react'
+import { Ban, Undo2, Edit3, Copy, LockKeyhole, ChevronRight, Check, Trash2 } from 'lucide-react'
 
 import { repeatOrder } from '@/features/orders/repeatOrder'
 import { editable } from '@/entities/orders/editable'
@@ -31,6 +31,7 @@ import { useState } from 'react'
 import { Modal } from '@/shared/ui/Modal'
 import { Choice } from '@/shared/ui/Choice'
 import { cancellationReasons } from '@/entities/orders/cancellationReasons'
+import { deleteInvoice } from '@/features/pdf/deleteInvoice'
 export function OrderDetails({ id }: { id: string }) {
   const [cancellationOpen, setCancellationOpen] = useState(false)
   const { clients, orders, products, returns, today } = useData(),
@@ -168,6 +169,29 @@ export function OrderDetails({ id }: { id: string }) {
               onClick={() => setCancellationOpen(true)}
             >
               <Ban />
+            </button>
+          )}
+          {!o.invoiceDeleted && (
+            <button
+              type="button"
+              className="icon danger"
+              title="Удалить накладную"
+              aria-label={'Удалить накладную № ' + o.number}
+              onClick={() => {
+                if (
+                  confirm(
+                    'Удалить накладную № ' +
+                      o.number +
+                      ' у вас и у клиента? Заказ, оплаты и возвраты сохранятся. Отменить удаление нельзя.',
+                  )
+                )
+                  void task(
+                    () => deleteInvoice(o),
+                    'Накладная удалена. Кабинет клиента обновится при синхронизации.',
+                  )
+              }}
+            >
+              <Trash2 />
             </button>
           )}
         </div>

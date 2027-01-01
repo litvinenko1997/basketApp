@@ -33,6 +33,7 @@ export const UserAccount = z.discriminatedUnion('role', [AdminAccount, ClientAcc
 export const UserDatabase = z
   .object({
     users: z.array(UserAccount),
+    revokedLogins: z.array(z.string().regex(/^[a-z]+\d{2,3}$/)).optional(),
   })
   .strict()
 export type ClientAccount = z.infer<typeof ClientAccount>

@@ -228,12 +228,6 @@
 .insights .negative {
   color: #bb4259;
 }
-.insights .reportDescription {
-  font-size: 12px;
-  line-height: 1.55;
-  padding: 0 2px;
-  color: #686f88;
-}
 .shell .insights .trendPanel,
 .shell .insights .resultsPanel {
   display: grid;
@@ -307,9 +301,6 @@
 .resultTools .search {
   max-width: 350px;
   flex: 1;
-}
-.tableScrollHint {
-  display: none;
 }
 .resultScroll {
   overflow: auto;
@@ -533,82 +524,6 @@
   width: 42px;
   padding: 0;
   gap: 0;
-}
-.clientCredentials dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.clientCredentials {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.clientCredentials dl > div {
-  min-width: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #f7f8fc;
-}
-.clientCredentials dl > div:last-child {
-  grid-column: 1 / -1;
-}
-.clientCredentials dl > .credentialCreatedAt {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-}
-.clientCredentialsHeader {
-  gap: 8px;
-  align-items: center;
-}
-.clientCredentialsActions {
-  align-items: center;
-  flex: 0 0 auto;
-}
-.shell .content .clientCredentialsActions {
-  gap: 14px;
-}
-.clientCredentialsActions .icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  flex: 0 0 36px;
-  padding: 0;
-  gap: 0;
-  border-radius: 9px;
-}
-.clientCredentialsActions .icon svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-}
-.clientCredentials dt {
-  color: #656c86;
-  font-size: 11.5px;
-}
-.clientCredentials dd {
-  margin: 3px 0 0;
-  font-size: 14px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.clientCredentials .credentialCreatedAt dt,
-.clientCredentials .credentialCreatedAt dd {
-  font-size: 10px;
-}
-.clientCredentials .credentialCreatedAt dd {
-  margin: 0;
-  color: var(--dim);
-  font-weight: 500;
 }
 .salesRow,
 .returnEntry {
@@ -850,10 +765,6 @@
   .resultTools .search {
     max-width: 100%;
   }
-  .tableScrollHint {
-    display: block;
-    color: #656c86;
-  }
   .clientFinanceDashboard .insightStats > div {
     padding: 9px 10px;
   }
@@ -872,9 +783,6 @@
   }
   .resultScroll small {
     font-size: 10.5px;
-  }
-  .shell .reportDescription {
-    font-size: 11px;
   }
   .insightGraph {
     height: 105px;

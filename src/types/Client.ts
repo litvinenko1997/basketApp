@@ -54,6 +54,8 @@ const ClientFields = z
       .regex(/^\d{8,12}$/)
       .optional(),
     portalCreatedAt: z.iso.datetime().optional(),
+    portalCatalogCategories: z.array(z.string().trim().min(1)).optional(),
+    portalCatalogProductIds: z.array(z.string().min(1)).optional(),
   })
   .strict()
 
@@ -71,5 +73,7 @@ export const ClientPortalProfile = ClientFields.pick({
   phone: true,
   kind: true,
   exchange: true,
+  portalCatalogCategories: true,
+  portalCatalogProductIds: true,
 }).strict()
 export type Client = z.infer<typeof Client>
