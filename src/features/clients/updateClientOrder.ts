@@ -21,11 +21,18 @@ export async function updateClientOrder(
     scope,
   })
 
-
   const response = await portalFetch(false, '/api/client-orders', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientId, sessionId, requestId, items, deliveryAddressId, deliveryAddress, scope }),
+    body: JSON.stringify({
+      clientId,
+      sessionId,
+      requestId,
+      items,
+      deliveryAddressId,
+      deliveryAddress,
+      scope,
+    }),
   })
   let result: unknown
   try {

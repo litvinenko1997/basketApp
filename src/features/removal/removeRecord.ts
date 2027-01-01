@@ -14,10 +14,15 @@ import { saveClientDatabase } from '@/features/clients/saveClientDatabase'
 import type { Device } from '@/types/Device'
 export async function removeRecord(change: Removal) {
   const { kind, id } = change
-  const accounts = kind === 'client' && (import.meta.env.DEV || (await getDevice()).portalKey) ? await getUserAccounts() : []
+  const accounts =
+    kind === 'client' && (import.meta.env.DEV || (await getDevice()).portalKey)
+      ? await getUserAccounts()
+      : []
   const removedAccount = accounts.find((user) => user.role === 'user' && user.clientId === id)
   const removedDatabase =
-    kind === 'client' && (import.meta.env.DEV || (await getDevice()).portalKey) ? await deleteClientAccount(id) : undefined
+    kind === 'client' && (import.meta.env.DEV || (await getDevice()).portalKey)
+      ? await deleteClientAccount(id)
+      : undefined
   let device: Device
   try {
     device = await db.transaction('rw', db.tables, async () => {

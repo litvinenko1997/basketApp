@@ -5,9 +5,9 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 export function localUserDatabase(): Plugin {
- const local=(path:string)=>resolve(process.cwd(),'.local',path)
+  const local = (path: string) => resolve(process.cwd(), '.local', path)
   const writeJson = async (key: string, value: unknown) => {
-    const path=local(key)
+    const path = local(key)
     await mkdir(dirname(path), { recursive: true })
     const temporary = path + '.' + randomUUID() + '.tmp'
     await writeFile(temporary, JSON.stringify(value, null, 2) + '\n', {
@@ -21,7 +21,11 @@ export function localUserDatabase(): Plugin {
       throw error
     }
   }
-  const { handle, send, expandClientOrderSeries } = portalService({readFile: path=>readFile(local(path),'utf8'), writeJson, remove:path=>rm(local(path),{force:true})})
+  const { handle, send, expandClientOrderSeries } = portalService({
+    readFile: (path) => readFile(local(path), 'utf8'),
+    writeJson,
+    remove: (path) => rm(local(path), { force: true }),
+  })
   return {
     name: 'local-user-database',
     apply: 'serve',

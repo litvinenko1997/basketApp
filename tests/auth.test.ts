@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test, vi } from 'vitest'
 import { signIn } from '@/features/auth/signIn'
@@ -65,15 +66,13 @@ test('отклоняет вход, если учётную запись клие
     Response.json({ users: [{ login: 'litvinenko_n.v@mail.ru', role: 'admin' }] }),
   )
 
-  await expect(signIn({} as HTMLFormElement)).rejects.toThrow(
-    'В базе нет клиентских учётных записей',
-  )
+  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('В базе нет клиентских учётных записей')
   expect(setItem).not.toHaveBeenCalled()
 })
 
 test('вход клиента получает только свою сессию', async () => {
   vi.stubEnv('DEV', false)
-  vi.stubEnv('VITE_PORTAL_URL','https://portal.example')
+  vi.stubEnv('VITE_PORTAL_URL', 'https://portal.example')
   const setItem = vi.fn()
   vi.stubGlobal(
     'FormData',
@@ -85,16 +84,23 @@ test('вход клиента получает только свою сесси�
   )
   vi.stubGlobal('localStorage', { setItem })
   vi.stubGlobal('window', { dispatchEvent: vi.fn() })
-  const fetch=vi.fn(async()=>Response.json({clientId:'client-1',sessionId:'00000000-0000-4000-8000-000000000001'}))
- vi.stubGlobal('fetch',fetch)
- await signIn({} as HTMLFormElement)
- expect(fetch).toHaveBeenCalledWith('https://portal.example/api/login',expect.objectContaining({method:'POST',body:JSON.stringify({login:'clientlogin123',password:'12345678'})}))
- expect(setItem).toHaveBeenCalledWith(
+  const fetch = vi.fn(async () =>
+    Response.json({ clientId: 'client-1', sessionId: '00000000-0000-4000-8000-000000000001' }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  await signIn({} as HTMLFormElement)
+  expect(fetch).toHaveBeenCalledWith(
+    'https://portal.example/api/login',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ login: 'clientlogin123', password: '12345678' }),
+    }),
+  )
+  expect(setItem).toHaveBeenCalledWith(
     'basket.session',
     'user:client-1:00000000-0000-4000-8000-000000000001',
   )
 })
-
 
 test('убирает пробелы из паролей перед проверкой и сохранением', async () => {
   const fields = new Map([
@@ -138,4 +144,13 @@ test('проверяет длину нового пароля после уда�
     'Новый пароль должен содержать от 8 до 128 символов',
   )
   expect(await db.settings.get('device')).toBeUndefined()
+})
+
+test('политика Pages разрешает подключение к API заявок', () => {
+  const html = readFileSync('index.html', 'utf8')
+  const portal = readFileSync('src/features/clients/portalFetch.ts', 'utf8').match(
+    /https:\/\/[a-z0-9.-]+workers\.dev/,
+  )?.[0]
+  expect(portal).toBeTruthy()
+  expect(html.match(/connect-src [^;]+/)?.[0].split(' ')).toContain(portal)
 })

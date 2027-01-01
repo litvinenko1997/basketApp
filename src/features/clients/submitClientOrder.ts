@@ -25,7 +25,6 @@ export async function submitClientOrder(
     repeatWeekdays,
   })
 
-
   const response = await portalFetch(false, '/api/client-orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

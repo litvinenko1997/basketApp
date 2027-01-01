@@ -8,9 +8,8 @@ import { reconcileStages } from '@/entities/clients/reconcileStages'
 import { getUserAccounts } from '@/features/clients/getUserAccounts'
 export async function restoreBackup(input: Backup, remoteSha = '') {
   const validated = validateBackup(input)
-  const githubAccounts = import.meta.env.DEV || !(await getDevice()).portalKey
-    ? undefined
-    : await getUserAccounts()
+  const githubAccounts =
+    import.meta.env.DEV || !(await getDevice()).portalKey ? undefined : await getUserAccounts()
   await db.transaction('rw', db.tables, async () => {
     const previous = await exportBackupJson(true)
     const device = await getDevice()
@@ -27,9 +26,7 @@ export async function restoreBackup(input: Backup, remoteSha = '') {
     })
     const accounts = githubAccounts ?? []
     const restoredClients = reconcileStages(data.clients, data.orders).map((client) => {
-      const account = accounts.find(
-        (item) => item.role === 'user' && item.clientId === client.id,
-      )
+      const account = accounts.find((item) => item.role === 'user' && item.clientId === client.id)
       return account?.role === 'user'
         ? {
             ...client,

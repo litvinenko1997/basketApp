@@ -15,7 +15,9 @@ export function useClientDatabaseSync(
     if (!enabled || import.meta.env.DEV) return
     const timer = setInterval(() => refresh((value) => value + 1), 60000)
     const abort = new AbortController()
-    window.addEventListener('basket:accounts', () => refresh((value) => value + 1), {signal:abort.signal})
+    window.addEventListener('basket:accounts', () => refresh((value) => value + 1), {
+      signal: abort.signal,
+    })
     return () => {
       clearInterval(timer)
       abort.abort()

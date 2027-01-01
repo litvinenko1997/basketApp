@@ -7,7 +7,6 @@ export async function deleteClientOrder(
   requestId: string,
   scope: 'only' | 'following' = 'only',
 ) {
-
   const response = await portalFetch(false, '/api/client-orders', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },

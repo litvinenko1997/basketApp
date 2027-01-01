@@ -2,12 +2,17 @@ import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientPortalData } from '@/types/ClientDatabase'
 export async function requestClientAccess(clientId: string, sessionId: string, includeHistory: boolean) {
-
   const path = includeHistory ? '/api/client-data' : '/api/client-session'
-  const response = await portalFetch(false, import.meta.env.DEV ? path + '?' + new URLSearchParams({ clientId, sessionId }).toString() : path, {
-    headers: import.meta.env.DEV ? undefined : {'X-Client-Id':encodeURIComponent(clientId), Authorization:'Bearer '+sessionId},
-    cache: 'no-store',
-  })
+  const response = await portalFetch(
+    false,
+    import.meta.env.DEV ? path + '?' + new URLSearchParams({ clientId, sessionId }).toString() : path,
+    {
+      headers: import.meta.env.DEV
+        ? undefined
+        : { 'X-Client-Id': encodeURIComponent(clientId), Authorization: 'Bearer ' + sessionId },
+      cache: 'no-store',
+    },
+  )
   let result: unknown
   try {
     result = await response.json()
