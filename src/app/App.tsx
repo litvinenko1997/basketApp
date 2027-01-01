@@ -50,7 +50,7 @@ export function App() {
       {!session || (session !== 'admin' && !session.startsWith('user:')) ? (
         <Login />
       ) : session.startsWith('user:') ? (
-        <ClientPortal />
+        <ClientPortal key={session} />
       ) : data ? (
         <dataContext.Provider value={{ ...data, today, online }}>
           <Shell />

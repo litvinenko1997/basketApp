@@ -17,6 +17,6 @@ export async function portalFetch(admin: boolean, path: string, init: RequestIni
     headers,
     cache: 'no-store',
     redirect: 'error',
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(path === '/api/storage' ? 90000 : 45000),
   })
 }

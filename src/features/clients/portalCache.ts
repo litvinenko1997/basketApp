@@ -1,0 +1,22 @@
+import Dexie from 'dexie'
+import type { ClientPortalData } from '@/types/ClientDatabase'
+
+export type PortalDraft = {
+  selected: Record<string, number>
+  deliveryAddressId: string
+  editingRequestId: string
+  repeatEnd: string
+  repeatStep: number
+  repeatWeekdays: boolean
+  seriesScope: 'only' | 'following'
+  returningOrderId: string
+  returnQuantities: Record<string, number>
+  returnReason: string
+  returnResolution: 'Возврат денег' | 'Обмен'
+  returnComment: string
+}
+export const cache = new Dexie('basket-portal-v1')
+cache.version(1).stores({ history: '', drafts: '', attempts: '' })
+export const historyCache = cache.table<ClientPortalData, string>('history')
+export const draftCache = cache.table<PortalDraft, string>('drafts')
+export const attempts = cache.table<{ body: string; nonce: string }, string>('attempts')

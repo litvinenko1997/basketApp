@@ -6,11 +6,9 @@ import { saveClientDatabase } from './saveClientDatabase'
 
 export async function publishClientData(
   data: Pick<Data, 'clients' | 'products' | 'orders' | 'returns' | 'settings'>,
-  publish: boolean,
+  accounts: Awaited<ReturnType<typeof getUserAccounts>>,
   saved?: Map<string, string>,
 ) {
-  const accounts = await getUserAccounts()
-
   const clients = new Map(data.clients.map((client) => [client.id, client]))
   const orders = new Map<string, typeof data.orders>()
   const returns = new Map<string, typeof data.returns>()
@@ -24,6 +22,7 @@ export async function publishClientData(
     rows.push(record)
     returns.set(record.clientId, rows)
   }
+  const catalog = data.products.filter((product) => product.active)
   for (const account of accounts)
     if (account.role === 'user') {
       const client = clients.get(account.clientId)
@@ -34,14 +33,18 @@ export async function publishClientData(
         client,
         adminPhone: data.settings.phone ?? '',
         minimumOrder: minimumFor(data.settings, client),
-        products: data.products.filter((product) => product.active),
-        orders: !publish && !import.meta.env.DEV ? [] : (orders.get(account.clientId) ?? []),
-        returns: !publish && !import.meta.env.DEV ? [] : (returns.get(account.clientId) ?? []),
+        products: catalog,
+        orders: orders.get(account.clientId) ?? [],
+        returns: returns.get(account.clientId) ?? [],
       })
-      const signature = JSON.stringify(database)
+      const signature = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(database))),
+        ),
+      ).join('.')
 
       if (saved?.get(account.clientId) === signature) continue
-      await saveClientDatabase(database, publish)
+      await saveClientDatabase(database, !import.meta.env.DEV)
       saved?.set(account.clientId, signature)
     }
 }

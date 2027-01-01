@@ -1,3 +1,5 @@
+import { GitHubStore, Conflict } from './github'
+import { seal, unseal } from './vault'
 import { Buffer } from 'node:buffer'
 import { portalService } from '../scripts/portalService'
 import { ClientOrderDeleteSubmission } from '../src/types/ClientOrderRequest'
@@ -8,11 +10,15 @@ type Env = {
     get(id: unknown): { fetch(req: Request): Promise<Response> }
   }
   ADMIN_KEY: string
+  PORTAL_VAULT_KEY: string
   ORIGIN: string
   LOGIN_LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
 interface Storage {
-  sql: { exec(sql: string, ...args: (string | number)[]): Iterable<Record<string, string>> }
+  sql: {
+    databaseSize: number
+    exec(sql: string, ...args: (string | number)[]): Iterable<Record<string, string>>
+  }
   transactionSync(action: () => void): void
 }
 
@@ -38,12 +44,57 @@ export class Portal {
       'CREATE TABLE IF NOT EXISTS files (name TEXT, part INTEGER, data TEXT, PRIMARY KEY(name,part))',
     )
   }
+  private remote?: GitHubStore
+  private setting() {
+    return Array.from(this.storage.sql.exec("SELECT data FROM files WHERE name=':storage'"))[0]?.data
+  }
+  private async store() {
+    const config = this.setting()
+    if (!config) return
+    if (!this.remote) this.remote = new GitHubStore(await unseal(this.env.PORTAL_VAULT_KEY, config))
+    return this.remote
+  }
+  private async configure(body: Buffer) {
+    const { sql } = this.storage
+    const { token } = JSON.parse(body.toString())
+    if (typeof token !== 'string' || !/^github_pat_[A-Za-z0-9_]+$/.test(token))
+      return Response.json({ error: 'Нужен Fine-grained PAT для basketBaza' }, { status: 400 })
+    const encoded = await seal(this.env.PORTAL_VAULT_KEY, token)
+    const git = new GitHubStore(token)
+    await git.verify()
+    const view = await git.open()
+    const files = new Map<string, string>()
+    if (!this.setting()) {
+      for (const row of sql.exec(
+        "SELECT name,data FROM files WHERE name != ':storage' ORDER BY name,part",
+      )) {
+        files.set(row.name, (files.get(row.name) ?? '') + row.data)
+      }
+      if (!files.has('users.json')) throw Error('No user database')
+      if (view.files.size) {
+        // A previous migration may have committed just before losing its response.
+        for (const [name, value] of files)
+          if ((await git.read(view, name)) !== value) throw new Conflict()
+        if (view.files.size !== files.size + 1) throw new Conflict()
+      }
+    } else if (!view.files.has('users.json')) throw Error('Missing remote database')
+    files.set('version.json', JSON.stringify({ version: 1, connected: new Date().toISOString() }))
+    await git.commit(view, files)
+    const verified = await git.open()
+    if (!verified.files.has('users.json') || !verified.files.has('version.json'))
+      throw Error('Missing migration')
+    this.storage.transactionSync(() => {
+      sql.exec("INSERT OR REPLACE INTO files VALUES(':storage',0,?)", encoded)
+    })
+    this.remote = git
+    return Response.json({ github: true })
+  }
   private upgrade() {
     const pair = new WebSocketPair()
     this.ctx.acceptWebSocket(pair[1])
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit)
   }
-  webSocketMessage(socket: Socket, message: string | ArrayBuffer) {
+  async webSocketMessage(socket: Socket, message: string | ArrayBuffer) {
     if (typeof message !== 'string' || message.length > 1024 || socket.deserializeAttachment()) {
       socket.close(1008, 'invalid subscription')
       return
@@ -53,11 +104,18 @@ export class Portal {
       if (this.env.ADMIN_KEY && auth.key === this.env.ADMIN_KEY) {
         socket.serializeAttachment({ admin: true })
       } else {
+        if (!auth.sessionId || !auth.clientId) {
+          socket.close(4003, 'access denied')
+          return
+        }
+        const git = await this.store()
         const users = JSON.parse(
-          Array.from(
-            this.storage.sql.exec("SELECT data FROM files WHERE name='users.json' ORDER BY part"),
-            (row) => row.data,
-          ).join(''),
+          git
+            ? await git.read(await git.open(), 'users.json')
+            : Array.from(
+                this.storage.sql.exec("SELECT data FROM files WHERE name='users.json' ORDER BY part"),
+                (row) => row.data,
+              ).join(''),
         ).users
         if (
           !auth.sessionId ||
@@ -110,7 +168,20 @@ export class Portal {
   async fetch(req: Request) {
     if (new URL(req.url).pathname === '/api/events') return this.upgrade()
     const body = Buffer.from(await req.arrayBuffer())
-    const result = this.pending.then(() => this.handle(req, body))
+    const result = this.pending.then(async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await this.handle(req, body)
+        } catch (error) {
+          if (
+            !(error instanceof Conflict) ||
+            attempt >= 2 ||
+            new URL(req.url).pathname === '/api/storage'
+          )
+            throw error
+        }
+      }
+    })
     this.pending = result.then(
       () => {},
       () => {},
@@ -119,19 +190,95 @@ export class Portal {
   }
   private async handle(req: Request, body: Buffer) {
     const { sql } = this.storage
+    const path = new URL(req.url).pathname
+    if (path === '/api/storage') {
+      if (req.method === 'PUT') {
+        try {
+          return await this.configure(body)
+        } catch (error) {
+          return Response.json(
+            {
+              error:
+                error instanceof Conflict
+                  ? 'Обнаружена другая версия portal. Перенос остановлен.'
+                  : 'Не удалось подключить GitHub. Проверьте доступ Contents: Read and write к basketBaza и повторите попытку.',
+            },
+            { status: 409 },
+          )
+        }
+      }
+      return Response.json({ bytes: sql.databaseSize, github: !!this.setting() })
+    }
+    const git = await this.store()
+    const view = await git?.open()
+    if (view && !view.files.has('users.json')) throw Error('Missing users.json')
     const writes = new Map<string, string | null>()
+    const source = async (key: string) =>
+      git && view
+        ? git.read(view, key)
+        : Array.from(
+            sql.exec('SELECT data FROM files WHERE name=? ORDER BY part', key),
+            (row) => row.data,
+          ).join('')
+    const raw = async (key: string) => (writes.has(key) ? writes.get(key) : source(key))
+    const nonce = req.headers.get('Idempotency-Key')
+    let receipt = ''
+    if (
+      nonce &&
+      /^[a-f0-9-]{36}$/.test(nonce) &&
+      req.method === 'POST' &&
+      (path === '/api/client-orders' || path === '/api/client-returns')
+    ) {
+      const input = JSON.parse(body.toString())
+      const user = JSON.parse((await raw('users.json')) || '{"users":[]}').users.find(
+        (u: { role: string; clientId: string; sessionId: string }) =>
+          u.role === 'user' &&
+          u.clientId === input.clientId &&
+          u.sessionId &&
+          u.sessionId === input.sessionId,
+      )
+      if (user) {
+        receipt = 'receipt' + path + '/' + Buffer.from(user.clientId).toString('base64url')
+        const previous = JSON.parse((await raw(receipt)) || '{}')
+        if (previous.nonce === nonce && previous.session === user.sessionId)
+          return new Response(previous.result)
+      }
+    }
     const service = portalService({
       async readFile(key) {
-        const value = writes.has(key)
-          ? writes.get(key)
-          : Array.from(
-              sql.exec('SELECT data FROM files WHERE name=? ORDER BY part', key),
-              (row) => row.data,
-            ).join('')
+        const value = await raw(key)
         if (!value) throw Object.assign(Error(), { code: 'ENOENT' })
+        if (key.startsWith('client-accounts/')) {
+          const client = JSON.parse(value)
+          if (client.catalogFile) {
+            const catalog = await raw(client.catalogFile)
+            if (!catalog) throw Error('Missing catalog')
+            delete client.catalogFile
+            client.products = JSON.parse(catalog)
+            return JSON.stringify(client)
+          }
+        }
         return value
       },
       async writeJson(key, value) {
+        if (
+          key.startsWith('client-accounts/') &&
+          value &&
+          typeof value === 'object' &&
+          'products' in value &&
+          Array.isArray(value.products)
+        ) {
+          const { products, ...client } = value
+          const catalog = JSON.stringify(products)
+          const catalogFile =
+            'catalog/' +
+            Buffer.from(
+              await crypto.subtle.digest('SHA-256', new TextEncoder().encode(catalog)),
+            ).toString('hex')
+          if (!(await raw(catalogFile))) writes.set(catalogFile, catalog)
+          value = { ...client, catalogFile }
+        }
+        if (key.startsWith('client-accounts/') && (await raw(key)) === JSON.stringify(value)) return
         writes.set(key, JSON.stringify(value))
       },
       async remove(key) {
@@ -157,18 +304,45 @@ export class Portal {
       output,
     )
     if (writes.size && output.statusCode < 300) {
-      this.storage.transactionSync(() => {
-        for (const [key, text] of writes) {
-          sql.exec('DELETE FROM files WHERE name=?', key)
-          if (!text) continue
-          for (let start = 0; start < text.length;) {
-            let end = Math.min(text.length, start + 250000)
-            if (/[\uD800-\uDBFF]/.test(text[end - 1])) end--
-            sql.exec('INSERT INTO files VALUES(?,?,?)', key, start, text.slice(start, end))
-            start = end
-          }
+      if (receipt)
+        writes.set(
+          receipt,
+          JSON.stringify({ nonce, session: JSON.parse(body.toString()).sessionId, result }),
+        )
+      if (path === '/api/users' && req.method === 'DELETE') {
+        const id = Buffer.from(JSON.parse(body.toString()).clientId).toString('base64url')
+        for (const type of ['orders', 'returns'])
+          writes.set('receipt/api/client-' + type + '/' + id, null)
+      }
+      const oldCatalogs = new Set<string>()
+      for (const [key, text] of writes) {
+        if (!key.startsWith('client-accounts/')) continue
+        const old = await source(key)
+        const prev = old && JSON.parse(old).catalogFile
+        const next = text && JSON.parse(text).catalogFile
+        if (prev === next) continue
+        if (prev) {
+          const refs = Number((await raw('refs/' + prev)) || 0) - 1
+          writes.set('refs/' + prev, refs > 0 ? String(refs) : null)
+          if (refs <= 0) oldCatalogs.add(prev)
         }
-      })
+        if (next) writes.set('refs/' + next, String(Number((await raw('refs/' + next)) || 0) + 1))
+      }
+      for (const prev of oldCatalogs) if (!(await raw('refs/' + prev))) writes.set(prev, null)
+      if (git && view) await git.commit(view, writes)
+      else
+        this.storage.transactionSync(() => {
+          for (const [key, text] of writes) {
+            sql.exec('DELETE FROM files WHERE name=?', key)
+            if (!text) continue
+            for (let start = 0; start < text.length;) {
+              let end = Math.min(text.length, start + 250000)
+              if (/[\uD800-\uDBFF]/.test(text[end - 1])) end--
+              sql.exec('INSERT INTO files VALUES(?,?,?)', key, start, text.slice(start, end))
+              start = end
+            }
+          }
+        })
     }
     if (writes.size && output.statusCode < 300) this.broadcast(req, body)
     return new Response(result, { status: output.statusCode })
@@ -204,7 +378,7 @@ async function route(req: Request, env: Env) {
     ].includes(action)
   )
     return fail(403, 'Проверьте ключ администратора')
-  if (!/^\/api\/(login|users|publish|client-(orders|returns|session|data))$/.test(path))
+  if (!/^\/api\/(login|users|storage|publish|client-(orders|returns|session|data))$/.test(path))
     return fail(404, 'Нет такого метода')
   if (!admin && method === 'GET') {
     if (!auth?.startsWith('Bearer ') || !req.headers.get('X-Client-Id'))
@@ -228,7 +402,11 @@ async function route(req: Request, env: Env) {
   )
     return fail(403, 'Недостаточно прав')
   return env.PORTAL.get(env.PORTAL.idFromName('main')).fetch(
-    new Request(url, { method, body: method === 'GET' ? undefined : body }),
+    new Request(url, {
+      method,
+      headers: { 'Idempotency-Key': req.headers.get('Idempotency-Key') ?? '' },
+      body: method === 'GET' ? undefined : body,
+    }),
   )
 }
 export default {
@@ -236,7 +414,7 @@ export default {
     if (req.headers.get('Origin') !== env.ORIGIN) return new Response(null, { status: 403 })
     const headers = {
       'Access-Control-Allow-Origin': env.ORIGIN,
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Id',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Id, Idempotency-Key',
       'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
       'Cache-Control': 'no-store',
       'Content-Type': 'application/json; charset=utf-8',
@@ -246,7 +424,12 @@ export default {
       const response = await route(req, env)
       if (response.status === 101) return response
       return new Response(response.body, { status: response.status, headers })
-    } catch {
+    } catch (error) {
+      if (String(error).includes('SQLITE_FULL'))
+        return Response.json(
+          { error: 'Хранилище заполнено. Заказ не отправлен. Свяжитесь с администратором.' },
+          { status: 507, headers },
+        )
       return Response.json(
         { error: 'Сервис заявок недоступен. Повторите попытку позже.' },
         { status: 503, headers },

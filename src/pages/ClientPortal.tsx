@@ -1,3 +1,4 @@
+import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
 import {
   ClipboardList,
@@ -91,9 +92,7 @@ export function ClientPortal() {
   const [returningOrderId, setReturningOrderId] = useState('')
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
   const [returnReason, setReturnReason] = useState('')
-  const [returnResolution, setReturnResolution] = useState<'Возврат денег' | 'Обмен'>(
-    'Возврат денег',
-  )
+  const [returnResolution, setReturnResolution] = useState<'Возврат денег' | 'Обмен'>('Возврат денег')
   const [returnComment, setReturnComment] = useState('')
   const [returnNotice, setReturnNotice] = useState('')
   const [sendingReturn, setSendingReturn] = useState(false)
@@ -108,6 +107,72 @@ export function ClientPortal() {
     | null
   >(null)
   const [seriesScope, setSeriesScope] = useState<'only' | 'following'>('only')
+  const session = localStorage.getItem('basket.session') ?? ''
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    let active = true
+    void draftCache
+      .get(session)
+      .then((d) => {
+        if (!active || !d) return
+        setSelected(d.selected)
+        setEditingRequestId(d.editingRequestId)
+        setDeliveryAddressId(d.deliveryAddressId)
+        setRepeatEnd(d.repeatEnd)
+        setRepeatStep(d.repeatStep)
+        setRepeatWeekdays(d.repeatWeekdays)
+        setSeriesScope(d.seriesScope)
+        setReturningOrderId(d.returningOrderId)
+        setReturnQuantities(d.returnQuantities)
+        setReturnReason(d.returnReason)
+        setReturnResolution(d.returnResolution)
+        setReturnComment(d.returnComment)
+      })
+      .catch(() => setNotice('Не удалось прочитать черновик'))
+      .finally(() => {
+        if (active) setRestored(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [session])
+  useEffect(() => {
+    if (!restored) return
+    void draftCache
+      .put(
+        {
+          selected,
+          editingRequestId,
+          deliveryAddressId,
+          repeatEnd,
+          repeatStep,
+          repeatWeekdays,
+          seriesScope,
+          returningOrderId,
+          returnQuantities,
+          returnReason,
+          returnResolution,
+          returnComment,
+        },
+        session,
+      )
+      .catch(() => setNotice('Не удалось сохранить черновик на устройстве'))
+  }, [
+    restored,
+    session,
+    selected,
+    editingRequestId,
+    deliveryAddressId,
+    repeatEnd,
+    repeatStep,
+    repeatWeekdays,
+    seriesScope,
+    returningOrderId,
+    returnQuantities,
+    returnReason,
+    returnResolution,
+    returnComment,
+  ])
   const [categoryFilter, setCategoryFilter] = useState('')
   const [productFlag, setProductFlag] = useState('')
   useEffect(() => {
@@ -127,9 +192,7 @@ export function ClientPortal() {
         return !(
           order.lines.length === request.items.length &&
           request.items.every((item) =>
-            order.lines.some(
-              (line) => line.productId === item.productId && line.qty === item.qty,
-            ),
+            order.lines.some((line) => line.productId === item.productId && line.qty === item.qty),
           )
         )
       })
@@ -161,24 +224,24 @@ export function ClientPortal() {
   const selectedUnavailableProducts = editingRequestId
     ? (history?.products ?? []).filter(
         (item) =>
-          !!selected[item.id] &&
-          !availableProducts.some((available) => available.id === item.id),
+          !!selected[item.id] && !availableProducts.some((available) => available.id === item.id),
       )
     : []
   const products = [...availableProducts, ...selectedUnavailableProducts]
-  const rows = products.filter((item) =>
-    matches(search, item.name, item.sku, item.category, item.manufacturer) &&
-    (!categoryFilter || item.category === categoryFilter) &&
-    (!productFlag ||
-      (productFlag === 'Мало товара'
-        ? item.stockMode === 'tracked' && (item.stock < item.pack || item.stock <= item.minimum)
-        : productFlag === 'Под заказ'
-          ? item.stockMode === 'daily'
-          : productFlag === 'Без остатка'
-            ? item.stockMode === 'free'
-            : productFlag === 'Архив'
-              ? !item.active
-              : inventoryFlag(item, deliveryDate) === productFlag)),
+  const rows = products.filter(
+    (item) =>
+      matches(search, item.name, item.sku, item.category, item.manufacturer) &&
+      (!categoryFilter || item.category === categoryFilter) &&
+      (!productFlag ||
+        (productFlag === 'Мало товара'
+          ? item.stockMode === 'tracked' && (item.stock < item.pack || item.stock <= item.minimum)
+          : productFlag === 'Под заказ'
+            ? item.stockMode === 'daily'
+            : productFlag === 'Без остатка'
+              ? item.stockMode === 'free'
+              : productFlag === 'Архив'
+                ? !item.active
+                : inventoryFlag(item, deliveryDate) === productFlag)),
   )
   const selectedRows = Object.entries(selected).map(([id, qty]) => ({
     id,
@@ -196,17 +259,13 @@ export function ClientPortal() {
   const submittedById = new Map(submitted.map((request) => [request.id, request]))
   const requests = [...pendingRequests.values()].filter(
     (request) =>
-      !history?.orders.some((order) => order.id === request.id) &&
-      !submittedById.has(request.id),
+      !history?.orders.some((order) => order.id === request.id) && !submittedById.has(request.id),
   )
   const orders = [...(history?.orders ?? [])].sort((a, b) => b.created.localeCompare(a.created))
   const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
   const today = day()
   const returnRequestMap = new Map(
-    [...(history?.returnRequests ?? []), ...submittedReturns].map((request) => [
-      request.id,
-      request,
-    ]),
+    [...(history?.returnRequests ?? []), ...submittedReturns].map((request) => [request.id, request]),
   )
   const returnRequests = [...returnRequestMap.values()].filter(
     (request) => !returns.some((record) => record.id === request.id),
@@ -225,7 +284,8 @@ export function ClientPortal() {
       order.clientId === history?.clientId &&
       order.lines.some((line) => {
         const key = JSON.stringify([order.id, line.productId])
-        const available = remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
+        const available =
+          remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
         return available > 0 && returnEligibility(line, shipped, today).eligible
       })
     )
@@ -259,23 +319,18 @@ export function ClientPortal() {
     selectedReturnItems.some(({ product }) => product?.exchange === false)
   const editingRequest = requests.find((request) => request.id === editingRequestId)
   const editingOrder = orders.find((order) => order.id === editingRequestId)
-  const activeDeliveryDate =
-    editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
+  const activeDeliveryDate = editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
   const previewDocument = orderPreview?.document
   const previewReturns = orderPreview?.documentReturns ?? []
   const requestsTotal =
     requests.reduce(
-      (total, request) =>
-        total + clientRequestAmount(request.items, history?.products ?? []),
+      (total, request) => total + clientRequestAmount(request.items, history?.products ?? []),
       0,
     ) +
     orders.reduce((total, order) => {
       const localEdit = submittedById.get(order.id)
       return (
-        total +
-        (localEdit
-          ? clientRequestAmount(localEdit.items, history?.products ?? [])
-          : order.total)
+        total + (localEdit ? clientRequestAmount(localEdit.items, history?.products ?? []) : order.total)
       )
     }, 0)
   const title =
@@ -320,7 +375,10 @@ export function ClientPortal() {
           </div>
         </header>
         <div className="content clientContent">
-          {!accessVerified ? (
+          {history && !accessVerified && (
+            <p role="status">Локальная копия. {error || 'Проверяем соединение…'}</p>
+          )}
+          {!restored || (!accessVerified && !history) ? (
             <p role="status">{error || 'Проверяем доступ…'}</p>
           ) : !history ? (
             <p role="status">Загружаем данные клиента…</p>
@@ -414,9 +472,7 @@ export function ClientPortal() {
                                   setSelected(
                                     selected[item.id] <= item.pack
                                       ? Object.fromEntries(
-                                          Object.entries(selected).filter(
-                                            ([key]) => key !== item.id,
-                                          ),
+                                          Object.entries(selected).filter(([key]) => key !== item.id),
                                         )
                                       : {
                                           ...selected,
@@ -468,9 +524,7 @@ export function ClientPortal() {
                 )}
                 {!!selectedRows.length && (
                   <div className="clientOrderActions">
-                    <p className="clientDeliveryDate">
-                      Дата доставки {shortDate(activeDeliveryDate)}
-                    </p>
+                    <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
                     <div className="clientOrderTotals">
                       <p>
                         <span>Сумма заявки</span>
@@ -730,10 +784,7 @@ export function ClientPortal() {
                         record.settlementOrderId === order.id ||
                         order.includedReturnIds?.includes(record.id),
                     )
-                    const netOrderTotal = Math.max(
-                      0,
-                      order.total - (order.returnCredit ?? 0),
-                    )
+                    const netOrderTotal = Math.max(0, order.total - (order.returnCredit ?? 0))
                     return (
                       <article className="panel clientHistoryCard clientOrderCard" key={order.id}>
                         <div className="row spread clientOrderCardHeading">
@@ -766,7 +817,9 @@ export function ClientPortal() {
                               </small>
                             )}
                             {order.status === 'Отменён' && order.cancellationReason && (
-                              <small className="warning">Причина отмены · {order.cancellationReason}</small>
+                              <small className="warning">
+                                Причина отмены · {order.cancellationReason}
+                              </small>
                             )}
                           </button>
                           <div className="clientOrderCardStatus">
@@ -816,28 +869,28 @@ export function ClientPortal() {
                                 aria-label="Редактировать заявку"
                                 title="Редактировать заявку · до 18:00 в день отправки"
                                 onClick={() => {
-                                if (
-                                  order.lines.some(
-                                    (line) =>
-                                      !history.products.some(
-                                        (product) => product.id === line.productId,
-                                      ),
+                                  if (
+                                    order.lines.some(
+                                      (line) =>
+                                        !history.products.some(
+                                          (product) => product.id === line.productId,
+                                        ),
+                                    )
+                                  ) {
+                                    setNotice(
+                                      'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
+                                    )
+                                    return
+                                  }
+                                  setSelected(
+                                    Object.fromEntries(
+                                      order.lines.map(({ productId, qty }) => [productId, qty]),
+                                    ),
                                   )
-                                ) {
-                                  setNotice(
-                                    'В заявке есть товар, отсутствующий в каталоге. Свяжитесь с администратором.',
-                                  )
-                                  return
-                                }
-                                setSelected(
-                                  Object.fromEntries(
-                                    order.lines.map(({ productId, qty }) => [productId, qty]),
-                                  ),
-                                )
-                                setSearch('')
-                                setEditingRequestId(order.id)
-                                setNotice('')
-                                location.hash = '#/catalog'
+                                  setSearch('')
+                                  setEditingRequestId(order.id)
+                                  setNotice('')
+                                  location.hash = '#/catalog'
                                 }}
                               >
                                 <Pencil />
@@ -848,11 +901,7 @@ export function ClientPortal() {
                                 title="Удалить заявку · до 18:00 в день отправки"
                                 onClick={() => {
                                   if (!identity || !confirm('Удалить заявку?')) return
-                                  void deleteClientOrder(
-                                    identity.clientId,
-                                    identity.sessionId,
-                                    order.id,
-                                  )
+                                  void deleteClientOrder(identity.clientId, identity.sessionId, order.id)
                                     .then(() => setNotice('Заявка удалена.'))
                                     .catch((cause: unknown) =>
                                       setNotice(
@@ -924,9 +973,7 @@ export function ClientPortal() {
                     >
                       <span>
                         <b>Накладная № {order.number}</b>
-                        <small>
-                          Отгружена · {shortDate(shipmentDay(order) ?? order.date)}
-                        </small>
+                        <small>Отгружена · {shortDate(shipmentDay(order) ?? order.date)}</small>
                       </span>
                       <span>Оформить возврат</span>
                     </button>
@@ -999,9 +1046,7 @@ export function ClientPortal() {
             <label>
               <select
                 value={seriesScope}
-                onChange={(event) =>
-                  setSeriesScope(event.target.value as 'only' | 'following')
-                }
+                onChange={(event) => setSeriesScope(event.target.value as 'only' | 'following')}
               >
                 <option value="only">Только эту заявку</option>
                 <option value="following">Эту и все следующие заявки серии</option>
@@ -1015,23 +1060,14 @@ export function ClientPortal() {
                 setSeriesAction(null)
                 if (!identity) return
                 if (seriesAction.kind === 'delete') {
-                  void deleteClientOrder(
-                    identity.clientId,
-                    identity.sessionId,
-                    request.id,
-                    seriesScope,
-                  )
+                  void deleteClientOrder(identity.clientId, identity.sessionId, request.id, seriesScope)
                     .then(() => setNotice('Заявка или серия заявок удалены.'))
                     .catch((cause: unknown) =>
-                      setNotice(
-                        cause instanceof Error ? cause.message : 'Не удалось удалить заявку',
-                      ),
+                      setNotice(cause instanceof Error ? cause.message : 'Не удалось удалить заявку'),
                     )
                   return
                 }
-                setSelected(
-                  Object.fromEntries(request.items.map((item) => [item.productId, item.qty])),
-                )
+                setSelected(Object.fromEntries(request.items.map((item) => [item.productId, item.qty])))
                 setSearch('')
                 setEditingRequestId(request.id)
                 setNotice('')
@@ -1118,12 +1154,10 @@ export function ClientPortal() {
                     productId,
                     qty,
                   }))
-                  const address =
-                    deliveryAddressId
-                      ? history?.client?.addresses?.find(
-                          (address) => address.id === deliveryAddressId,
-                        )?.address
-                      : history?.client?.address
+                  const address = deliveryAddressId
+                    ? history?.client?.addresses?.find((address) => address.id === deliveryAddressId)
+                        ?.address
+                    : history?.client?.address
                   const save = editingRequestId
                     ? updateClientOrder(
                         identity.clientId,
@@ -1135,16 +1169,16 @@ export function ClientPortal() {
                         seriesScope,
                       )
                     : submitClientOrder(
-                          identity.clientId,
-                          identity.sessionId,
-                          items,
-                          deliveryAddressId,
-                          address,
-                          activeDeliveryDate,
-                          repeatEnd ? repeatStep : undefined,
-                          repeatEnd || undefined,
-                          repeatEnd ? repeatWeekdays : undefined,
-                        )
+                        identity.clientId,
+                        identity.sessionId,
+                        items,
+                        deliveryAddressId,
+                        address,
+                        activeDeliveryDate,
+                        repeatEnd ? repeatStep : undefined,
+                        repeatEnd || undefined,
+                        repeatEnd ? repeatWeekdays : undefined,
+                      )
                   void save
                     .then((requestOrRequests) => {
                       const requests = Array.isArray(requestOrRequests)
@@ -1193,10 +1227,7 @@ export function ClientPortal() {
         </Modal>
       )}
       {trackingOrderId && (
-        <Modal
-          title="Местоположение курьера"
-          close={() => setTrackingOrderId('')}
-        >
+        <Modal title="Местоположение курьера" close={() => setTrackingOrderId('')}>
           {(() => {
             const order = orders.find((item) => item.id === trackingOrderId)
             return order ? (
@@ -1212,10 +1243,7 @@ export function ClientPortal() {
         </Modal>
       )}
       {orderPreview && (
-        <Modal
-          title={orderPreview.title}
-          close={() => setOrderPreview(null)}
-        >
+        <Modal title={orderPreview.title} close={() => setOrderPreview(null)}>
           <div className="stack">
             <Tag value={orderPreview.status} />
             <p>Доставка · {shortDate(orderPreview.deliveryDate)}</p>
@@ -1228,11 +1256,7 @@ export function ClientPortal() {
                 <h2>Состав заказа</h2>
                 <small>{orderPreview.lines.length} поз.</small>
               </div>
-              <LineList
-                lines={orderPreview.lines}
-                products={history?.products ?? []}
-                editable={false}
-              />
+              <LineList lines={orderPreview.lines} products={history?.products ?? []} editable={false} />
               {orderPreview.comment && <p>{orderPreview.comment}</p>}
               {!!orderPreview.adjustment && (
                 <div className="row spread">
@@ -1279,8 +1303,8 @@ export function ClientPortal() {
         >
           <div className="stack">
             <p>
-              Возврат доступен только по товарам, у которых закончился срок хранения. Накладная
-              отгружена {shortDate(selectedReturnShipped ?? selectedReturnOrder.date)}.
+              Возврат доступен только по товарам, у которых закончился срок хранения. Накладная отгружена{' '}
+              {shortDate(selectedReturnShipped ?? selectedReturnOrder.date)}.
             </p>
             <div className="returnRows">
               {returnOptions.map(({ line, key, max, eligibility }) => (
@@ -1429,9 +1453,7 @@ export function ClientPortal() {
                   })
                   .catch((cause: unknown) =>
                     setReturnNotice(
-                      cause instanceof Error
-                        ? cause.message
-                        : 'Не удалось отправить заявку на возврат',
+                      cause instanceof Error ? cause.message : 'Не удалось отправить заявку на возврат',
                     ),
                   )
                   .finally(() => setSendingReturn(false))

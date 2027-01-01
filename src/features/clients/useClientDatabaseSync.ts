@@ -1,29 +1,58 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { notify } from '@/shared/lib/notify'
-import { readData } from '@/shared/db/readData'
 import type { Data } from '@/types/Data'
 import { publishClientData } from './publishClientData'
+import { getUserAccounts } from './getUserAccounts'
+
 export function useClientDatabaseSync(
   enabled: boolean,
   data: Pick<Data, 'clients' | 'products' | 'orders' | 'returns' | 'settings'> | null,
 ) {
+  const [revision, refresh] = useState(0)
   const saved = useRef(new Map<string, string>())
-  const local = import.meta.env.DEV ? data : null
+  const pending = useRef(Promise.resolve())
+  const accounts = useRef<Awaited<ReturnType<typeof getUserAccounts>> | undefined>(undefined)
   useEffect(() => {
-    if (!enabled) return
     const abort = new AbortController()
-    if (local)
-      void publishClientData(local, false, saved.current).catch((error) => notify(error.message, true))
-    else if (!import.meta.env.DEV)
-      window.addEventListener(
-        'basket:accounts',
-        () => {
-          void readData()
-            .then((current) => publishClientData(current, false))
-            .catch((error) => notify(error.message, true))
-        },
-        { signal: abort.signal },
-      )
+    window.addEventListener(
+      'basket:accounts',
+      () => {
+        accounts.current = undefined
+        refresh((n) => n + 1)
+      },
+      { signal: abort.signal },
+    )
     return () => abort.abort()
-  }, [enabled, local])
+  }, [])
+  useEffect(() => {
+    if (!enabled || !data) {
+      accounts.current = undefined
+      return
+    }
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    pending.current = pending.current
+      .then(async () => {
+        if (!active) return
+        const users =
+          accounts.current && !import.meta.env.DEV ? accounts.current : await getUserAccounts()
+        if (!active) return
+        accounts.current = users
+        await publishClientData(data, users, saved.current)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        accounts.current = undefined
+        notify(
+          'Не удалось обновить кабинет клиента. ' +
+            (error instanceof Error ? error.message : 'Ошибка связи'),
+          true,
+        )
+        timer = setTimeout(() => refresh((n) => n + 1), 60000)
+      })
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [data, enabled, revision])
 }

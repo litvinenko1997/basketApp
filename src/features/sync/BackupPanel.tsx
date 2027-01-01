@@ -1,3 +1,4 @@
+import { PortalStorage } from './PortalStorage'
 import type { Preview } from '@/types/Preview'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -115,9 +116,10 @@ export function BackupPanel() {
             </label>
             <p className="wide">
               {device.portalKey
-                ? 'Сервис заявок подключён. Чтобы обновить статусы у клиентов, нажмите «Выгрузить».'
+                ? 'Сервис заявок подключён. Статусы обновляются автоматически.'
                 : 'Для приёма заявок сохраните токен приватной базы basketBaza.'}
             </p>
+            {device.portalKey && !import.meta.env.DEV && <PortalStorage savedToken={device.token} />}
           </div>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />

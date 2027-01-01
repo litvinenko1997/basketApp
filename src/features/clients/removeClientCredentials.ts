@@ -26,6 +26,7 @@ export async function removeClientCredentials(clientId: string) {
       portalCreatedAt: undefined,
     })
     if (!updated) throw Error('Клиент не найден')
+    if (!import.meta.env.DEV) window.dispatchEvent(new Event('basket:accounts'))
   } catch (error) {
     if (account?.role === 'user') await saveClientAccount(account)
     if (database) await saveClientDatabase(database)

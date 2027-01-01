@@ -1,3 +1,4 @@
+import { historyCache } from './portalCache'
 import { portalEvents } from './portalEvents'
 import { useEffect, useState } from 'react'
 import type { ClientPortalData } from '@/types/ClientDatabase'
@@ -19,6 +20,13 @@ export function useClientPortalHistory() {
     }
 
     const active = { current: true }
+    void historyCache
+      .get(session)
+      .then((cached) => {
+        if (active.current && cached?.clientId === identity.clientId)
+          setHistory((current) => current ?? cached)
+      })
+      .catch(() => undefined)
     const checking = { current: false }
     if (!import.meta.env.DEV) {
       const stop = portalEvents(identity, () =>
@@ -79,5 +87,11 @@ export function useClientPortalHistory() {
     }
   }, [session])
 
+  useEffect(() => {
+    if (history && parseClientSession(session)?.clientId === history.clientId)
+      void historyCache
+        .put(history, session)
+        .catch(() => setError('Не удалось сохранить копию истории на устройстве'))
+  }, [session, history])
   return { history, accessVerified, error, identity: parseClientSession(session) }
 }
