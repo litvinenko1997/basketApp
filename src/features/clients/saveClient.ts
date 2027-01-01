@@ -2,8 +2,11 @@ import { Client } from '@/types/Client'
 import { commitContact } from './commitContact'
 import { day } from '@/shared/lib/day'
 import { visitValues } from './visitValues'
+import { ReturnOptions } from '@/types/ReturnResolution'
+import { DEFAULT_EXCHANGE_WINDOW_DAYS } from '@/entities/orders/exchangeWindow'
 export async function saveClient(form: HTMLFormElement, photo: string, previous?: Client) {
   const data = new FormData(form)
+  const returnOptions = ReturnOptions.parse(data.getAll('returnOptions').map(String))
   const v = Object.fromEntries(data)
   const phones = data.getAll('extraPhone').map((phone, i) => ({
     phone,
@@ -32,6 +35,7 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
   delete v.sample
   delete v.sampleQty
   delete v.result
+  delete v.returnOptions
   const unchanged =
     previous &&
     ['locality', 'localityType', 'house', 'street'].every((k) => v[k] === previous[k as keyof Client])
@@ -54,7 +58,9 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
     ...v,
     phones,
     ...(previous ? {} : visitValues(data)),
-    exchange: data.has('exchange'),
+    exchange: returnOptions.includes('Обмен'),
+    exchangeWindowDays: Number(v.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS),
+    returnOptions,
     id: previous?.id ?? crypto.randomUUID(),
     photo,
     created: previous?.created ?? day(),

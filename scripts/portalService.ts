@@ -23,6 +23,11 @@ import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 import { DeliveryAddress } from '../src/types/DeliveryAddress'
 import { DeliveryDays } from '../src/types/Settings'
+import { DEFAULT_CLIENT_RETURN_OPTIONS, ReturnOptions } from '../src/types/ReturnResolution'
+import {
+  DEFAULT_EXCHANGE_WINDOW_DAYS,
+  exchangeWindowOpen,
+} from '../src/entities/orders/exchangeWindow'
 
 const deleteRequest = z
   .object({ clientId: z.string().min(1), preserveData: z.boolean().optional() })
@@ -89,6 +94,8 @@ const clientData = z
         phone: z.string(),
         kind: z.string(),
         exchange: z.boolean().optional(),
+        exchangeWindowDays: z.number().int().min(1).max(365).optional(),
+        returnOptions: ReturnOptions.optional(),
         addresses: z.array(DeliveryAddress).optional(),
       })
       .passthrough()
@@ -187,6 +194,9 @@ function validateClientReturn(
   requests: z.infer<typeof ClientReturnRequestDatabase>['requests'],
   today: string,
 ): ClientReturnValidation {
+  const allowedResolutions = database.client?.returnOptions ?? DEFAULT_CLIENT_RETURN_OPTIONS
+  if (!allowedResolutions.includes(submission.resolution))
+    return { valid: false, error: 'Этот способ возврата не разрешён для клиента', status: 403 }
   const order = database.orders.find((item) => item.id === submission.orderId)
   if (!order || order.clientId !== submission.clientId)
     return { valid: false, error: 'Выбранная накладная не найдена', status: 404 }
@@ -202,6 +212,15 @@ function validateClientReturn(
         : ''
   if (!shippedDate || shippedDate > today)
     return { valid: false, error: 'Накладная ещё не отгружена', status: 409 }
+  if (
+    submission.resolution === 'Обмен' &&
+    !exchangeWindowOpen(
+      shippedDate,
+      today,
+      database.client?.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS,
+    )
+  )
+    return { valid: false, error: 'Срок обмена для клиента истёк', status: 409 }
   const lines: Record<string, unknown>[] = Array.isArray(order.lines) ? order.lines.filter(isRecord) : []
   const used = new Map<string, number>()
   for (const record of database.returns) {
@@ -244,7 +263,10 @@ function validateClientReturn(
         : typeof product?.shelfDays === 'number'
           ? product.shelfDays
           : 0
-    if (!returnEligibility({ expires, produced, shelfDays }, shippedDate, today).eligible)
+    if (
+      submission.resolution === 'Обмен' &&
+      !returnEligibility({ expires, produced, shelfDays }, shippedDate, today).eligible
+    )
       return {
         valid: false,
         error: 'Срок хранения товара ещё не истёк',
@@ -1150,6 +1172,10 @@ export function portalService(storage: {
                       typeof database.client.exchange === 'boolean'
                         ? database.client.exchange
                         : undefined,
+                    exchangeWindowDays:
+                      database.client.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS,
+                    returnOptions:
+                      database.client.returnOptions ?? DEFAULT_CLIENT_RETURN_OPTIONS,
                   },
                 }
               : {}),

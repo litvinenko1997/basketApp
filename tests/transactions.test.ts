@@ -38,6 +38,7 @@ import { exportBackupJson } from '@/features/sync/exportBackupJson'
 import { checkReturnedLines } from '@/features/orders/checkReturnedLines'
 import { saveProduct } from '@/features/catalog/saveProduct'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { priorClientDebt } from '@/entities/orders/priorClientDebt'
 import { guardOrderChange } from '@/features/orders/guardOrderChange'
 import { shipOrder } from '@/features/orders/shipOrder'
 import { attachPendingReturns } from '@/features/returns/attachPendingReturns'
@@ -243,6 +244,9 @@ test('Склад, оплата, возврат брака, обмен, скид�
   expect((await db.products.get('sku'))?.stock).toBe(6)
   expect((await db.invoices.get('summary'))?.received).toBe(150)
   expect((await db.invoices.get('summary'))?.pdf).toBeUndefined()
+  await expect(
+    saveReturn({ ...record, id: 'without-discount', resolution: 'Скидка', credit: 0 }),
+  ).rejects.toThrow(/Укажите сумму или процент скидки/)
   await saveReturn(record)
   await expect(
     saveReturn({
@@ -292,6 +296,57 @@ test('Склад, оплата, возврат брака, обмен, скид�
   expect((await db.returns.get('act'))?.deliveryMode).toBe('standalone')
   expect((await db.returns.get('act'))?.deliveredOn).toBe(day())
   expect(validateBackup(await exportBackupJson()).returns[0].deliveredOn).toBe(day())
+})
+
+test('Долг по прошлым отгрузкам суммируется только для клиента заявки', () => {
+  const request = {
+    ...order,
+    id: 'request',
+    date: day(),
+    shippedOn: null,
+    status: 'Подтверждён' as const,
+  }
+  const previousInvoice = {
+    ...order,
+    id: 'previous-invoice',
+    date: day(-1),
+    shippedOn: day(-1),
+    paid: 100,
+  }
+  const laterInvoice = {
+    ...order,
+    id: 'later-invoice',
+    date: day(1),
+    shippedOn: day(1),
+  }
+  const otherClientInvoice = {
+    ...previousInvoice,
+    id: 'other-client-invoice',
+    clientId: 'other-client',
+  }
+
+  expect(priorClientDebt(request, [request, previousInvoice, laterInvoice, otherClientInvoice], [])).toBe(
+    300,
+  )
+})
+
+test('Срок хранения ограничивает обмен, но не обычный возврат', () => {
+  const unexpiredLine = { ...line, expires: day(1) }
+  const unexpiredOrder = Order.parse({ ...order, lines: [unexpiredLine] })
+  const unexpiredReturn = {
+    ...record,
+    lines: [returnLine(unexpiredOrder.id, unexpiredLine, 1, [])],
+  }
+
+  expect(() => prepareReturn(unexpiredReturn, [], [unexpiredOrder], [product])).not.toThrow()
+  expect(() =>
+    prepareReturn(
+      { ...unexpiredReturn, resolution: 'Обмен' },
+      [],
+      [unexpiredOrder],
+      [product],
+    ),
+  ).toThrow(/Срок хранения товара ещё не истёк/)
 })
 
 test('Зачёт сначала закрывает старейший долг, затем заявку, не затрагивает другого клиента и не повторяется', () => {

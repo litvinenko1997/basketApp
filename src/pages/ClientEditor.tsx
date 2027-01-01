@@ -13,12 +13,20 @@ import { Empty } from '@/shared/ui/Empty'
 import { VisitFields } from '@/features/clients/VisitFields'
 import { ClientPhones } from '@/features/clients/ClientPhones'
 import { DeliveryAddresses } from '@/features/clients/DeliveryAddresses'
+import { DEFAULT_CLIENT_RETURN_OPTIONS, ReturnResolution } from '@/types/ReturnResolution'
+import { DEFAULT_EXCHANGE_WINDOW_DAYS } from '@/entities/orders/exchangeWindow'
 export function ClientEditor({ id }: { id?: string }) {
   const { clients, settings } = useData(),
     c = clients.find((c) => c.id === id)
   const [photo, set] = useState(c?.photo ?? ''),
     [term, setTerm] = useState(paymentTerm(c)),
-    [days, setDays] = useState(c?.days ?? 0)
+    [days, setDays] = useState(c?.days ?? 0),
+    [returnOptions, setReturnOptions] = useState<ReturnResolution[]>(
+      c?.returnOptions ?? (c?.exchange === false ? [] : [...DEFAULT_CLIENT_RETURN_OPTIONS]),
+    ),
+    [exchangeWindowDays, setExchangeWindowDays] = useState(
+      c?.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS,
+    )
   if (id && !c) return <Empty text="Клиент не найден" />
   return (
     <form
@@ -59,10 +67,6 @@ export function ClientEditor({ id }: { id?: string }) {
         <label>
           ИНН
           <input name="inn" inputMode="numeric" defaultValue={c?.inn} />
-        </label>
-        <label className="check">
-          Обмен товара
-          <input type="checkbox" name="exchange" defaultChecked={c?.exchange ?? true} />
         </label>
         <ClientPhones client={c} />
       </Fields>
@@ -134,6 +138,48 @@ export function ClientEditor({ id }: { id?: string }) {
         </Fields>
       )}
       <Fields title="Условия работы">
+        <details className="multiSelectFilter wide" name="client-return-options">
+          <summary title={returnOptions.join(', ') || 'Нет разрешённых способов возврата'}>
+            {returnOptions.length === 1
+              ? 'Возвраты · ' + returnOptions[0]
+              : returnOptions.length
+                ? 'Возвраты · ' + returnOptions.length
+                : 'Возвраты'}
+          </summary>
+          <div className="multiSelectOptions">
+            {ReturnResolution.options.map((option) => (
+              <label className="check" key={option}>
+                <input
+                  type="checkbox"
+                  name="returnOptions"
+                  value={option}
+                  checked={returnOptions.includes(option)}
+                  onChange={(event) =>
+                    setReturnOptions((current) =>
+                      event.target.checked
+                        ? [...current, option]
+                        : current.filter((value) => value !== option),
+                    )
+                  }
+                />
+                {option === 'Обмен' ? 'Обмен товара' : option}
+              </label>
+            ))}
+          </div>
+        </details>
+        <label className="wide">
+          Срок обмена, дней
+          <input
+            type="number"
+            name="exchangeWindowDays"
+            min="1"
+            max="365"
+            step="1"
+            required
+            value={exchangeWindowDays}
+            onChange={(event) => setExchangeWindowDays(Number(event.target.value))}
+          />
+        </label>
         <PaymentFields
           value={term}
           days={days}

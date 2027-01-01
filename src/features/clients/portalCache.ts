@@ -1,5 +1,6 @@
 import Dexie from 'dexie'
 import type { ClientPortalData } from '@/types/ClientDatabase'
+import type { ReturnResolution } from '@/types/ReturnResolution'
 
 export type PortalDraft = {
   selected: Record<string, number>
@@ -12,7 +13,7 @@ export type PortalDraft = {
   returningOrderId: string
   returnQuantities: Record<string, number>
   returnReason: string
-  returnResolution: 'Возврат денег' | 'Обмен'
+  returnResolution: ReturnResolution
   returnComment: string
 }
 export const cache = new Dexie('basket-portal-v1')

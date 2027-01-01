@@ -6,6 +6,7 @@ import { Tag } from '@/shared/ui/Tag'
 import { balance } from '@/entities/orders/balance'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
 import { posted } from '@/entities/orders/posted'
+import { priorClientDebt } from '@/entities/orders/priorClientDebt'
 import { ClientActions } from '@/entities/clients/ClientActions'
 import { SettlementAction } from '@/features/orders/SettlementAction'
 import { InvoiceMessage } from '@/features/orders/InvoiceMessage'
@@ -15,9 +16,10 @@ import { Check, Repeat } from 'lucide-react'
 import { saveOrder } from '@/features/orders/saveOrder'
 import { task } from '@/shared/lib/task'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
-  const { returns } = useData()
+  const { orders, returns } = useData()
   const date = shipmentDay(o),
     due = balance(o),
+    previousDebt = date || o.status === 'Отменён' ? 0 : priorClientDebt(o, orders, returns),
     attached = returns.filter((r) => r.settlementOrderId === o.id || o.includedReturnIds?.includes(r.id))
   return (
     <article className="salesRow">
@@ -32,6 +34,9 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
         </div>
         <div className="salesAmount">
           <strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
+          {previousDebt > 0 && (
+            <small className="warning">Долг · {money(previousDebt)}</small>
+          )}
           {posted(o) && (due !== o.total || date) && due !== 0 && (
             <small>
               {due < 0 ? 'Зачёт ' : date ? 'Долг ' : 'Осталось '}

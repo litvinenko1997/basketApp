@@ -3,6 +3,7 @@ import { Line } from '@/types/Line'
 import { Party } from '@/types/Party'
 import { Settings } from '@/types/Settings'
 import { Photo } from '@/types/Photo'
+import { ReturnResolution } from './ReturnResolution'
 export const ReturnRecord = z
   .object({
     id: z.string().min(1),
@@ -18,7 +19,7 @@ export const ReturnRecord = z
     settlementOrderId: z.string().optional(),
     lines: z.array(Line).nonempty(),
     total: z.number().nonnegative(),
-    resolution: z.enum(['Скидка', 'Обмен', 'Возврат денег']).optional(),
+    resolution: ReturnResolution.optional(),
     credit: z.number().nonnegative().optional(),
     discountRate: z.number().min(0).max(100).optional(),
     replacements: z.array(Line).optional(),

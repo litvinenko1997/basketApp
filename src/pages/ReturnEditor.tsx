@@ -114,7 +114,11 @@ export function ReturnEditor({
   const c = clients.find((c) => c.id === clientId),
     date = previous?.date ?? today
   const history = returns.filter((r) => r.id !== previous?.id)
-  const available = orders.filter((o) => returnable(o, clientId, date))
+  const available = orders.filter(
+    (o) =>
+      returnable(o, clientId, date) &&
+      o.lines.some((line) => remaining(o.id, line, history).qty > 0),
+  )
   const hasShippedOrder = orders.some((o) => {
     const shipped = shipmentDay(o)
     return o.clientId === clientId && !!shipped && shipped <= date
@@ -139,6 +143,7 @@ export function ReturnEditor({
         o,
         l,
         key: JSON.stringify([o.id, l.productId]),
+        product: products.find((product) => product.id === l.productId),
         eligibility: returnEligibility(l, shipmentDay(o)!, date),
         max: remaining(o.id, l, history).qty,
         other:
@@ -148,16 +153,17 @@ export function ReturnEditor({
   const lines = options
     .filter(
       (x) =>
-        x.eligibility.eligible &&
+        (resolution !== 'Обмен' || x.eligibility.eligible) &&
         !x.other &&
         qty[x.key] > 0 &&
         Number.isInteger(qty[x.key]) &&
-        qty[x.key] <= x.max,
+        qty[x.key] <= x.max &&
+        (resolution !== 'Обмен' || (c?.exchange !== false && x.product?.exchange !== false)),
     )
     .map((x) => returnLine(x.o.id, x.l, qty[x.key], history))
   const restricted =
     c?.exchange === false ||
-    lines.some((l) => products.find((p) => p.id === l.productId)?.exchange === false)
+    options.some((x) => qty[x.key] > 0 && x.product?.exchange === false)
   const total = sum(lines.map((l) => l.lineTotal))
   const initial = settlementTarget
     ? sum(settlementTarget.lines.map((l) => l.lineTotal))
@@ -184,8 +190,13 @@ export function ReturnEditor({
         if (!c) return notify('Выберите клиента', true)
         if (!multi && !selected) return notify('Выберите накладную', true)
         if (!lines.length) return notify('Выберите товары к возврату', true)
+        if (
+          resolution === 'Скидка' &&
+          (!Number.isFinite(Number(discount)) || Number(discount) <= 0 || (percent && Number(discount) > 100))
+        )
+          return notify('Укажите сумму или процент скидки', true)
         const data = new FormData(e.currentTarget),
-          id = previous?.id ?? clientRequestId ?? crypto.randomUUID()
+          id = previous?.id ?? (clientRequestId || crypto.randomUUID())
         void task(
           async () => {
             await saveReturn(
@@ -382,65 +393,78 @@ export function ReturnEditor({
       <section className="panel stack">
         <h2>Товары к возврату</h2>
         <div className="returnRows">
-          {options.map(({ l, key, max, other, eligibility }) => (
-            <div className="item refundLine" key={key}>
-              <div className="grow">
-                <b>{l.name}</b>
-                <small>
-                  {[l.sku, 'отгружено ' + l.qty + ' ' + l.unit, money(l.lineTotal)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-                {!eligibility.eligible ? (
+          {options.map(({ l, key, max, other, eligibility, product }) => {
+            const exchangeBlockedForLine =
+              resolution === 'Обмен' && (c?.exchange === false || product?.exchange === false)
+            return (
+              <div className="item refundLine" key={key}>
+                <div className="grow">
+                  <b>{l.name}</b>
                   <small>
-                    Доступно для возврата с{' '}
-                    {eligibility.availableDate ? shortDate(eligibility.availableDate) : ''}
+                    {[l.sku, 'отгружено ' + l.qty + ' ' + l.unit, money(l.lineTotal)]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </small>
-                ) : other ? (
-                  <a className="link" href={'#/returns/edit/' + other.id}>
-                    Уже в акте № {other.number} · изменить <ChevronRight />
-                  </a>
-                ) : (
-                  <small>
-                    Доступно {max} {l.unit}
-                    {l.discount ? ' · скидка ' + l.discount + '%' : ''}
-                  </small>
+                  {resolution === 'Обмен' && !eligibility.eligible ? (
+                    <small>
+                      Доступно для возврата с{' '}
+                      {eligibility.availableDate ? shortDate(eligibility.availableDate) : ''}
+                    </small>
+                  ) : other ? (
+                    <a className="link" href={'#/returns/edit/' + other.id}>
+                      Уже в акте № {other.number} · изменить <ChevronRight />
+                    </a>
+                  ) : (
+                    <small>
+                      Доступно {max} {l.unit}
+                      {l.discount ? ' · скидка ' + l.discount + '%' : ''}
+                    </small>
+                  )}
+                  {exchangeBlockedForLine && (
+                    <small className="warning">
+                      {c?.exchange === false
+                        ? 'Обмен для этого клиента отключён.'
+                        : 'Обмен этого товара отключён.'}
+                    </small>
+                  )}
+                </div>
+                {!other &&
+                  (resolution !== 'Обмен' || eligibility.eligible) &&
+                  !exchangeBlockedForLine && (
+                  <div className="counter">
+                    <button
+                      type="button"
+                      aria-label="Уменьшить возврат"
+                      disabled={!qty[key] || !eligibility.eligible}
+                      onClick={() => set({ ...qty, [key]: qty[key] - 1 })}
+                    >
+                      <Minus />
+                    </button>
+                    <input
+                      className="quantity"
+                      type="number"
+                      inputMode="numeric"
+                      aria-label={'Вернуть ' + l.name}
+                      min="0"
+                      max={max}
+                      value={qty[key] || ''}
+                      placeholder="0"
+                      disabled={!eligibility.eligible}
+                      onChange={(e) => set({ ...qty, [key]: Number(e.target.value) })}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Увеличить возврат"
+                      disabled={!eligibility.eligible || qty[key] >= max}
+                      onClick={() => set({ ...qty, [key]: (qty[key] || 0) + 1 })}
+                    >
+                      <Plus />
+                    </button>
+                  </div>
                 )}
               </div>
-              {!other && eligibility.eligible && (
-                <div className="counter">
-                  <button
-                    type="button"
-                    aria-label="Уменьшить возврат"
-                    disabled={!qty[key] || !eligibility.eligible}
-                    onClick={() => set({ ...qty, [key]: qty[key] - 1 })}
-                  >
-                    <Minus />
-                  </button>
-                  <input
-                    className="quantity"
-                    type="number"
-                    inputMode="numeric"
-                    aria-label={'Вернуть ' + l.name}
-                    min="0"
-                    max={max}
-                    value={qty[key] || ''}
-                    placeholder="0"
-                    disabled={!eligibility.eligible}
-                    onChange={(e) => set({ ...qty, [key]: Number(e.target.value) })}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Увеличить возврат"
-                    disabled={!eligibility.eligible || qty[key] >= max}
-                    onClick={() => set({ ...qty, [key]: (qty[key] || 0) + 1 })}
-                  >
-                    <Plus />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+            )
+          })}
           {!options.length && (
             <Empty
               text={

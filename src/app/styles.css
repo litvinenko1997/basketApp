@@ -743,6 +743,13 @@ input[type='checkbox'] {
   display: grid;
   gap: 8px;
 }
+.clientReturnReminder {
+  display: grid;
+  gap: 8px;
+}
+.clientReturnReminder > .btn {
+  justify-self: start;
+}
 .clientSendingOverlay {
   position: sticky;
   top: 0;

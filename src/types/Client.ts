@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { Photo } from '@/types/Photo'
 import { ClientSource } from './ClientSource'
 import { DeliveryAddress } from './DeliveryAddress'
+import { ReturnOptions } from './ReturnResolution'
 const ClientFields = z
   .object({
     id: z.string().min(1),
@@ -28,6 +29,8 @@ const ClientFields = z
     phones: z.array(ClientPhone).optional(),
     position: z.string().optional(),
     exchange: z.boolean().optional(),
+    exchangeWindowDays: z.number().int().min(1).max(365).optional(),
+    returnOptions: ReturnOptions.optional(),
     addresses: z.array(DeliveryAddress).default([]),
     visitTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
  visitType: z.string().optional(),
@@ -73,6 +76,8 @@ export const ClientPortalProfile = ClientFields.pick({
   phone: true,
   kind: true,
   exchange: true,
+  exchangeWindowDays: true,
+  returnOptions: true,
   portalCatalogCategories: true,
   portalCatalogProductIds: true,
 }).strict()

@@ -110,7 +110,11 @@ test('управляет доступом, копирует данные и по
   await expect(dialog).toHaveCount(0)
   const access = await page.evaluate(
     (id) =>
-      new Promise<{ categories?: unknown; productIds?: unknown }>((resolve, reject) => {
+      new Promise<{
+        categories?: unknown
+        productIds?: unknown
+        exchangeWindowDays?: unknown
+      }>((resolve, reject) => {
         const request = indexedDB.open('basket-sales-v1')
         request.onerror = () => reject(request.error)
         request.onsuccess = () => {
@@ -122,6 +126,7 @@ test('управляет доступом, копирует данные и по
             resolve({
               categories: client.result?.portalCatalogCategories,
               productIds: client.result?.portalCatalogProductIds,
+              exchangeWindowDays: client.result?.exchangeWindowDays,
             })
           }
           client.onerror = () => reject(client.error)
@@ -131,4 +136,5 @@ test('управляет доступом, копирует данные и по
   )
   expect(Array.isArray(access.categories)).toBe(true)
   expect(Array.isArray(access.productIds)).toBe(true)
+  expect(access.exchangeWindowDays).toBe(5)
 })

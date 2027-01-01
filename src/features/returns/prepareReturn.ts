@@ -60,7 +60,7 @@ export function prepareReturn(
     const source = order.lines.find((l) => l.productId === line.productId)
     if (!source || line.sku !== source.sku) throw Error('Такого товара нет в накладной')
     const shipped = shipmentDay(order)
-    if (!shipped || !returnEligibility(source, shipped, record.date).eligible)
+    if (!shipped || (record.resolution === 'Обмен' && !returnEligibility(source, shipped, record.date).eligible))
       throw Error('Срок хранения товара ещё не истёк')
     const key = JSON.stringify([order.id, source.productId])
     if (seen.has(key)) throw Error('В акте повторяется один и тот же товар')

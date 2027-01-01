@@ -8,12 +8,19 @@ test('чекбокс и время контакта выровнены в моб
   await page.locator('nav a[href="#/clients"]').click()
   await page.getByRole('link', { name: 'Новый клиент' }).first().click()
 
-  const exchangeLabel = page.locator('.fields label.check').filter({ hasText: 'Обмен товара' })
+  const returnOptions = page.locator('details[name="client-return-options"]')
+  await expect(page.getByLabel('Срок обмена, дней')).toHaveValue('5')
+  await returnOptions.locator('summary').click()
+  const exchangeLabel = returnOptions.locator('label.check').filter({ hasText: 'Обмен товара' })
+  await expect(exchangeLabel.locator('input')).toBeChecked()
+  await expect(
+    returnOptions.locator('label.check').filter({ hasText: 'Возврат денег' }).locator('input'),
+  ).not.toBeChecked()
   const checkboxAlignment = await exchangeLabel.evaluate((label) => {
     const input = label.querySelector('input')!
     const range = document.createRange()
     range.selectNodeContents(label)
-    range.setEndBefore(input)
+    range.setStartAfter(input)
     const text = range.getBoundingClientRect()
     const checkbox = input.getBoundingClientRect()
     return Math.abs(text.top + text.height / 2 - (checkbox.top + checkbox.height / 2))

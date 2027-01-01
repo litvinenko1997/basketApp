@@ -57,6 +57,12 @@ import { shiftDate } from '@/shared/lib/shiftDate'
 import { outstanding } from '@/entities/orders/outstanding'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
 import { OrderCard } from '@/entities/orders/OrderCard'
+import { DEFAULT_CLIENT_RETURN_OPTIONS } from '@/types/ReturnResolution'
+import type { ReturnResolution } from '@/types/ReturnResolution'
+import {
+  DEFAULT_EXCHANGE_WINDOW_DAYS,
+  exchangeWindowOpen,
+} from '@/entities/orders/exchangeWindow'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -96,7 +102,7 @@ export function ClientPortal() {
   const [returningOrderId, setReturningOrderId] = useState('')
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
   const [returnReason, setReturnReason] = useState('')
-  const [returnResolution, setReturnResolution] = useState<'Возврат денег' | 'Обмен'>('Возврат денег')
+  const [returnResolution, setReturnResolution] = useState<ReturnResolution>('Обмен')
   const [returnComment, setReturnComment] = useState('')
   const [returnNotice, setReturnNotice] = useState('')
   const [sendingReturn, setSendingReturn] = useState(false)
@@ -283,6 +289,16 @@ export function ClientPortal() {
   const returnRequests = [...returnRequestMap.values()].filter(
     (request) => !returns.some((record) => record.id === request.id),
   )
+  const clientReturnOptions = history?.client?.returnOptions ?? DEFAULT_CLIENT_RETURN_OPTIONS
+  const exchangeWindowDays =
+    history?.client?.exchangeWindowDays ?? DEFAULT_EXCHANGE_WINDOW_DAYS
+  const availableReturnResolutions = clientReturnOptions.filter(
+    (resolution) => resolution !== 'Обмен' || history?.client?.exchange !== false,
+  )
+  useEffect(() => {
+    if (returningOrderId && !availableReturnResolutions.includes(returnResolution))
+      setReturnResolution(availableReturnResolutions[0] ?? 'Обмен')
+  }, [returningOrderId, availableReturnResolutions, returnResolution])
   const pendingReturnQuantities = new Map<string, number>()
   for (const request of returnRequests)
     for (const item of request.items) {
@@ -290,20 +306,22 @@ export function ClientPortal() {
       pendingReturnQuantities.set(key, (pendingReturnQuantities.get(key) ?? 0) + item.qty)
     }
   const returnOrders = orders.filter((order) => {
- 
-
     const shipped = shipmentDay(order)
-    return (
-      !!shipped &&
-      shipped <= today &&
-      order.clientId === history?.clientId &&
-      order.lines.some((line) => {
-        const key = JSON.stringify([order.id, line.productId])
-        const available =
-          remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
-        return available > 0 && returnEligibility(line, shipped, today).eligible
-      })
-    )
+    if (!shipped || shipped > today || order.clientId !== history?.clientId) return false
+    return order.lines.some((line) => {
+      const key = JSON.stringify([order.id, line.productId])
+      const available =
+        remaining(order.id, line, returns).qty - (pendingReturnQuantities.get(key) ?? 0)
+      const product = history?.products.find((item) => item.id === line.productId)
+      const allowedResolution = availableReturnResolutions.some(
+        (resolution) =>
+          resolution !== 'Обмен' ||
+          (product?.exchange !== false &&
+            exchangeWindowOpen(shipped, today, exchangeWindowDays) &&
+            returnEligibility(line, shipped, today).eligible),
+      )
+      return allowedResolution && available > 0
+    })
   })
   const selectedReturnOrder = returnOrders.find((order) => order.id === returningOrderId)
   const selectedReturnShipped = selectedReturnOrder && shipmentDay(selectedReturnOrder)
@@ -318,20 +336,30 @@ export function ClientPortal() {
               remaining(selectedReturnOrder.id, line, returns).qty -
               (pendingReturnQuantities.get(key) ?? 0),
             eligibility: returnEligibility(line, selectedReturnShipped, today),
+            exchangeWindowOpen: exchangeWindowOpen(
+              selectedReturnShipped,
+              today,
+              exchangeWindowDays,
+            ),
             product: history?.products.find((item) => item.id === line.productId),
           }
         })
       : []
   const selectedReturnItems = returnOptions.filter(
-    ({ key, max, eligibility }) =>
-      eligibility.eligible &&
+    ({ key, max, eligibility, exchangeWindowOpen: withinExchangeWindow, product }) =>
+      (returnResolution !== 'Обмен' || (eligibility.eligible && withinExchangeWindow)) &&
       Number.isInteger(returnQuantities[key]) &&
       returnQuantities[key] > 0 &&
-      returnQuantities[key] <= max,
+      returnQuantities[key] <= max &&
+      (returnResolution !== 'Обмен' || product?.exchange !== false),
   )
   const returnExchangeBlocked =
     history?.client?.exchange === false ||
-    selectedReturnItems.some(({ product }) => product?.exchange === false)
+    (!!selectedReturnShipped &&
+      !exchangeWindowOpen(selectedReturnShipped, today, exchangeWindowDays)) ||
+    returnOptions.some(
+      ({ key, product }) => returnQuantities[key] > 0 && product?.exchange === false,
+    )
   const editingRequest = requests.find((request) => request.id === editingRequestId)
   const editingOrder = orders.find((order) => order.id === editingRequestId)
   const activeDeliveryDate = editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
@@ -540,9 +568,6 @@ export function ClientPortal() {
                 {!!selectedRows.length && (
                   <div className="clientOrderActions">
                     <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
-                    {!editingRequestId && (
-                      <small>Дата назначена по времени оформления и графику доставки.</small>
-                    )}
                     <div className="clientOrderTotals">
                       <p>
                         <span>Сумма заявки</span>
@@ -974,10 +999,26 @@ export function ClientPortal() {
                       type="button"
                       key={order.id}
                       onClick={() => {
+                        const shipped = shipmentDay(order)
+                        const exchangeEligible =
+                          !!shipped &&
+                          exchangeWindowOpen(shipped, today, exchangeWindowDays) &&
+                          order.lines.some(
+                            (line) =>
+                              history.products.find((item) => item.id === line.productId)
+                                ?.exchange !== false &&
+                              returnEligibility(line, shipped, today).eligible,
+                          )
                         setReturningOrderId(order.id)
                         setReturnQuantities({})
                         setReturnReason('')
-                        setReturnResolution('Возврат денег')
+                        setReturnResolution(
+                          exchangeEligible && availableReturnResolutions.includes('Обмен')
+                            ? 'Обмен'
+                            : (availableReturnResolutions.find((resolution) => resolution !== 'Обмен') ??
+                                availableReturnResolutions[0] ??
+                                'Обмен'),
+                        )
                         setReturnComment('')
                         setReturnNotice('')
                       }}
@@ -990,7 +1031,11 @@ export function ClientPortal() {
                     </button>
                   ))
                 ) : (
-                  <p>Нет отгруженных товаров, срок хранения которых уже истёк.</p>
+                  <p>
+                    {availableReturnResolutions.every((resolution) => resolution === 'Обмен')
+                      ? 'Нет отгруженных товаров, срок хранения которых уже истёк.'
+                      : 'Нет доступных отгруженных товаров.'}
+                  </p>
                 )}
               </section>
               {returns.length ? (
@@ -1145,6 +1190,23 @@ export function ClientPortal() {
                 </p>
               )}
             </div>
+            {!editingRequestId && returnOrders.length > 0 && (
+              <div className="notice clientReturnReminder" role="note">
+                <b>Не забудьте оформить возврат</b>
+                <small>Выберите отгруженную накладную и товары, доступные для возврата.</small>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={sending}
+                  onClick={() => {
+                    setConfirming(false)
+                    location.hash = '#/returns'
+                  }}
+                >
+                  Оформить возврат
+                </button>
+              </div>
+            )}
             <div className="clientConfirmationActions">
               <button
                 className="btn"
@@ -1330,76 +1392,95 @@ export function ClientPortal() {
         >
           <div className="stack">
             <p>
-              Возврат доступен только по товарам, у которых закончился срок хранения. Накладная отгружена{' '}
+              {returnResolution === 'Обмен'
+                ? `Обмен доступен в течение ${exchangeWindowDays} дней после отгрузки и только после окончания срока хранения товара. `
+                : 'Выберите отгруженные товары для возврата. '}
+              Накладная отгружена{' '}
               {shortDate(selectedReturnShipped ?? selectedReturnOrder.date)}.
             </p>
             <div className="returnRows">
-              {returnOptions.map(({ line, key, max, eligibility }) => (
-                <div className="item refundLine" key={key}>
-                  <div className="grow">
-                    <b>{line.name}</b>
-                    <small>
-                      Отгружено {line.qty} {line.unit} · {money(line.lineTotal)}
-                    </small>
-                    {!eligibility.eligible ? (
+              {returnOptions.map(
+                ({ line, key, max, eligibility, exchangeWindowOpen: withinExchangeWindow, product }) => {
+                const exchangeBlockedForLine =
+                  returnResolution === 'Обмен' && product?.exchange === false
+                return (
+                  <div className="item refundLine" key={key}>
+                    <div className="grow">
+                      <b>{line.name}</b>
                       <small>
-                        Доступно для возврата с{' '}
-                        {eligibility.availableDate ? shortDate(eligibility.availableDate) : ''}
+                        Отгружено {line.qty} {line.unit} · {money(line.lineTotal)}
                       </small>
-                    ) : (
-                      <small>
-                        Доступно {Math.max(0, max)} {line.unit}
-                      </small>
-                    )}
-                  </div>
-                  {eligibility.eligible && max > 0 && (
-                    <div className="counter">
-                      <button
-                        type="button"
-                        aria-label={'Уменьшить возврат ' + line.name}
-                        disabled={!returnQuantities[key]}
-                        onClick={() =>
-                          setReturnQuantities({
-                            ...returnQuantities,
-                            [key]: Math.max(0, (returnQuantities[key] ?? 0) - 1),
-                          })
-                        }
-                      >
-                        <Minus />
-                      </button>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        aria-label={'Количество к возврату ' + line.name}
-                        step="1"
-                        min="0"
-                        max={max}
-                        value={returnQuantities[key] || ''}
-                        placeholder="0"
-                        onChange={(event) =>
-                          setReturnQuantities({
-                            ...returnQuantities,
-                            [key]: Number(event.target.value),
-                          })
-                        }
-                      />
-                      <button
-                        type="button"
-                        aria-label={'Увеличить возврат ' + line.name}
-                        disabled={(returnQuantities[key] ?? 0) >= max}
-                        onClick={() =>
-                          setReturnQuantities({
-                            ...returnQuantities,
-                            [key]: (returnQuantities[key] ?? 0) + 1,
-                          })
-                        }
-                      >
-                        <Plus />
-                      </button>
+                      {returnResolution === 'Обмен' &&
+                      (!withinExchangeWindow || !eligibility.eligible) ? (
+                        <small>
+                          {!withinExchangeWindow
+                            ? 'Срок обмена истёк.'
+                            : 'Доступно для обмена с ' +
+                              (eligibility.availableDate
+                                ? shortDate(eligibility.availableDate)
+                                : '')}
+                        </small>
+                      ) : (
+                        <small>
+                          Доступно {Math.max(0, max)} {line.unit}
+                        </small>
+                      )}
+                      {exchangeBlockedForLine && (
+                        <small className="warning">Обмен этого товара отключён.</small>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
+                    {(returnResolution !== 'Обмен' ||
+                      (withinExchangeWindow && eligibility.eligible)) &&
+                      max > 0 &&
+                      !exchangeBlockedForLine && (
+                        <div className="counter">
+                          <button
+                            type="button"
+                            aria-label={'Уменьшить возврат ' + line.name}
+                            disabled={!returnQuantities[key]}
+                            onClick={() =>
+                              setReturnQuantities({
+                                ...returnQuantities,
+                                [key]: Math.max(0, (returnQuantities[key] ?? 0) - 1),
+                              })
+                            }
+                          >
+                            <Minus />
+                          </button>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            aria-label={'Количество к возврату ' + line.name}
+                            step="1"
+                            min="0"
+                            max={max}
+                            value={returnQuantities[key] || ''}
+                            placeholder="0"
+                            onChange={(event) =>
+                              setReturnQuantities({
+                                ...returnQuantities,
+                                [key]: Number(event.target.value),
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            aria-label={'Увеличить возврат ' + line.name}
+                            disabled={(returnQuantities[key] ?? 0) >= max}
+                            onClick={() =>
+                              setReturnQuantities({
+                                ...returnQuantities,
+                                [key]: (returnQuantities[key] ?? 0) + 1,
+                              })
+                            }
+                          >
+                            <Plus />
+                          </button>
+                        </div>
+                      )}
+                  </div>
+                )
+              })}
             </div>
             <label>
               Причина возврата *
@@ -1426,16 +1507,26 @@ export function ClientPortal() {
               Предпочтительное решение
               <select
                 value={returnResolution}
-                onChange={(event) =>
-                  setReturnResolution(event.target.value as 'Возврат денег' | 'Обмен')
-                }
+                onChange={(event) => setReturnResolution(event.target.value as ReturnResolution)}
               >
-                <option>Возврат денег</option>
-                <option disabled={returnExchangeBlocked}>Обмен</option>
+                {availableReturnResolutions.map((resolution) => (
+                  <option
+                    key={resolution}
+                    value={resolution}
+                    disabled={resolution === 'Обмен' && returnExchangeBlocked}
+                  >
+                    {resolution === 'Обмен' ? 'Обмен товара' : resolution}
+                  </option>
+                ))}
               </select>
             </label>
             {returnResolution === 'Обмен' && returnExchangeBlocked && (
               <small className="warning">Обмен недоступен для клиента или выбранного товара.</small>
+            )}
+            {returnResolution === 'Обмен' && !returnExchangeBlocked && (
+              <div className="notice">
+                Стоимость обмена будет зачтена в накладную и не добавится к сумме новой заявки.
+              </div>
             )}
             <label>
               Комментарий

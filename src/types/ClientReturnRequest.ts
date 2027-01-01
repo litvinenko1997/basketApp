@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ClientOrderItem } from './ClientOrderRequest'
+import { ReturnResolution } from './ReturnResolution'
 
 export const ClientReturnRequest = z
   .object({
@@ -9,7 +10,7 @@ export const ClientReturnRequest = z
     createdAt: z.iso.datetime(),
     items: z.array(ClientOrderItem).nonempty().max(200),
     reason: z.string().trim().min(1).max(500),
-    resolution: z.enum(['Возврат денег', 'Обмен']),
+    resolution: ReturnResolution,
     comment: z.string().max(5000),
   })
   .strict()
@@ -25,7 +26,7 @@ export const ClientReturnSubmission = z
     orderId: z.string().min(1),
     items: z.array(ClientOrderItem).nonempty().max(200),
     reason: z.string().trim().min(1).max(500),
-    resolution: z.enum(['Возврат денег', 'Обмен']),
+    resolution: ReturnResolution,
     comment: z.string().max(5000).default(''),
   })
   .strict()
