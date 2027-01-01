@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as LeafletMap } from 'leaflet'
+import type { Stop } from '@/features/orders/planVisits'
+import { shortDate } from '@/shared/lib/shortDate'
 import type { Client } from '@/types/Client'
 import { clientMapPoint } from './clientMapPoint'
 import { requestUserLocation } from './requestUserLocation'
@@ -16,7 +18,15 @@ const legend = [
   { label: 'Моя локация', color: '#2563eb' },
 ]
 
-export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: () => void }) {
+export function ClientMap({
+  clients,
+  onClose,
+  delivery,
+}: {
+  clients: Client[]
+  onClose: () => void
+  delivery?: { stops: Stop[]; positions: Map<string, number>; date: string; total: number }
+}) {
   const container = useRef<HTMLDivElement>(null)
   const [location, setLocation] = useState<{
       latitude: number
@@ -29,6 +39,7 @@ export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: ()
   const pointKey = JSON.stringify(
     clients.map((client) => [client.id, client.name, client.address, client.gps, client.stage]),
   )
+  const deliveryKey = JSON.stringify([delivery?.stops, Array.from(delivery?.positions ?? [])])
   const points = useMemo(
     () =>
       clients.flatMap((client) => {
@@ -135,6 +146,46 @@ export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: ()
             .addTo(leafletMap)
           bounds.push([latitude, longitude])
         })
+        if (delivery) {
+          const line: [number, number][] = []
+          for (const s of [...delivery.stops].sort(
+            (a, b) =>
+              (delivery.positions.get(a.gps) ?? Infinity) - (delivery.positions.get(b.gps) ?? Infinity),
+          )) {
+            const pos: [number, number] = [s.latitude, s.longitude]
+            const number = delivery.positions.get(s.gps)
+            const popup = document.createElement('div')
+            popup.className = 'deliveryPopup'
+            for (const o of s.orders) {
+              const link = document.createElement('a')
+              link.href = '#/orders/' + o.id
+              link.textContent = o.name + ' · № ' + o.number
+              const address = document.createElement('div')
+              address.textContent = o.address
+              popup.append(link, address)
+            }
+            const icon = L.divIcon({
+              className: 'visitPin' + (number ? ' planned' : ''),
+              html: number ? String(number) : String(s.orders.length),
+              iconSize: [30, 30],
+            })
+            L.marker(pos, {
+              icon,
+              title: (number ? 'Визит ' + number + ' · ' : '') + s.orders.map((o) => o.name).join(', '),
+            })
+              .bindPopup(popup, { maxHeight: 200 })
+              .addTo(leafletMap)
+            bounds.push(pos)
+            if (number) line.push(pos)
+          }
+          if (line.length > 1)
+            L.polyline(line, {
+              weight: 3,
+              color: '#6048de',
+              dashArray: '6 6',
+              interactive: false,
+            }).addTo(leafletMap)
+        }
         if (location) {
           L.circle([location.latitude, location.longitude], {
             radius: Math.min(location.accuracy, 500),
@@ -152,10 +203,15 @@ export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: ()
           })
             .bindPopup('Моё местоположение')
             .addTo(leafletMap)
-          bounds.push([location.latitude, location.longitude])
+          if (!delivery || !bounds.length) bounds.push([location.latitude, location.longitude])
         }
         if (bounds.length === 1) leafletMap.setView(bounds[0], 14)
-        else if (bounds.length > 1) leafletMap.fitBounds(bounds, { padding: [28, 28], maxZoom: 13 })
+        else if (bounds.length > 1)
+          leafletMap.fitBounds(bounds, {
+            paddingTopLeft: [32, 110],
+            paddingBottomRight: [32, 85],
+            maxZoom: 13,
+          })
         else leafletMap.setView([55.751244, 37.618423], 4)
         requestAnimationFrame(() => {
           if (active) leafletMap.invalidateSize()
@@ -172,7 +228,7 @@ export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: ()
       active = false
       map?.remove()
     }
-  }, [location, points])
+  }, [location, points, deliveryKey])
 
   return (
     <section className="clientMap">
@@ -181,9 +237,21 @@ export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: ()
           <X />
         </button>
         <div className="clientMapTitle">
-          <strong>Торговые точки на карте</strong>
+          <strong>
+            {delivery ? 'Доставки · ' + shortDate(delivery.date) : 'Торговые точки на карте'}
+          </strong>
           <small>
-            С GPS: {points.length} из {clients.length}; без координат: {clients.length - points.length}
+            {delivery ? (
+              <>
+                Точек · {delivery.stops.length} · Без GPS ·{' '}
+                {delivery.total - delivery.stops.reduce((n, s) => n + s.orders.length, 0)}
+              </>
+            ) : (
+              <>
+                С GPS: {points.length} из {clients.length}; без координат:{' '}
+                {clients.length - points.length}
+              </>
+            )}
           </small>
         </div>
         <button
@@ -218,9 +286,20 @@ export function ClientMap({ clients, onClose }: { clients: Client[]; onClose: ()
           {!location && locating && <small>Определяем ваше местоположение…</small>}
         </div>
       )}
-      <div ref={container} className="clientMapCanvas" aria-label="Карта торговых точек" />
+      <div
+        ref={container}
+        className="clientMapCanvas"
+        aria-label={delivery ? 'Карта заявок' : 'Карта торговых точек'}
+      />
       <div className="clientMapLegend">
-        {legend.map((item) => (
+        {(delivery
+          ? [
+              ...(delivery.positions.size ? [{ label: 'Номер визита', color: '#6048de' }] : []),
+              { label: 'Количество заявок', color: '#087d71' },
+              legend[5],
+            ]
+          : legend
+        ).map((item) => (
           <span key={item.label}>
             <i style={{ backgroundColor: item.color }} />
             {item.label}

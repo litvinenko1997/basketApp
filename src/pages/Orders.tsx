@@ -1,3 +1,6 @@
+import { DeliveryList } from '@/widgets/DeliveryList'
+import { deliveryStops } from '@/features/orders/deliveryStops'
+import { Map as MapIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -8,14 +11,7 @@ import { Status } from '@/types/Status'
 import { matches } from '@/shared/lib/matches'
 import { OrdersList } from '@/widgets/OrdersList'
 import { shiftDate } from '@/shared/lib/shiftDate'
-import {
-  Plus,
-  ChevronLeft,
-  ChevronRight,
-  ShoppingBasket,
-  Filter,
-  CalendarDays,
-} from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, ShoppingBasket, Filter, CalendarDays } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
@@ -34,11 +30,13 @@ export function Orders() {
     [status, filter] = useState(''),
     [date, set] = useState<string>(),
     [tab, switchTo] = useState('В работе')
+  const [mapDate, setMapDate] = useState('')
   const d = date ?? today
   const tomorrow = shiftDate(today, 1)
   const datePreset = !d ? 'all' : d === today ? 'today' : d === tomorrow ? 'tomorrow' : 'custom'
   const productionOrders =
     d && tab === 'В работе' ? orders.filter((o) => posted(o) && isOpen(o) && o.date === d) : []
+  const deliveries = deliveryStops(productionOrders, buyers)
   const pending = d && tab === 'В работе' ? visitQueue(clients, orders, today, d) : []
   const active = orders.filter((o) => isOpen(o) && (!d || d === o.date))
   const completed = orders
@@ -88,13 +86,19 @@ export function Orders() {
             />
           </div>
           <div className="row ordersToolbarActions">
+            {deliveries.keys.size > 0 && (
+              <button
+                type="button"
+                className="icon shortAction deliveryPlanButton"
+                title="Карта доставок"
+                aria-label="Карта доставок"
+                onClick={() => setMapDate(d)}
+              >
+                <MapIcon />
+              </button>
+            )}
             {!!(productionOrders.length || pending.length) && (
-              <ProductionActions
-                key={d}
-                date={d}
-                orders={productionOrders}
-                blocked={!!pending.length}
-              />
+              <ProductionActions key={d} date={d} orders={productionOrders} blocked={!!pending.length} />
             )}
             <a
               className="btn primary shortAction"
@@ -180,10 +184,7 @@ export function Orders() {
             <button className={d === today ? 'active' : ''} onClick={() => set(undefined)}>
               Сегодня
             </button>
-            <button
-              className={d === tomorrow ? 'active' : ''}
-              onClick={() => set(tomorrow)}
-            >
+            <button className={d === tomorrow ? 'active' : ''} onClick={() => set(tomorrow)}>
               Завтра
             </button>
             <button className={!d ? 'active' : ''} onClick={() => set('')}>
@@ -215,7 +216,18 @@ export function Orders() {
             {money(sum(rows.filter(posted).map((o) => Math.max(0, o.total - (o.returnCredit ?? 0)))))}
           </b>
         </div>
-        <OrdersList orders={rows} />
+        {d && tab === 'В работе' ? (
+          <DeliveryList
+            key={d}
+            rows={rows}
+            date={d}
+            deliveries={deliveries}
+            showMap={mapDate === d}
+            closeMap={() => setMapDate('')}
+          />
+        ) : (
+          <OrdersList orders={rows} />
+        )}
       </section>
       {tab === 'В работе' && (
         <ReturnDeliveryTasks

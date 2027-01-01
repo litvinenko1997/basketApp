@@ -1,3 +1,4 @@
+import { deliveryDestination } from './deliveryDestination'
 import type { Order } from '@/types/Order'
 import type { Client } from '@/types/Client'
 import { money } from '@/shared/lib/money'
@@ -17,8 +18,17 @@ import { saveOrder } from '@/features/orders/saveOrder'
 import { approveLinkedClientReturns } from '@/features/returns/approveLinkedClientReturns'
 import { task } from '@/shared/lib/task'
 import { notify } from '@/shared/lib/notify'
-export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
+export function OrderRow({
+  order: o,
+  client,
+  visit,
+}: {
+  order: Order
+  client?: Client
+  visit?: string
+}) {
   const { orders, returns } = useData()
+  const { address, gps } = deliveryDestination(o, client)
   const date = shipmentDay(o),
     due = balance(o),
     previousDebt = date || o.status === 'Отменён' ? 0 : priorClientDebt(o, orders, returns),
@@ -27,8 +37,15 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
     <article className="salesRow">
       <a href={'#/orders/' + o.id} className="orderRow">
         <div className="rowTitle">
-          <b>{client?.name ?? o.buyer.name}</b>
-          <small>{client?.address ?? o.buyer.address}</small>
+          <b>
+            {client?.name ?? o.buyer.name}{' '}
+            {visit && (
+              <span className={visit.startsWith('Визит') ? 'visitBadge' : 'visitBadge missing'}>
+                {visit}
+              </span>
+            )}
+          </b>
+          <small>{address}</small>
           <small>
             № {o.number} · {date ? 'Отгрузка' : 'План'} {shortDate(date ?? o.date)} · {o.lines.length}{' '}
             поз.
@@ -64,7 +81,7 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
         </div>
       </a>
       <div className="row smallGap saleActions">
-        {client && <ClientActions client={client} order={false} />}
+        {client && <ClientActions client={{ ...client, address, gps }} order={false} />}
         {o.status === 'Черновик' && o.comment === 'Заявка отправлена клиентом через личный кабинет' && (
           <button
             type="button"
@@ -89,6 +106,11 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
           >
             <Check />
           </button>
+        )}
+        {visit === 'Без GPS' && client && (
+          <a className="link" href={'#/clients/edit/' + client.id}>
+            GPS
+          </a>
         )}
         <InvoiceMessage client={client} order={o} />
         {posted(o) && <SettlementAction order={o} compact />}

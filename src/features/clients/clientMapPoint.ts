@@ -5,7 +5,7 @@ export function clientMapPoint(gps: string, stage: string) {
   if (
     !gps.trim() ||
     !latitudeText.trim() ||
-    !longitudeText.trim() ||
+    !longitudeText?.trim() ||
     rest.length ||
     !Number.isFinite(latitude) ||
     !Number.isFinite(longitude) ||

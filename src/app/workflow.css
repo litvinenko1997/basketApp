@@ -654,3 +654,17 @@ dialog .dialogBody textarea.smsText {
     padding-inline: 10px;
   }
 }
+.deliveryPlan{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:10px;border-radius:12px;background:#f4f3ff;border:1px solid #e6e2fd}
+.deliveryPlan .warning{color:#934504}
+.deliveryPlan strong{display:flex;align-items:center;gap:6px;font-size:13px}
+.deliveryPlan .row{gap:6px}
+.deliveryPlan .link{justify-self:start;padding:0;min-height:24px;height:auto;font-size:12px;background:transparent;border:0;color:#5943d2}
+.visitBadge{display:inline-block;vertical-align:middle;border-radius:6px;background:#6048de;color:white;font-size:11px;line-height:18px;padding:0 6px;white-space:nowrap;margin-left:4px}
+.visitBadge.missing{color:#894407;background:#fff0d6}
+.visitPin{display:grid;place-items:center;border-radius:50%;border:2px solid white;color:white;background:#087d71;font-weight:bold;font-size:13px;box-shadow:0 2px 6px #18173844}
+.visitPin.planned{background:#6048de}
+.deliveryPopup a{display:block;font-weight:bold;margin-top:5px}
+@media(max-width:380px){
+.shell .content .ordersPage>.toolbar.slimTools:has(.deliveryPlanButton)>.search{grid-column:1/-1}
+.shell .content .ordersPage>.toolbar.slimTools:has(.deliveryPlanButton)>.ordersToolbarButtons{grid-column:1/-1;justify-self:stretch;justify-content:space-between}
+}
