@@ -28,6 +28,11 @@ export async function publishClientData(
     if (account.role === 'user') {
       const client = clients.get(account.clientId)
       if (!client) continue
+      const clientOrders = (orders.get(account.clientId) ?? []).map((order) => {
+        const publishedOrder = { ...order }
+        delete publishedOrder.courier
+        return publishedOrder
+      })
       const database = ClientDatabase.parse({
         clientId: account.clientId,
         account,
@@ -36,7 +41,7 @@ export async function publishClientData(
         minimumOrder: minimumFor(data.settings, client),
         deliveryDays: data.settings.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
         products: catalog,
-        orders: orders.get(account.clientId) ?? [],
+        orders: clientOrders,
         returns: returns.get(account.clientId) ?? [],
       })
       const signature = Array.from(

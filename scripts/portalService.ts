@@ -1244,7 +1244,11 @@ export function portalService(storage: {
             minimumOrder: database?.minimumOrder ?? 0,
             deliveryDays: database?.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
             products: database?.products ?? [],
-            orders: database?.orders ?? [],
+            orders: (database?.orders ?? []).map((order) => {
+              const clientOrder = { ...order }
+              delete clientOrder.courier
+              return clientOrder
+            }),
             returns: database?.returns ?? [],
             requests: orderQueue.requests.filter((item) => item.clientId === parsed.data.clientId),
             returnRequests: returnQueue.requests.filter(

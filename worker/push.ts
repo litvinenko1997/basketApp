@@ -94,7 +94,6 @@ for(const o of orders){
 const p=prev.get(o.id)
 if(o.invoiceDeleted&&!p?.invoiceDeleted&&p)changes.push('Удалена накладная № '+o.number)
 else if((p&&p.status!==o.status)||(!p&&o.status!=='Черновик'&&!!old))changes.push('Заказ № '+o.number+' · '+o.status)
-else if(p&&!p.courier&&o.courier)changes.push('Заказ № '+o.number+' доставляется')
 }
 if(before.some(o=>!orders.some(n=>n.id===o.id)))changes.push('Заказ удалён')
 if(changes.length){

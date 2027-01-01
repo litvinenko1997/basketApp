@@ -10,7 +10,6 @@ import {
   Plus,
   Undo2,
   UserRound,
-  Navigation,
   Repeat,
   Trash2,
 } from 'lucide-react'
@@ -51,7 +50,6 @@ import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { PhoneAction } from '@/shared/ui/PhoneAction'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
-import { DeliveryTracker } from '@/features/orders/DeliveryTracker'
 import { shiftDate } from '@/shared/lib/shiftDate'
 import { outstanding } from '@/entities/orders/outstanding'
 import { SelectFilter } from '@/shared/ui/SelectFilter'
@@ -115,7 +113,6 @@ export function ClientPortal() {
   const [returnPeriod, setReturnPeriod] = useState(() => makePeriod('Всё время', day()))
   const [sendingReturn, setSendingReturn] = useState(false)
   const [deliveryAddressId, setDeliveryAddressId] = useState('')
-  const [trackingOrderId, setTrackingOrderId] = useState('')
   const [repeatEnd, setRepeatEnd] = useState('')
   const [repeatStep, setRepeatStep] = useState(1)
   const [repeatWeekdays, setRepeatWeekdays] = useState(false)
@@ -937,17 +934,6 @@ export function ClientPortal() {
                             eyeOnly
                             loadDocument={() => createDocument(order, returns)}
                           />}
-                          {status === 'Доставляется' && (
-                            <button
-                              type="button"
-                              className="icon"
-                              aria-label="Показать где курьер"
-                              title="Показать местоположение курьера"
-                              onClick={() => setTrackingOrderId(order.id)}
-                            >
-                              <Navigation />
-                            </button>
-                          )}
                           {order.status === 'Черновик' &&
                             canEditClientOrder(order.created, order.date) && (
                             <>
@@ -1380,22 +1366,6 @@ export function ClientPortal() {
               </button>
             </div>
           </div>
-        </Modal>
-      )}
-      {trackingOrderId && (
-        <Modal title="Местоположение курьера" close={() => setTrackingOrderId('')}>
-          {(() => {
-            const order = orders.find((item) => item.id === trackingOrderId)
-            return order ? (
-              <DeliveryTracker
-                order={order}
-                client={history?.client}
-                onClose={() => setTrackingOrderId('')}
-              />
-            ) : (
-              <p>Заявка не найдена.</p>
-            )
-          })()}
         </Modal>
       )}
       {orderPreview && (
