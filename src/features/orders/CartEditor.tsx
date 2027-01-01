@@ -16,7 +16,6 @@ import { sum } from '@/shared/lib/sum'
 import { submitCart } from '@/features/orders/submitCart'
 import { Empty } from '@/shared/ui/Empty'
 import { notify } from '@/shared/lib/notify'
-import { CartLine } from '@/features/orders/CartLine'
 import { PickerRow } from '@/features/orders/PickerRow'
 import { OrderContext } from '@/features/orders/OrderContext'
 import { paymentTerm } from '@/entities/orders/paymentTerm'
@@ -48,7 +47,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
     .sort((a, b) => shipmentDay(b)!.localeCompare(shipmentDay(a)!))
   const list = products.filter(
     (p) =>
-      p.active &&
+      (p.active || cart.lines.some((line) => line.productId === p.id)) &&
       (!category || p.category === category) &&
       (!frequent || history.some((o) => o.lines.some((l) => l.productId === p.id))) &&
       matches(q, p.name, p.sku, p.barcode, p.category),
@@ -220,7 +219,22 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
                 available={
                   p.stock + (saved ? (previous.lines.find((l) => l.productId === p.id)?.qty ?? 0) : 0)
                 }
-                add={() => set({ ...cart, lines: addProduct(cart.lines, p, cart.discount) })}
+                changeQty={(qty) => {
+                  const existing = cart.lines.find((line) => line.productId === p.id)
+                  if (!existing) {
+                    if (qty > 0) set({ ...cart, lines: addProduct(cart.lines, p, cart.discount) })
+                    return
+                  }
+                  set({
+                    ...cart,
+                    lines:
+                      qty > 0
+                        ? cart.lines.map((line) =>
+                            line === existing ? repriceLine(line, qty, cart.discount) : line,
+                          )
+                        : cart.lines.filter((line) => line !== existing),
+                  })
+                }}
               />
             ))}
             {!list.length && <Empty text="Товары не найдены" />}
@@ -231,7 +245,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             )}
           </div>
         </section>
-        <section className="panel stack basketLines orderBasketPanel">
+        <section className="panel stack orderSummaryPanel">
           <div className="row spread basketHeading">
             <h2>В заказе · {cart.lines.length}</h2>
             {!!cart.lines.length && (
@@ -246,38 +260,17 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
               </button>
             )}
           </div>
-          {cart.lines.map((l) => {
-            const p = products.find((x) => x.id === l.productId)
-            return (
-              <CartLine
-                line={l}
-                key={l.productId}
-                limit={
-                  p?.stockMode === 'tracked'
-                    ? p.stock +
-                      (saved ? (previous.lines.find((x) => x.productId === l.productId)?.qty ?? 0) : 0)
-                    : undefined
-                }
-                update={(qty) =>
-                  set({
-                    ...cart,
-                    lines: cart.lines.map((i) => (i === l ? repriceLine(i, qty, cart.discount) : i)),
-                  })
-                }
-                remove={() => set({ ...cart, lines: cart.lines.filter((i) => i !== l) })}
-              />
-            )
-          })}
-          {!cart.lines.length && <Empty text="Выберите товары из каталога" />}
-          <label>
-            Комментарий
-            <textarea value={cart.comment} onChange={(e) => set({ ...cart, comment: e.target.value })} />
-          </label>
-          {!!previous?.adjustment && <small>Скидка по возврату −{money(previous.adjustment)}</small>}
-          <div className="row spread">
-            <h2>Итого</h2>
-            <h2>{money(total)}</h2>
+          <div className="row spread orderSummaryTotal">
+            <span>Сумма заявки</span>
+            <strong>{money(total)}</strong>
           </div>
+          {minimum > 0 && (
+            <div className={'minNote ' + (missing > 0 ? 'warn' : '')}>
+              <small>Минимум {money(minimum)}</small>
+              <b>{missing > 0 ? 'Ещё ' + money(missing) : 'Минимум набран'}</b>
+            </div>
+          )}
+          {!cart.lines.length && <small>Выберите товары из каталога</small>}
           {(visibleReturns.length > 0 || returnCredit > 0 || credit > 0) && (
             <div className="notice">
               <b>{visibleReturns.length ? 'Возвраты клиента' : 'Зачёт и возвраты'}</b>
@@ -313,25 +306,23 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
                   Перенос переплаты <b>−{money(credit)}</b>
                 </div>
               )}
-              <div className="row spread wrap">
-                К оплате{' '}
-                <b>{money(Math.max(0, sum([total, -returnCredit, -credit, -(previous?.paid ?? 0)])))}</b>
-              </div>
             </div>
           )}
-          {minimum > 0 && (
-            <div className={'minNote ' + (missing > 0 ? 'warn' : '')}>
-              <small>Минимум {money(minimum)}</small>
-              <b>{missing > 0 ? 'Ещё ' + money(missing) : 'Минимум набран'}</b>
-            </div>
-          )}
-          {cart.date < today && <small>Вы выбрали прошедшую дату.</small>}
           <div className="formActions">
             {!saved && <button value="draft">В черновики</button>}
             <button disabled={missing > 0 || !cart.lines.length} className="primary" value="confirm">
               {saved ? 'Сохранить изменения' : 'Подтвердить заказ'}
             </button>
           </div>
+          <details className="orderExtras">
+            <summary>Комментарий, скидки и зачёты</summary>
+            <label>
+              Комментарий
+              <textarea value={cart.comment} onChange={(e) => set({ ...cart, comment: e.target.value })} />
+            </label>
+            {!!previous?.adjustment && <small>Скидка по возврату −{money(previous.adjustment)}</small>}
+            {cart.date < today && <small>Вы выбрали прошедшую дату.</small>}
+          </details>
         </section>
       </div>
     </form>

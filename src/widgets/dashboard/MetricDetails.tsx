@@ -20,7 +20,7 @@ export function MetricDetails({
   data: ReturnType<typeof metrics>
   close: () => void
 }) {
-  const { settings } = useData()
+  const { settings, clients, orders } = useData()
   return (
     <Modal
       title={name + ' · ' + shortDate(p.from) + (p.to === p.from ? '' : ' — ' + shortDate(p.to))}
@@ -30,7 +30,7 @@ export function MetricDetails({
         {name === 'Возвраты' ? (
           <>
             <h3>Стоимость по актам · {money(m.returned)}</h3>
-            <ReturnsList records={m.refunds} />
+            <ReturnsList records={m.refunds} clients={clients} orders={orders} />
           </>
         ) : name === 'Выручка' ? (
           <>

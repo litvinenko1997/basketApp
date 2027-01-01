@@ -17,6 +17,7 @@ export const ReturnRecord = z
     deliveryDate: z.iso.date().optional(),
     deliveredOn: z.iso.date().optional(),
     settlementOrderId: z.string().optional(),
+    attachAfterCreatedAt: z.iso.datetime().optional(),
     lines: z.array(Line).nonempty(),
     total: z.number().nonnegative(),
     resolution: ReturnResolution.optional(),

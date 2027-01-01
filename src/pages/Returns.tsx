@@ -1,11 +1,7 @@
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { matches } from '@/shared/lib/matches'
-import { Search } from '@/shared/ui/Search'
-import { ReturnsList } from '@/widgets/ReturnsList'
-import { Plus } from 'lucide-react'
-import { money } from '@/shared/lib/money'
-import { sum } from '@/shared/lib/sum'
+import { XCircle } from 'lucide-react'
 import { makePeriod } from '@/shared/lib/makePeriod'
 import { within } from '@/shared/lib/within'
 import { clientTitle } from '@/entities/clients/clientTitle'
@@ -13,16 +9,31 @@ import { useClientReturnRequests } from '@/features/clients/useClientReturnReque
 import { Tag } from '@/shared/ui/Tag'
 import { shortDate } from '@/shared/lib/shortDate'
 import { LineList } from '@/entities/orders/LineList'
+import { CLIENT_RETURN_REJECTION_REASONS } from '@/types/ClientReturnRequest'
+import { rejectClientReturn } from '@/features/clients/rejectClientReturn'
+import { notify } from '@/shared/lib/notify'
+import { ReturnsToolbar } from '@/features/returns/ReturnsToolbar'
+import { ReturnsHistoryPanel } from '@/features/returns/ReturnsHistoryPanel'
 export function Returns() {
   const { returns, clients, orders, products, today } = useData()
   const buyers = new Map(clients.map((c) => [c.id, c]))
   const [q, search] = useState(''),
     [p, set] = useState(makePeriod('Всё время', today)),
     [id, choose] = useState(''),
-    [type, kind] = useState('')
+    [type, kind] = useState(''),
+    [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({})
   const { requests: clientRequests, error: clientRequestsError } = useClientReturnRequests()
   const pendingClientRequests = clientRequests.filter(
-    (request) => !returns.some((record) => record.id === request.id),
+    (request) =>
+      request.status === 'pending' &&
+      (!request.linkedOrderId ||
+        orders.some(
+          (order) =>
+            order.id === request.linkedOrderId &&
+            order.status !== 'Черновик' &&
+            order.status !== 'Отменён',
+        )) &&
+      !returns.some((record) => record.id === request.id),
   )
   const records = returns.filter(
     (r) =>
@@ -76,6 +87,8 @@ export function Returns() {
                 <small>
                   Накладная {order?.number ?? request.orderId} ·{' '}
                   {shortDate(request.createdAt.slice(0, 10))}
+                  {request.linkedOrderId &&
+                    ` · привязана к заявке ${orders.find((item) => item.id === request.linkedOrderId)?.number ?? ''}`}
                 </small>
                 <div className="row wrap">
                   <Tag value={request.resolution} />
@@ -87,108 +100,76 @@ export function Returns() {
                 ) : (
                   <p className="notice">Позиции заявки не найдены в исходной накладной.</p>
                 )}
-                <a
-                  className="btn primary"
-                  href={`#/returns/new/${request.orderId}?clientReturn=${encodeURIComponent(request.id)}`}
-                >
-                  Проверить и оформить возврат
-                </a>
+                <div className="row wrap">
+                  <a
+                    className="btn primary"
+                    href={`#/returns/new/${request.orderId}?clientReturn=${encodeURIComponent(request.id)}`}
+                  >
+                    Проверить и оформить возврат
+                  </a>
+                  <select
+                    aria-label="Причина отказа"
+                    value={rejectionReasons[request.id] ?? ''}
+                    onChange={(event) =>
+                      setRejectionReasons((current) => ({
+                        ...current,
+                        [request.id]: event.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">Выберите причину отказа</option>
+                    {CLIENT_RETURN_REJECTION_REASONS.map((reason) => (
+                      <option key={reason} value={reason}>
+                        {reason}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn danger"
+                    type="button"
+                    disabled={!rejectionReasons[request.id]}
+                    onClick={() => {
+                      const reason = rejectionReasons[request.id]
+                      if (!reason) return
+                      void rejectClientReturn(request.id, reason)
+                        .then(() => {
+                          window.dispatchEvent(new Event('basket:returns'))
+                          notify('Заявка на возврат отклонена')
+                        })
+                        .catch((error: unknown) =>
+                          notify(
+                            error instanceof Error ? error.message : 'Не удалось отклонить заявку',
+                            true,
+                          ),
+                        )
+                    }}
+                  >
+                    <XCircle />
+                    Отказать
+                  </button>
+                </div>
               </article>
             )
           })}
         </section>
       )}
-      <div className="row wrap toolbar slimTools">
-        <Search value={q} change={search} placeholder="Поиск" />
-        <select
-          className="auto"
-          aria-label="Клиент возврата"
-          value={id}
-          onChange={(e) => choose(e.target.value)}
-        >
-          <option value="">Все клиенты</option>
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {clientTitle(c)}
-            </option>
-          ))}
-        </select>
-        <select
-          className="auto"
-          aria-label="Тип возврата"
-          value={type}
-          onChange={(e) => kind(e.target.value)}
-        >
-          <option value="">Все решения</option>
-          {['Обмен', 'Скидка', 'Возврат денег'].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <select
-          className="auto returnsPeriodFilter"
-          aria-label="Период возвратов"
-          value={p.mode}
-          onChange={(e) => set(makePeriod(e.target.value, today))}
-        >
-          {['Всё время', 'Сегодня', '7 дней', '30 дней', 'Месяц', 'Период'].map((mode) => (
-            <option key={mode}>{mode}</option>
-          ))}
-        </select>
-        <a
-          className="btn primary shortAction"
-          aria-label="Новый возврат"
-          title="Новый возврат"
-          href="#/returns/new"
-        >
-          <Plus />
-          <span>Новый возврат</span>
-        </a>
-      </div>
-      {p.mode === 'Период' && (
-        <div className="row returnsDateRange">
-          <label>
-            С
-            <input
-              type="date"
-              aria-label="С"
-              value={p.from}
-              max={p.to}
-              onChange={(e) =>
-                e.target.value &&
-                set({
-                  ...p,
-                  from: e.target.value,
-                  to: e.target.value > p.to ? e.target.value : p.to,
-                })
-              }
-            />
-          </label>
-          <label>
-            По
-            <input
-              type="date"
-              aria-label="По"
-              value={p.to}
-              min={p.from}
-              onChange={(e) =>
-                e.target.value &&
-                set({
-                  ...p,
-                  to: e.target.value,
-                  from: e.target.value < p.from ? e.target.value : p.from,
-                })
-              }
-            />
-          </label>
-        </div>
-      )}
-      <section className="panel stack">
-        <div className="row spread">
-          <h2>Акты · {records.length}</h2>
-          <b>{money(sum(records.map((r) => r.total)))}</b>
-        </div>
-        <ReturnsList records={records} />
-      </section>
+      <ReturnsToolbar
+        query={q}
+        onQueryChange={search}
+        resolution={type}
+        onResolutionChange={kind}
+        period={p}
+        today={today}
+        onPeriodChange={set}
+        addLabel="Новый возврат"
+        addHref="#/returns/new"
+        clientFilter={{
+          value: id,
+          onChange: choose,
+          options: clients.map((client) => ({ id: client.id, label: clientTitle(client) })),
+        }}
+      />
+      <ReturnsHistoryPanel records={records} clients={clients} orders={orders} />
     </div>
   )
 }

@@ -66,7 +66,10 @@ export function attachPendingReturns(orders: Order[], records: ReturnRecord[]) {
     .sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number, 'ru'))
   for (const record of pending) {
     const order = candidates.find(
-      (candidate) => candidate.clientId === record.clientId && candidate.date >= record.date,
+      (candidate) =>
+        candidate.clientId === record.clientId &&
+        candidate.date >= record.date &&
+        (!record.attachAfterCreatedAt || candidate.created >= record.attachAfterCreatedAt),
     )
     if (!order) continue
     record.settlementOrderId = order.id

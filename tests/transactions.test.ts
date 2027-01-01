@@ -402,6 +402,34 @@ test('Ожидающие возвраты прикрепляются тольк�
     'pending',
   ])
 })
+test('Возврат, одобренный после 18:00, ждёт новую заявку после одобрения', () => {
+  const approvedAt = '2026-03-10T15:00:00.000Z'
+  const pending = ReturnRecord.parse({
+    ...record,
+    id: 'after-cutoff',
+    attachAfterCreatedAt: approvedAt,
+  })
+  const existing = {
+    ...order,
+    id: 'existing',
+    created: '2026-03-10T14:59:59.999Z',
+    date: day(1),
+    shippedOn: null,
+    status: 'Подтверждён' as const,
+  }
+  const next = {
+    ...existing,
+    id: 'next',
+    created: '2026-03-10T15:00:00.000Z',
+    date: day(2),
+  }
+  const assignment = attachPendingReturns([existing, next], [pending])
+  expect(assignment.records[0].settlementOrderId).toBe('next')
+  expect(assignment.orders.find((candidate) => candidate.id === 'existing')?.includedReturnIds).toBeUndefined()
+  expect(assignment.orders.find((candidate) => candidate.id === 'next')?.includedReturnIds).toEqual([
+    'after-cutoff',
+  ])
+})
 test('Уже доставленный возврат без накладной не уменьшает исходную накладную повторно', () => {
   const delivered = ReturnRecord.parse({
     ...record,

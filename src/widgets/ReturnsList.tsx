@@ -2,10 +2,21 @@ import type { ReturnRecord } from '@/types/ReturnRecord'
 import { money } from '@/shared/lib/money'
 import { Empty } from '@/shared/ui/Empty'
 import { ArrowLeftRight, Percent, DollarSign, ChevronRight } from 'lucide-react'
-import { useData } from '@/shared/db/useData'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
-export function ReturnsList({ records }: { records: ReturnRecord[] }) {
-  const { clients: clientRows, orders } = useData()
+import { shortDate } from '@/shared/lib/shortDate'
+import type { Client } from '@/types/Client'
+import type { Order } from '@/types/Order'
+export function ReturnsList({
+  records,
+  clients: clientRows,
+  orders,
+  readOnly = false,
+}: {
+  records: ReturnRecord[]
+  clients: Pick<Client, 'id' | 'name' | 'address'>[]
+  orders: Order[]
+  readOnly?: boolean
+}) {
   const clients = new Map(clientRows.map((c) => [c.id, c]))
   return records.length ? (
     <div className="returnList slimReturns">
@@ -15,12 +26,15 @@ export function ReturnsList({ records }: { records: ReturnRecord[] }) {
           swap = kind === 'Обмен',
           discount = kind === 'Скидка',
           settlementOrder = orders.find((o) => o.id === r.settlementOrderId),
+          sourceOrder = orders.find((o) => o.id === r.orderId),
           applied = settlementOrder ? returnSettlementAmount(r, settlementOrder) : undefined
-        return (
-          <a className="returnEntry" key={r.id} href={'#/returns/' + r.id}>
+        const content = (
+          <>
             <div className="rowTitle">
-              <b>{c?.name ?? r.buyer.name}</b>
-              <small>{c?.address ?? r.buyer.address}</small>
+              <b>{readOnly ? `Возврат № ${r.number}` : (c?.name ?? r.buyer.name)}</b>
+              <small>{readOnly ? shortDate(r.date) : (c?.address ?? r.buyer.address)}</small>
+              {readOnly && <small>{r.reason}</small>}
+              {readOnly && sourceOrder && <small>Исходная накладная № {sourceOrder.number}</small>}
               <small>
                 {settlementOrder
                   ? 'Накладная № ' + settlementOrder.number
@@ -42,7 +56,16 @@ export function ReturnsList({ records }: { records: ReturnRecord[] }) {
                     : money(discount ? (r.credit ?? 0) : r.total)}
               </b>
             </div>
-            <ChevronRight size={15} />
+            {!readOnly && <ChevronRight size={15} />}
+          </>
+        )
+        return readOnly ? (
+          <article className="returnEntry" key={r.id}>
+            {content}
+          </article>
+        ) : (
+          <a className="returnEntry" key={r.id} href={'#/returns/' + r.id}>
+            {content}
           </a>
         )
       })}

@@ -383,7 +383,7 @@ input::-webkit-date-and-time-value {
   color: var(--dim);
 }
 .productPickerPanel,
-.orderBasketPanel {
+.orderSummaryPanel {
   min-width: 0;
 }
 .productPickerHeading {
@@ -411,11 +411,30 @@ input::-webkit-date-and-time-value {
   width: auto;
   min-width: 150px;
 }
-.orderBasketPanel .basketHeading {
+.orderSummaryPanel .basketHeading {
   align-items: center;
 }
-.orderBasketPanel .formActions .primary {
+.orderSummaryPanel .formActions .primary {
   flex: 1 1 auto;
+}
+.orderSummaryTotal {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.orderSummaryTotal strong {
+  font-size: 19px;
+}
+.orderExtras {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.orderExtras > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.orderExtras[open] {
+  display: grid;
+  gap: 12px;
 }
 .editor > .panel,
 .orderForm > .panel,
@@ -625,6 +644,9 @@ button:disabled:hover {
   width: 19px;
   height: 19px;
 }
+.productCard {
+  position: relative;
+}
 .productCard .productLink::after {
   content: '';
   position: absolute;
@@ -632,6 +654,10 @@ button:disabled:hover {
   border-radius: inherit;
 }
 .productCard button {
+  position: relative;
+  z-index: 1;
+}
+.productCard .counter {
   position: relative;
   z-index: 1;
 }
@@ -1224,6 +1250,8 @@ dialog.lightbox {
   color: #27896f;
 }
 .orderForm .picker {
+  display: grid;
+  gap: 12px;
   padding-right: 7px;
   scrollbar-color: #dfe1eb transparent;
   max-height: min(65vh, 680px);
@@ -1391,7 +1419,8 @@ dialog.lightbox {
     --control: 38px;
   }
   .orderForm .picker {
-    max-height: 330px;
+    max-height: none;
+    overflow: visible;
   }
   .orderForm .columns {
     grid-template-columns: 1fr;
@@ -1494,12 +1523,21 @@ dialog.lightbox {
     width: 100%;
     min-width: 0;
   }
-  .orderBasketPanel .formActions {
+  .orderSummaryPanel .formActions {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .orderBasketPanel .formActions > * {
+  .orderSummaryPanel .formActions > * {
     width: 100%;
+  }
+  .orderSummaryPanel .formActions > :only-child {
+    grid-column: 1 / -1;
+  }
+  .orderSummaryPanel {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    box-shadow: 0 -7px 22px rgb(22 29 59 / 12%);
   }
   .content .fields {
     gap: 14px;

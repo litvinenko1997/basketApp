@@ -501,6 +501,15 @@ dialog .dialogBody textarea.smsText {
     font-size: 12px;
     padding-inline: 7px;
   }
+  .shell .content .clientReturnsPage > .toolbar.slimTools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell .content .clientReturnsPage > .toolbar.slimTools .search {
+    grid-area: 1/1/2/3;
+  }
+  .shell .content .clientReturnsPage > .toolbar.slimTools .shortAction {
+    grid-area: 1/2/2/3;
+  }
   .shell .content .returnsPage > .returnsDateRange {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

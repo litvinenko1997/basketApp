@@ -380,7 +380,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                   Оформить возврат
                 </a>
               </div>
-              <ReturnsList records={m.refunds} />
+              <ReturnsList records={m.refunds} clients={clients} orders={orders} />
             </section>
           )}
         </>

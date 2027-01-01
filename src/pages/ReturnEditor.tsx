@@ -90,6 +90,7 @@ export function ReturnEditor({
         setClientRequest(request)
         choose(request.clientId)
         select(request.orderId)
+        if (request.linkedOrderId) setSettlementOrderId(request.linkedOrderId)
         set(Object.fromEntries(request.items.map((item) => [
           JSON.stringify([request.orderId, item.productId]),
           item.qty,
@@ -196,7 +197,10 @@ export function ReturnEditor({
         )
           return notify('Укажите сумму или процент скидки', true)
         const data = new FormData(e.currentTarget),
-          id = previous?.id ?? (clientRequestId || crypto.randomUUID())
+          id = previous?.id ?? (clientRequestId || crypto.randomUUID()),
+          approvedAt = new Date(),
+          attachToFutureOrder =
+            !!clientRequest && !clientRequest.linkedOrderId && approvedAt.getUTCHours() >= 15
         void task(
           async () => {
             await saveReturn(
@@ -208,8 +212,13 @@ export function ReturnEditor({
                 buyer: previous?.buyer ?? toParty(c),
                 seller: previous?.seller ?? settings,
                 orderId: multi ? undefined : orderId,
-                ...(settlementOrderId ? { settlementOrderId } : {}),
-                deliveryMode,
+                ...(!attachToFutureOrder && settlementOrderId ? { settlementOrderId } : {}),
+                deliveryMode: attachToFutureOrder ? 'nextOrder' : deliveryMode,
+                ...(attachToFutureOrder
+                  ? { attachAfterCreatedAt: approvedAt.toISOString() }
+                  : previous?.attachAfterCreatedAt
+                    ? { attachAfterCreatedAt: previous.attachAfterCreatedAt }
+                    : {}),
                 ...(deliveryMode === 'standalone' ? { deliveryDate } : {}),
                 ...(deliveryMode === 'delivered' ? { deliveredOn: previous?.deliveredOn ?? today } : {}),
                 reason: String(data.get('reason') ?? ''),
@@ -247,6 +256,9 @@ export function ReturnEditor({
           <div className="notice">
             Заявка от клиента · {clientRequest.reason} · {clientRequest.resolution}. Проверьте
             позиции и оформите акт возврата.
+            {!clientRequest.linkedOrderId && new Date().getUTCHours() >= 15 && (
+              <> Одобрение после 18:00 МСК — возврат прикрепится только к следующей новой заявке.</>
+            )}
           </div>
         )}
         <div className="fields">

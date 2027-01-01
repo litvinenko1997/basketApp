@@ -14,7 +14,9 @@ import { useData } from '@/shared/db/useData'
 import { ReturnMarker } from '@/entities/returns/ReturnMarker'
 import { Check, Repeat } from 'lucide-react'
 import { saveOrder } from '@/features/orders/saveOrder'
+import { approveLinkedClientReturns } from '@/features/returns/approveLinkedClientReturns'
 import { task } from '@/shared/lib/task'
+import { notify } from '@/shared/lib/notify'
 export function OrderRow({ order: o, client }: { order: Order; client?: Client }) {
   const { orders, returns } = useData()
   const date = shipmentDay(o),
@@ -74,7 +76,18 @@ export function OrderRow({ order: o, client }: { order: Order; client?: Client }
               aria-label="Принять заявку"
               onClick={() =>
                 void task(
-                  () => saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm'),
+                  async () => {
+                    await saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm')
+                    try {
+                      await approveLinkedClientReturns(o.id)
+                    } catch (error) {
+                      notify(
+                        'Заявка подтверждена, но связанный возврат не обработан: ' +
+                          (error instanceof Error ? error.message : 'неизвестная ошибка'),
+                        true,
+                      )
+                    }
+                  },
                   'Заявка принята',
                 )
               }

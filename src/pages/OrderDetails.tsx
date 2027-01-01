@@ -9,6 +9,8 @@ import { LineList } from '@/entities/orders/LineList'
 import { PdfActions } from '@/features/pdf/PdfActions'
 import { task } from '@/shared/lib/task'
 import { saveOrder } from '@/features/orders/saveOrder'
+import { approveLinkedClientReturns } from '@/features/returns/approveLinkedClientReturns'
+import { notify } from '@/shared/lib/notify'
 import { posted } from '@/entities/orders/posted'
 import { outstanding } from '@/entities/orders/outstanding'
 import { SettlementAction } from '@/features/orders/SettlementAction'
@@ -121,7 +123,18 @@ export function OrderDetails({ id }: { id: string }) {
               aria-label="Подтвердить заявку"
               onClick={() =>
                 void task(
-                  () => saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm'),
+                  async () => {
+                    await saveOrder({ ...o, status: 'Подтверждён' }, o, 'confirm')
+                    try {
+                      await approveLinkedClientReturns(o.id)
+                    } catch (error) {
+                      notify(
+                        'Заявка подтверждена, но связанный возврат не обработан: ' +
+                          (error instanceof Error ? error.message : 'неизвестная ошибка'),
+                        true,
+                      )
+                    }
+                  },
                   'Заказ подтверждён',
                 )
               }

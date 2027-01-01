@@ -1,4 +1,3 @@
-import {PushSettings} from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
 import {
@@ -63,6 +62,10 @@ import {
   DEFAULT_EXCHANGE_WINDOW_DAYS,
   exchangeWindowOpen,
 } from '@/entities/orders/exchangeWindow'
+import { makePeriod } from '@/shared/lib/makePeriod'
+import { within } from '@/shared/lib/within'
+import { ReturnsToolbar } from '@/features/returns/ReturnsToolbar'
+import { ReturnsHistoryPanel } from '@/features/returns/ReturnsHistoryPanel'
 
 const clientNavigation = [
   { key: 'catalog', label: 'Каталог', icon: Package },
@@ -100,11 +103,16 @@ export function ClientPortal() {
   const [confirming, setConfirming] = useState(false)
   const [orderPreview, setOrderPreview] = useState<ClientOrderPreview | null>(null)
   const [returningOrderId, setReturningOrderId] = useState('')
+  const [linkedOrderId, setLinkedOrderId] = useState('')
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
   const [returnReason, setReturnReason] = useState('')
   const [returnResolution, setReturnResolution] = useState<ReturnResolution>('Обмен')
   const [returnComment, setReturnComment] = useState('')
   const [returnNotice, setReturnNotice] = useState('')
+  const [returnSectionNotice, setReturnSectionNotice] = useState('')
+  const [returnSearchQuery, setReturnSearchQuery] = useState('')
+  const [returnResolutionFilter, setReturnResolutionFilter] = useState('')
+  const [returnPeriod, setReturnPeriod] = useState(() => makePeriod('Всё время', day()))
   const [sendingReturn, setSendingReturn] = useState(false)
   const [deliveryAddressId, setDeliveryAddressId] = useState('')
   const [trackingOrderId, setTrackingOrderId] = useState('')
@@ -300,11 +308,14 @@ export function ClientPortal() {
       setReturnResolution(availableReturnResolutions[0] ?? 'Обмен')
   }, [returningOrderId, availableReturnResolutions, returnResolution])
   const pendingReturnQuantities = new Map<string, number>()
-  for (const request of returnRequests)
-    for (const item of request.items) {
-      const key = JSON.stringify([request.orderId, item.productId])
-      pendingReturnQuantities.set(key, (pendingReturnQuantities.get(key) ?? 0) + item.qty)
+  for (const request of returnRequests) {
+    if (request.status === 'pending') {
+      for (const item of request.items) {
+        const key = JSON.stringify([request.orderId, item.productId])
+        pendingReturnQuantities.set(key, (pendingReturnQuantities.get(key) ?? 0) + item.qty)
+      }
     }
+  }
   const returnOrders = orders.filter((order) => {
     const shipped = shipmentDay(order)
     if (!shipped || shipped > today || order.clientId !== history?.clientId) return false
@@ -324,6 +335,46 @@ export function ClientPortal() {
     })
   })
   const selectedReturnOrder = returnOrders.find((order) => order.id === returningOrderId)
+  const linkableOrders = [
+    ...requests.map((request) => ({
+      id: request.id,
+      label: `Заявка № З-${request.id.slice(0, 6).toUpperCase()} · ${shortDate(request.deliveryDate)}`,
+    })),
+    ...orders
+      .filter((order) => order.status === 'Черновик')
+      .map((order) => ({
+        id: order.id,
+        label: `Черновик № ${order.number} · ${shortDate(order.date)}`,
+      })),
+  ]
+  const filteredReturnRequests = returnRequests.filter(
+    (request) =>
+      within(request.createdAt.slice(0, 10), returnPeriod) &&
+      (!returnResolutionFilter || request.resolution === returnResolutionFilter) &&
+      matches(
+        returnSearchQuery,
+        request.reason,
+        request.resolution,
+        request.comment,
+        orders.find((order) => order.id === request.orderId)?.number ?? '',
+      ),
+  )
+  const filteredReturnRecords = returns.filter(
+    (record) =>
+      within(record.date, returnPeriod) &&
+      (!returnResolutionFilter ||
+        (record.resolution ?? 'Возврат денег') === returnResolutionFilter) &&
+      matches(
+        returnSearchQuery,
+        record.number,
+        record.reason,
+        record.comment,
+        record.resolution ?? 'Возврат денег',
+        orders.find((order) => order.id === record.orderId)?.number ?? '',
+        orders.find((order) => order.id === record.settlementOrderId)?.number ?? '',
+        ...record.lines.map((line) => line.name),
+      ),
+  )
   const selectedReturnShipped = selectedReturnOrder && shipmentDay(selectedReturnOrder)
   const returnOptions =
     selectedReturnOrder && selectedReturnShipped
@@ -962,12 +1013,34 @@ export function ClientPortal() {
               )}
             </section>
           ) : section === 'returns' ? (
-            <section className="stack">
-              <h2>Возвраты</h2>
-              {returnRequests.length > 0 && (
+            <section className="stack returnsPage clientReturnsPage">
+              <ReturnsToolbar
+                query={returnSearchQuery}
+                onQueryChange={setReturnSearchQuery}
+                resolution={returnResolutionFilter}
+                onResolutionChange={setReturnResolutionFilter}
+                period={returnPeriod}
+                today={today}
+                onPeriodChange={setReturnPeriod}
+                addLabel="Добавить возврат"
+                onAdd={() => {
+                  if (!returnOrders.length) {
+                    setReturnSectionNotice(
+                      'Пока нет накладных, по которым доступно оформление возврата.',
+                    )
+                    return
+                  }
+                  setReturnSectionNotice('')
+                  document
+                    .getElementById('client-return-invoices')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }}
+              />
+              {!!returnSectionNotice && <p className="notice" role="status">{returnSectionNotice}</p>}
+              {filteredReturnRequests.length > 0 && (
                 <section className="panel stack">
-                  <h3>Заявки на возврат · {returnRequests.length}</h3>
-                  {returnRequests.map((request) => {
+                  <h3>Заявки на возврат · {filteredReturnRequests.length}</h3>
+                  {filteredReturnRequests.map((request) => {
                     const order = orders.find((item) => item.id === request.orderId)
                     return (
                       <article className="item" key={request.id}>
@@ -981,19 +1054,29 @@ export function ClientPortal() {
                             {request.resolution}
                           </small>
                         </div>
-                        <Tag value="Ожидает обработки" />
+                        <div>
+                          <Tag
+                            value={
+                              request.status === 'rejected' ? 'Отказано' : 'Ожидает обработки'
+                            }
+                          />
+                          {request.status === 'rejected' && request.rejectionReason && (
+                            <small>Причина отказа · {request.rejectionReason}</small>
+                          )}
+                        </div>
                       </article>
                     )
                   })}
                 </section>
               )}
-              <section className="panel stack">
-                <div className="row spread">
-                  <h3>Доступные накладные</h3>
-                  <small>{returnOrders.length}</small>
-                </div>
-                {returnOrders.length ? (
-                  returnOrders.map((order) => (
+              {returnOrders.length > 0 && (
+                <section className="panel stack">
+                  <div id="client-return-invoices" />
+                  <div className="row spread">
+                    <h3>Доступные накладные</h3>
+                    <small>{returnOrders.length}</small>
+                  </div>
+                  {returnOrders.map((order) => (
                     <button
                       className="item"
                       type="button"
@@ -1010,6 +1093,7 @@ export function ClientPortal() {
                               returnEligibility(line, shipped, today).eligible,
                           )
                         setReturningOrderId(order.id)
+                        setLinkedOrderId('')
                         setReturnQuantities({})
                         setReturnReason('')
                         setReturnResolution(
@@ -1029,39 +1113,22 @@ export function ClientPortal() {
                       </span>
                       <span>Оформить возврат</span>
                     </button>
-                  ))
-                ) : (
-                  <p>
-                    {availableReturnResolutions.every((resolution) => resolution === 'Обмен')
-                      ? 'Нет отгруженных товаров, срок хранения которых уже истёк.'
-                      : 'Нет доступных отгруженных товаров.'}
-                  </p>
-                )}
-              </section>
-              {returns.length ? (
-                <div className="clientHistoryList">
-                  {returns.map((record) => (
-                    <article className="panel clientHistoryCard" key={record.id}>
-                      <div className="clientHistoryCardHeader">
-                        <h3>{record.number ? `Возврат №${record.number}` : 'Возврат'}</h3>
-                        <span>{record.resolution ?? 'Оформлен'}</span>
-                      </div>
-                      <p>{shortDate(record.date)}</p>
-                      <p>{record.reason}</p>
-                      <p>Сумма · {money(record.total)}</p>
-                    </article>
                   ))}
-                </div>
-              ) : (
-                returnRequests.length === 0 && <p>Возвратов пока нет.</p>
+                </section>
               )}
+              <ReturnsHistoryPanel
+                records={filteredReturnRecords}
+                clients={history.client ? [history.client] : []}
+                orders={orders}
+                readOnly
+              />
             </section>
           ) : (
             <section className="panel stack">
               <h2>Данные профиля</h2>
               {history.client ? (
                 <>
-                  <PushSettings/><dl className="facts">
+                  <dl className="facts">
                     {[
                       ['Клиент', history.client.name],
                       ['Торговая точка', history.client.outlet],
@@ -1529,6 +1596,23 @@ export function ClientPortal() {
               </div>
             )}
             <label>
+              Привязать к заявке
+              <select
+                value={linkedOrderId}
+                onChange={(event) => setLinkedOrderId(event.target.value)}
+              >
+                <option value="">Отдельное согласование администратором</option>
+                {linkableOrders.map((order) => (
+                  <option key={order.id} value={order.id}>
+                    {order.label}
+                  </option>
+                ))}
+              </select>
+              <small>
+                При выборе заявки возврат будет принят вместе с её подтверждением.
+              </small>
+            </label>
+            <label>
               Комментарий
               <textarea
                 value={returnComment}
@@ -1553,6 +1637,7 @@ export function ClientPortal() {
                   clientId: identity.clientId,
                   sessionId: identity.sessionId,
                   orderId: selectedReturnOrder.id,
+                  ...(linkedOrderId ? { linkedOrderId } : {}),
                   items: selectedReturnItems.map(({ line, key }) => ({
                     productId: line.productId,
                     qty: returnQuantities[key],

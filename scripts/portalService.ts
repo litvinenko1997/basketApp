@@ -11,6 +11,7 @@ import {
   ClientReturnRequest,
   ClientReturnRequestDatabase,
   ClientReturnSubmission,
+  CLIENT_RETURN_REJECTION_REASONS,
 } from '../src/types/ClientReturnRequest'
 import { DEFAULT_DELIVERY_DAYS, isDeliveryDay, nextDeliveryDay } from '../src/shared/lib/deliverySchedule'
 import { orderDeliveryDate } from '../src/shared/lib/orderDeliveryDate'
@@ -40,6 +41,12 @@ const acknowledgeRequest = z
     id: z.uuid(),
     expected: ClientOrderRequest.optional(),
     draft: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
+const rejectClientReturnRequest = z
+  .object({
+    id: z.uuid(),
+    reason: z.enum(CLIENT_RETURN_REJECTION_REASONS),
   })
   .strict()
 const ClientOrderTombstones = z
@@ -236,7 +243,7 @@ function validateClientReturn(
         used.set(line.productId, (used.get(line.productId) ?? 0) + line.qty)
   }
   for (const request of requests)
-    if (request.orderId === submission.orderId)
+    if (request.status === 'pending' && request.orderId === submission.orderId)
       for (const item of request.items)
         used.set(item.productId, (used.get(item.productId) ?? 0) + item.qty)
 
@@ -1058,17 +1065,37 @@ export function portalService(storage: {
           if (!database?.client)
             return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
           const queue = await readClientReturnQueue()
+          if (parsed.data.linkedOrderId) {
+            const orderQueue = await readClientOrderQueue()
+            const linkedRequest = orderQueue.requests.some(
+              (item) =>
+                item.id === parsed.data.linkedOrderId && item.clientId === parsed.data.clientId,
+            )
+            const linkedDraft = database.orders.some(
+              (item) =>
+                item.id === parsed.data.linkedOrderId &&
+                item.clientId === parsed.data.clientId &&
+                item.status === 'Черновик',
+            )
+            if (!linkedRequest && !linkedDraft)
+              return {
+                error: 'Выбранная заявка уже недоступна для привязки возврата',
+                status: 409,
+              }
+          }
           const validation = validateClientReturn(database, parsed.data, queue.requests, day())
           if (!validation.valid) return { error: validation.error, status: validation.status }
           const request = ClientReturnRequest.parse({
             id: randomUUID(),
             clientId: parsed.data.clientId,
             orderId: parsed.data.orderId,
+            ...(parsed.data.linkedOrderId ? { linkedOrderId: parsed.data.linkedOrderId } : {}),
             createdAt: new Date().toISOString(),
             items: parsed.data.items,
             reason: parsed.data.reason,
             resolution: parsed.data.resolution,
             comment: parsed.data.comment,
+            status: 'pending',
           })
           queue.requests.push(request)
           await writeClientReturnQueue(queue.requests)
@@ -1079,6 +1106,40 @@ export function portalService(storage: {
           return
         }
         send(response, result.status, { request: result.request })
+        return
+      }
+      if (request.method === 'PATCH') {
+        let body: unknown
+        try {
+          body = await readBody(request)
+        } catch {
+          send(response, 400, { error: 'Некорректный запрос отказа' })
+          return
+        }
+        const parsed = rejectClientReturnRequest.safeParse(body)
+        if (!parsed.success) {
+          send(response, 400, { error: 'Выберите причину отказа' })
+          return
+        }
+        const rejected = await serialize(async () => {
+          const queue = await readClientReturnQueue()
+          const index = queue.requests.findIndex(
+            (item) => item.id === parsed.data.id && item.status === 'pending',
+          )
+          if (index < 0) return false
+          queue.requests[index] = {
+            ...queue.requests[index],
+            status: 'rejected',
+            rejectionReason: parsed.data.reason,
+          }
+          await writeClientReturnQueue(queue.requests)
+          return true
+        })
+        if (!rejected) {
+          send(response, 409, { error: 'Заявка уже обработана или не найдена' })
+          return
+        }
+        send(response, 200, { rejected })
         return
       }
       if (request.method === 'DELETE') {
