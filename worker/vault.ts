@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 async function key(secret: string) {
+  secret = secret?.trim()
   if (!/^[a-f0-9]{64}$/.test(secret)) throw Error('Missing encryption key')
   return crypto.subtle.importKey('raw', Buffer.from(secret, 'hex'), 'AES-GCM', false, [
     'encrypt',

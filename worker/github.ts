@@ -3,6 +3,7 @@ const root = 'https://api.github.com/repos/litvinenko1997/basketBaza'
 const prefix = 'portal/'
 type Entry = { path: string; type: string; sha: string; size?: number }
 type Snapshot = { head: string; tree: string; files: Map<string, Entry> }
+export class GithubFailure extends Error {}
 export class Conflict extends Error {}
 export class GitHubStore {
   private snapshot?: Snapshot
@@ -16,20 +17,42 @@ export class GitHubStore {
         Authorization: 'Bearer ' + this.token,
         'User-Agent': 'basket-orders',
         Accept: 'application/vnd.github+json',
+        'Cache-Control': 'no-cache',
         'Content-Type': 'application/json',
       },
       body: body ? JSON.stringify(body) : undefined,
-      redirect: 'error',
-      cache: 'no-store',
+      // Workers supports manual redirects. A 3xx must never forward the PAT to another host.
+      redirect: 'manual',
+    }).catch((e: unknown) => {
+      throw new GithubFailure(
+        'Соединение с GitHub не установлено (' + (e instanceof TypeError ? 'fetch' : 'network') + ').',
+      )
     })
     if (method === 'PATCH' && (r.status === 422 || r.status === 409)) throw new Conflict()
-    if (!r.ok) throw Error('GitHub ' + r.status)
-    return r.json()
+    if (!r.ok) {
+      const stage = method + ' ' + (path.split('?')[0].replace(/[a-f0-9]{40}/g, '…') || 'basketBaza')
+      const reason =
+        r.status === 401
+          ? 'Токен недействителен или истёк.'
+          : r.status === 429 || r.headers.get('x-ratelimit-remaining') === '0'
+            ? 'Достигнут лимит запросов GitHub.'
+            : r.status === 403
+              ? 'Проверьте права Contents на чтение и запись.'
+              : r.status === 404
+                ? 'Проверьте доступ к basketBaza и ветку main.'
+                : r.status === 422
+                  ? 'GitHub не принял изменения. Проверьте правила ветки main.'
+                  : 'Повторите подключение позже.'
+      throw new GithubFailure('GitHub ' + r.status + ' (' + stage + '). ' + reason)
+    }
+    return r.json().catch(() => {
+      throw new GithubFailure('Сервис GitHub вернул некорректный JSON.')
+    })
   }
   async verify() {
     const repo = (await this.api('')) as { private: boolean; full_name: string }
-    if (!repo.private || repo.full_name !== 'litvinenko1997/basketBaza')
-      throw Error('Private repo required')
+    if (!repo.private || repo.full_name?.toLowerCase() !== 'litvinenko1997/basketbaza')
+      throw new GithubFailure('Для заявок нужен приватный репозиторий litvinenko1997/basketBaza.')
   }
   async open() {
     const ref = (await this.api('/git/ref/heads/main')) as { object: { sha: string } }
@@ -50,7 +73,8 @@ export class GitHubStore {
     return (this.snapshot = { head, tree: commit.tree.sha, files })
   }
   private filename(key: string) {
-    if (!/^[a-zA-Z0-9_/-]+(\.json)?$/.test(key)) throw Error('Invalid filename')
+    if (!/^[a-zA-Z0-9_/-]+(\.json)?$/.test(key))
+      throw new GithubFailure('Не удалось подготовить имя файла JSON для переноса.')
     return key.endsWith('.json') ? key : key + '.json'
   }
   async read(view: Snapshot, key: string) {

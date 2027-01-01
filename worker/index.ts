@@ -1,4 +1,4 @@
-import { GitHubStore, Conflict } from './github'
+import { GitHubStore, Conflict, GithubFailure } from './github'
 import { seal, unseal } from './vault'
 import { Buffer } from 'node:buffer'
 import { portalService } from '../scripts/portalService'
@@ -59,7 +59,11 @@ export class Portal {
     const { token } = JSON.parse(body.toString())
     if (typeof token !== 'string' || !/^github_pat_[A-Za-z0-9_]+$/.test(token))
       return Response.json({ error: 'Нужен Fine-grained PAT для basketBaza' }, { status: 400 })
-    const encoded = await seal(this.env.PORTAL_VAULT_KEY, token)
+    const encoded = await seal(this.env.PORTAL_VAULT_KEY, token).catch((e: unknown) => {
+      throw new GithubFailure(
+        'Не удалось зашифровать ключ доступа (' + (e instanceof Error ? e.name : 'vault') + ').',
+      )
+    })
     const git = new GitHubStore(token)
     await git.verify()
     const view = await git.open()
@@ -80,7 +84,12 @@ export class Portal {
     } else if (!view.files.has('users.json')) throw Error('Missing remote database')
     files.set('version.json', JSON.stringify({ version: 1, connected: new Date().toISOString() }))
     await git.commit(view, files)
-    const verified = await git.open()
+    let verified = await git.open()
+    for (const ms of [350, 900, 1800]) {
+      if (verified.files.has('users.json') && verified.files.has('version.json')) break
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      verified = await git.open()
+    }
     if (!verified.files.has('users.json') || !verified.files.has('version.json'))
       throw Error('Missing migration')
     this.storage.transactionSync(() => {
@@ -194,20 +203,28 @@ export class Portal {
     if (path === '/api/storage') {
       if (req.method === 'PUT') {
         try {
-          return await this.configure(body)
+          const result = await this.configure(body)
+          return result
         } catch (error) {
-          return Response.json(
-            {
-              error:
-                error instanceof Conflict
-                  ? 'Обнаружена другая версия portal. Перенос остановлен.'
-                  : 'Не удалось подключить GitHub. Проверьте доступ Contents: Read and write к basketBaza и повторите попытку.',
-            },
-            { status: 409 },
-          )
+          const message =
+            error instanceof GithubFailure
+              ? error.message
+              : error instanceof Conflict
+                ? 'Обнаружена другая версия portal. Перенос остановлен.'
+                : error instanceof Error && error.message === 'Missing encryption key'
+                  ? 'Не настроен ключ шифрования Worker.'
+                  : error instanceof Error && error.message === 'Missing migration'
+                    ? 'GitHub ещё не вернул созданные файлы. Повторите подключение.'
+                    : error instanceof Error && error.message === 'No user database'
+                      ? 'В Cloudflare нет базы пользователей.'
+                      : 'Ошибка сервиса при подготовке или проверке записи GitHub.'
+          return Response.json({ error: message }, { status: 409 })
         }
       }
-      return Response.json({ bytes: sql.databaseSize, github: !!this.setting() })
+      return Response.json({
+        bytes: sql.databaseSize,
+        github: !!this.setting(),
+      })
     }
     const git = await this.store()
     const view = await git?.open()

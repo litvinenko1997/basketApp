@@ -75,6 +75,7 @@ test('Перенос в приватный GitHub, повтор запроса, 
     blobs = new Map<string, string>()
   const token = 'github_pat_test'
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    expect(init.redirect).toBe('manual')
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer ' + token)
     const path = url.split('basketBaza')[1]
     const input = JSON.parse(String(init.body || '{}'))

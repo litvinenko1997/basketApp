@@ -100,7 +100,7 @@ export function BackupPanel() {
               </label>
             ))}
             <label className="wide">
-              Fine-grained PAT (приватный репо)
+              Fine-grained PAT для резервных копий и заявок
               <input
                 spellCheck={false}
                 autoCapitalize="none"
@@ -119,7 +119,7 @@ export function BackupPanel() {
                 ? 'Сервис заявок подключён. Статусы обновляются автоматически.'
                 : 'Для приёма заявок сохраните токен приватной базы basketBaza.'}
             </p>
-            {device.portalKey && !import.meta.env.DEV && <PortalStorage savedToken={device.token} />}
+            {device.portalKey && !import.meta.env.DEV && <PortalStorage savedToken={dirty ? '' : device.token} />}
           </div>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
