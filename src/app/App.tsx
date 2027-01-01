@@ -44,7 +44,7 @@ export function App() {
   const key = usePortalConnection(admin && online)
   const sync = admin && (import.meta.env.DEV || (!!key && online))
   useClientDatabaseSync(sync, data ?? null)
-  useClientOrderInbox(sync, data ?? null)
+  useClientOrderInbox(sync, key, data ?? null)
   return (
     <>
       {!session || (session !== 'admin' && !session.startsWith('user:')) ? (

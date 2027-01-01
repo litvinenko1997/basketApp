@@ -14,7 +14,9 @@ export async function refreshClientPortal(
   if (checking.current) return
   checking.current = true
   try {
-    const valid = await requestClientAccess(identity.clientId, identity.sessionId, false)
+    const valid =
+      (!import.meta.env.DEV && includeHistory) ||
+      (await requestClientAccess(identity.clientId, identity.sessionId, false))
     if (!active.current) return
     if (typeof valid !== 'boolean') throw Error('Не удалось проверить доступ клиента')
     if (!valid) {
@@ -30,6 +32,10 @@ export async function refreshClientPortal(
     setAccessVerified(true)
     setError('')
   } catch (error) {
+    if (active.current && error instanceof Error && error.message === 'Доступ клиента отозван') {
+      signOut()
+      return
+    }
     if (active.current) {
       setAccessVerified(false)
       setError(error instanceof Error ? error.message : 'Не удалось проверить доступ клиента')

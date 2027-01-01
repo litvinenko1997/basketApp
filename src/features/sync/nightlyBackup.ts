@@ -11,6 +11,9 @@ export async function nightlyBackup() {
     (!device.pending?.length && (!device.automatic || !device.lastDay || device.lastDay >= day()))
   )
     return
+  const latest = await db.syncLogs.orderBy('time').last()
+  if (latest?.message.includes('другая версия') && Date.now() - Date.parse(latest.time) < 86400000)
+    return
   retryAt = Date.now() + 900000
   try {
     if (navigator.locks)

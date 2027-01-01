@@ -66,6 +66,7 @@ export async function generateClientCredentials(clientId: string) {
       else await deleteClientAccount(clientId, { preserveData: true })
       throw error
     }
+    if (!import.meta.env.DEV) window.dispatchEvent(new Event('basket:accounts'))
     return
   }
   throw Error('Не удалось подобрать свободный логин. Попробуйте ещё раз')

@@ -115,13 +115,13 @@ export function BackupPanel() {
             </label>
             <p className="wide">
               {device.portalKey
-                ? 'Сервис заявок подключён'
+                ? 'Сервис заявок подключён. Чтобы обновить статусы у клиентов, нажмите «Выгрузить».'
                 : 'Для приёма заявок сохраните токен приватной базы basketBaza.'}
             </p>
           </div>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
-            Автовыгрузка в 00:00 по времени устройства
+            Автовыгрузка в 00:00 по времени устройства (только резервная копия)
           </label>
           <div className="row backupActions backupActionsSecondary">
             <button className="tint" value="save" title="Сохранить настройки">

@@ -28,7 +28,13 @@ const deleteRequest = z
 const clientSessionRequest = z
   .object({ clientId: z.string().min(1), sessionId: z.string().min(1) })
   .strict()
-const acknowledgeRequest = z.object({ id: z.uuid(), expected: ClientOrderRequest.optional() }).strict()
+const acknowledgeRequest = z
+  .object({
+    id: z.uuid(),
+    expected: ClientOrderRequest.optional(),
+    draft: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
 const ClientOrderTombstones = z
   .object({
     tombstones: z.array(
@@ -782,7 +788,7 @@ export function portalService(storage: {
       if (request.method === 'DELETE') {
         let body: unknown
         try {
-          body = await readBody(request)
+          body = await readBody(request, 8 * 1024 * 1024)
         } catch {
           send(response, 400, { error: 'Некорректный запрос обработки заявки' })
           return
@@ -910,7 +916,27 @@ export function portalService(storage: {
               item.id !== parsed.data.id ||
               (parsed.data.expected && JSON.stringify(parsed.data.expected) !== JSON.stringify(item)),
           )
-          if (requests.length !== queue.requests.length) await writeClientOrderQueue(requests)
+          if (requests.length !== queue.requests.length) {
+            const { draft, expected } = parsed.data
+            if (
+              draft &&
+              expected &&
+              draft.id === expected.id &&
+              draft.clientId === expected.clientId &&
+              draft.status === 'Черновик'
+            ) {
+              const data = await readClientDatabase(expected.clientId)
+              if (data) {
+                const old = data.orders.find((item) => item.id === draft.id)
+                if (!old || old.status === 'Черновик')
+                  await writeClientDatabase({
+                    ...data,
+                    orders: [draft, ...data.orders.filter((item) => item.id !== draft.id)],
+                  })
+              }
+            }
+            await writeClientOrderQueue(requests)
+          }
           const tombstones = await readClientOrderTombstones()
           const remaining = tombstones.tombstones.filter((item) => item.id !== parsed.data.id)
           if (remaining.length !== tombstones.tombstones.length)
@@ -1158,6 +1184,11 @@ export function portalService(storage: {
         )
           return undefined
         const previous = await readClientDatabase(parsed.data.clientId)
+        if (url.search && !account) return undefined
+        if (url.searchParams.has('catalog')) {
+          parsed.data.orders = previous?.orders ?? []
+          parsed.data.returns = previous?.returns ?? []
+        }
         await writeClientDatabase(parsed.data)
         if (!account && clientAccount) {
           const users = database.users.filter(

@@ -1,0 +1,86 @@
+import { portalUrl } from './portalUrl'
+import { signOut } from '@/features/auth/signOut'
+import { notify } from '@/shared/lib/notify'
+
+export function portalEvents(
+  auth: { key: string } | { clientId: string; sessionId: string },
+  refresh: () => Promise<void>,
+) {
+  let socket: WebSocket | undefined
+  let stopped = false,
+    busy = false,
+    dirty = false,
+    delay = 1500
+  let timer: ReturnType<typeof setTimeout>
+  let timeout: ReturnType<typeof setTimeout>
+  const abort = new AbortController()
+  const events = {
+    update: async () => {
+      dirty = true
+      if (busy) return
+      busy = true
+      try {
+        while (dirty && !stopped) {
+          dirty = false
+          await refresh()
+        }
+      } finally {
+        busy = false
+      }
+    },
+    connect: () => {
+      if (stopped || socket || !navigator.onLine) return
+      clearTimeout(timer)
+      const ws = new WebSocket(portalUrl().replace(/^https:/, 'wss:') + '/api/events')
+      socket = ws
+      timeout = setTimeout(() => ws.close(), 12000)
+      ws.onopen = () => ws.send(JSON.stringify(auth))
+      ws.onmessage = ({ data }) => {
+        if (stopped) return
+        if (data === 'ready') {
+          clearTimeout(timeout)
+          delay = 1500
+        }
+        if ('key' in auth && (data === 'ready' || data === 'returns'))
+          window.dispatchEvent(new Event('basket:returns'))
+        if (data === 'ready' || data === 'history' || data === 'orders') void events.update()
+      }
+      ws.onclose = ({ code }) => {
+        clearTimeout(timeout)
+        socket = undefined
+        if (stopped) return
+        if (code === 4003) {
+          stopped = true
+          if ('clientId' in auth) signOut()
+          else notify('Проверьте доступ к сервису заявок в профиле', true)
+          return
+        }
+        if (delay === 1500) {
+          void events.update()
+          notify('Связь с сервисом заявок прервалась. Восстанавливаем подключение.', true)
+        }
+        timer = setTimeout(events.connect, delay)
+        delay = Math.min(120000, delay * 2)
+      }
+    },
+  }
+  window.addEventListener('online', events.connect, { signal: abort.signal })
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!document.hidden) {
+        if (socket?.readyState === WebSocket.OPEN) void events.update()
+        else events.connect()
+      }
+    },
+    { signal: abort.signal },
+  )
+  events.connect()
+  return () => {
+    stopped = true
+    abort.abort()
+    clearTimeout(timer)
+    clearTimeout(timeout)
+    socket?.close()
+  }
+}

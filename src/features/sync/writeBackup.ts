@@ -1,3 +1,4 @@
+import { publishClientData } from '@/features/clients/publishClientData'
 import { pruneHistory } from './pruneHistory'
 import { isBlankRemote } from './isBlankRemote'
 import { checkRepo } from '@/features/sync/checkRepo'
@@ -57,6 +58,16 @@ export async function writeBackup(automatic = false) {
     if (device.pending?.length) {
       await pruneHistory(device)
       await finishCleanup(device)
+    }
+    if (!automatic && !import.meta.env.DEV && device.github.repo === 'basketBaza') {
+      try {
+        await publishClientData(data, true)
+      } catch (error) {
+        throw Error(
+          'Копия сохранена в GitHub. Не все статусы опубликованы. Повторите выгрузку. ' +
+            (error instanceof Error ? error.message : ''),
+        )
+      }
     }
     await logSync(
       action,

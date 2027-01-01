@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { portalEvents } from './portalEvents'
+import { useEffect, useState } from 'react'
 import type { ClientPortalData } from '@/types/ClientDatabase'
 import { parseClientSession } from '@/features/auth/parseClientSession'
 import { signOut } from '@/features/auth/signOut'
@@ -9,7 +10,6 @@ export function useClientPortalHistory() {
   const [history, setHistory] = useState<ClientPortalData | null>(null)
   const [accessVerified, setAccessVerified] = useState(false)
   const [error, setError] = useState('')
-  const checking = useRef(false)
 
   useEffect(() => {
     const identity = parseClientSession(session)
@@ -19,6 +19,16 @@ export function useClientPortalHistory() {
     }
 
     const active = { current: true }
+    const checking = { current: false }
+    if (!import.meta.env.DEV) {
+      const stop = portalEvents(identity, () =>
+        refreshClientPortal(identity, true, checking, active, setAccessVerified, setHistory, setError),
+      )
+      return () => {
+        active.current = false
+        stop()
+      }
+    }
     const abort = new AbortController()
     void refreshClientPortal(identity, true, checking, active, setAccessVerified, setHistory, setError)
     const accessTimer = setInterval(
@@ -32,7 +42,7 @@ export function useClientPortalHistory() {
           setHistory,
           setError,
         ),
-      import.meta.env.DEV ? 1000 : 60000,
+      1000,
     )
     const historyTimer = setInterval(
       () =>
@@ -45,7 +55,7 @@ export function useClientPortalHistory() {
           setHistory,
           setError,
         ),
-      import.meta.env.DEV ? 15000 : 30000,
+      15000,
     )
     window.addEventListener(
       'focus',

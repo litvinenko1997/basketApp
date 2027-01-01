@@ -148,9 +148,10 @@ test('проверяет длину нового пароля после уда�
 
 test('политика Pages разрешает подключение к API заявок', () => {
   const html = readFileSync('index.html', 'utf8')
-  const portal = readFileSync('src/features/clients/portalFetch.ts', 'utf8').match(
+  const portal = readFileSync('src/features/clients/portalUrl.ts', 'utf8').match(
     /https:\/\/[a-z0-9.-]+workers\.dev/,
   )?.[0]
   expect(portal).toBeTruthy()
+  expect(html.match(/connect-src [^;]+/)?.[0].split(' ')).toContain(portal?.replace('https:', 'wss:'))
   expect(html.match(/connect-src [^;]+/)?.[0].split(' ')).toContain(portal)
 })

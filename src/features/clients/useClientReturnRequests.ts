@@ -7,8 +7,8 @@ export function useClientReturnRequests() {
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    const timer = window.setInterval(
-      () =>
+    const { refresh } = {
+      refresh: () => {
         void requestClientReturnInbox()
           .then((next) => {
             if (active) {
@@ -18,24 +18,15 @@ export function useClientReturnRequests() {
           })
           .catch((cause: unknown) => {
             if (active)
-              setError(
-                cause instanceof Error ? cause.message : 'Не удалось получить заявки на возврат',
-              )
-          }),
-      10000,
-    )
-    void requestClientReturnInbox()
-      .then((next) => {
-        if (active) {
-          setRequests(next)
-          setError('')
-        }
-      })
-      .catch((cause: unknown) => {
-        if (active)
-          setError(cause instanceof Error ? cause.message : 'Не удалось получить заявки на возврат')
-      })
+              setError(cause instanceof Error ? cause.message : 'Не удалось получить заявки на возврат')
+          })
+      },
+    }
+    refresh()
+    const timer = import.meta.env.DEV ? window.setInterval(refresh, 10000) : undefined
+    window.addEventListener('basket:returns', refresh)
     return () => {
+      window.removeEventListener('basket:returns', refresh)
       active = false
       clearInterval(timer)
     }
