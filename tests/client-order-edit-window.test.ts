@@ -2,26 +2,33 @@ import { describe, expect, it } from 'vitest'
 import { canEditClientOrder } from '@/shared/lib/canEditClientOrder'
 
 describe('canEditClientOrder', () => {
-  it('allows changes before 18:00 on the creation day', () => {
-    const now = new Date(2026, 11, 30, 17, 59)
-    const createdAt = new Date(2026, 11, 30, 10, 0).toISOString()
+  it('allows changes until 18:00 on the day before delivery', () => {
+    const now = new Date('2027-01-02T14:59:59Z')
+    const createdAt = '2027-01-01T07:00:00Z'
 
-    expect(canEditClientOrder(createdAt, now)).toBe(true)
+    expect(canEditClientOrder(createdAt, '2027-01-03', now)).toBe(true)
   })
 
-  it('blocks changes at 18:00 and later', () => {
-    const createdAt = new Date(2026, 11, 30, 10, 0).toISOString()
+  it('blocks changes at 18:00 on the day before delivery', () => {
+    const createdAt = '2027-01-01T07:00:00Z'
 
-    expect(canEditClientOrder(createdAt, new Date(2026, 11, 30, 18, 0))).toBe(false)
+    expect(canEditClientOrder(createdAt, '2027-01-03', new Date('2027-01-02T15:00:00Z'))).toBe(false)
   })
 
-  it('blocks changes on a different day', () => {
-    const createdAt = new Date(2026, 11, 29, 10, 0).toISOString()
+  it('blocks changes after the request has passed its cutoff', () => {
+    const createdAt = '2027-01-01T07:00:00Z'
 
-    expect(canEditClientOrder(createdAt, new Date(2026, 11, 30, 17, 0))).toBe(false)
+    expect(canEditClientOrder(createdAt, '2027-01-03', new Date('2027-01-03T07:00:00Z'))).toBe(false)
   })
 
-  it('rejects invalid creation dates', () => {
-    expect(canEditClientOrder('invalid', new Date(2026, 11, 30, 17, 0))).toBe(false)
+  it('rejects invalid creation or delivery dates', () => {
+    expect(canEditClientOrder('invalid', '2027-01-03', new Date('2027-01-02T14:00:00Z'))).toBe(false)
+    expect(canEditClientOrder('2027-01-01T07:00:00Z', 'invalid')).toBe(false)
+  })
+
+  it('does not allow changes before the request was created', () => {
+    const createdAt = '2027-01-02T12:00:00Z'
+
+    expect(canEditClientOrder(createdAt, '2027-01-04', new Date('2027-01-02T11:00:00Z'))).toBe(false)
   })
 })

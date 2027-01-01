@@ -12,6 +12,7 @@ import {
   ClientReturnRequestDatabase,
   ClientReturnSubmission,
 } from '../src/types/ClientReturnRequest'
+import { DEFAULT_DELIVERY_DAYS, isDeliveryDay, nextDeliveryDay } from '../src/shared/lib/deliverySchedule'
 import { orderDeliveryDate } from '../src/shared/lib/orderDeliveryDate'
 import { clientOrderAmount } from '../src/shared/lib/clientOrderAmount'
 import { canEditClientOrder } from '../src/shared/lib/canEditClientOrder'
@@ -21,6 +22,7 @@ import { shiftDate } from '../src/shared/lib/shiftDate'
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 import { DeliveryAddress } from '../src/types/DeliveryAddress'
+import { DeliveryDays } from '../src/types/Settings'
 
 const deleteRequest = z
   .object({ clientId: z.string().min(1), preserveData: z.boolean().optional() })
@@ -93,6 +95,7 @@ const clientData = z
       .optional(),
     adminPhone: z.string().optional(),
     minimumOrder: z.number().nonnegative().optional(),
+    deliveryDays: DeliveryDays.optional(),
     products: z.array(z.record(z.string(), z.unknown())).optional(),
     orders: z.array(z.record(z.string(), z.unknown())),
     returns: z.array(z.record(z.string(), z.unknown())),
@@ -410,16 +413,19 @@ export function portalService(storage: {
       for (const series of schedule.series) {
         let latest = series
         while (latest.lastDate < today && latest.lastDate < latest.until) {
-          let next = shiftDate(latest.lastDate, latest.step)
-          while (latest.weekdays && [0, 6].includes(new Date(next + 'T12:00:00').getDay()))
-            next = shiftDate(next, 1)
+          const database = await readClientDatabase(latest.clientId)
+          if (!database?.client) break
+          const configuredDays = database.deliveryDays ?? DEFAULT_DELIVERY_DAYS
+          const deliveryDays = latest.weekdays
+            ? configuredDays.filter((day) => day !== 0 && day !== 6)
+            : configuredDays
+          if (!deliveryDays.length) break
+          const next = nextDeliveryDay(shiftDate(latest.lastDate, latest.step), deliveryDays)
           if (next > today || next > latest.until) break
           if (
             expanded.some((request) => request.seriesId === latest.id && request.deliveryDate === next)
           )
             break
-          const database = await readClientDatabase(latest.clientId)
-          if (!database?.client) break
           const validation = validateClientOrderItems(database, latest.items, next)
           if (!validation.valid) break
           const generated = ClientOrderRequest.parse({
@@ -584,10 +590,12 @@ export function portalService(storage: {
           if (!database?.client)
             return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
           const now = new Date()
-          const earliest = orderDeliveryDate(now)
+          const earliest = orderDeliveryDate(now, database.deliveryDays)
           const deliveryDate = parsed.data.deliveryDate && parsed.data.deliveryDate > earliest ? parsed.data.deliveryDate : earliest
           if (deliveryDate < day())
             return { error: 'Дата доставки не может быть раньше текущего дня', status: 409 }
+          if (!isDeliveryDay(deliveryDate, database.deliveryDays))
+            return { error: 'В выбранный день доставка не осуществляется', status: 409 }
           const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
           if (!validation.valid) return { error: validation.error, status: validation.status }
           const selectedAddress = parsed.data.deliveryAddressId
@@ -688,9 +696,9 @@ export function portalService(storage: {
             return { error: 'Подтверждённую или отменённую заявку изменить нельзя', status: 409 }
           const createdAt = order?.created ?? pendingRequest!.createdAt
           const deliveryDate = order?.date ?? pendingRequest!.deliveryDate
-          if (!canEditClientOrder(createdAt))
+          if (!canEditClientOrder(createdAt, deliveryDate))
             return {
-              error: 'Изменить заявку можно только до 18:00 в день её отправки',
+              error: 'Изменить заявку можно только до 18:00 дня перед доставкой',
               status: 409,
             }
           const validation = validateClientOrderItems(database, parsed.data.items, deliveryDate)
@@ -841,6 +849,7 @@ export function portalService(storage: {
                     success: true,
                     data: {
                       created: pending.createdAt,
+                      date: pending.deliveryDate,
                       status: 'Черновик',
                       comment: 'Заявка отправлена клиентом через личный кабинет',
                     },
@@ -853,12 +862,15 @@ export function portalService(storage: {
                 orderRecord.comment !== 'Заявка отправлена клиентом через личный кабинет')
             )
               return { error: 'Подтверждённую заявку удалить нельзя', status: 409 }
-            if (!canEditClientOrder(editable.data.created as string))
-              return { error: 'Удалить заявку можно только до 18:00', status: 409 }
-            const seriesId = pending?.seriesId ?? readRepeat(orderRecord)?.seriesId
-            const following = clientDelete.data.scope === 'following' && !!seriesId
             const selectedDate =
               pending?.deliveryDate ?? (typeof orderRecord?.date === 'string' ? orderRecord.date : '')
+            if (!selectedDate || !canEditClientOrder(editable.data.created, selectedDate))
+              return {
+                error: 'Удалить заявку можно только до 18:00 дня перед доставкой',
+                status: 409,
+              }
+            const seriesId = pending?.seriesId ?? readRepeat(orderRecord)?.seriesId
+            const following = clientDelete.data.scope === 'following' && !!seriesId
             const deletedRequests = following
               ? queue.requests.filter(
                   (item) => item.seriesId === seriesId && item.deliveryDate >= selectedDate,
@@ -1143,6 +1155,7 @@ export function portalService(storage: {
               : {}),
             adminPhone: database?.adminPhone ?? '',
             minimumOrder: database?.minimumOrder ?? 0,
+            deliveryDays: database?.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
             products: database?.products ?? [],
             orders: database?.orders ?? [],
             returns: database?.returns ?? [],

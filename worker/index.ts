@@ -1,5 +1,4 @@
 import {Push} from './push'
-import {orderDeliveryDate} from '../src/shared/lib/orderDeliveryDate'
 import { GitHubStore, Conflict, GithubFailure } from './github'
 import { seal, unseal } from './vault'
 import { Buffer } from 'node:buffer'
@@ -105,11 +104,15 @@ this.push=new Push(this.storage,env.PORTAL_VAULT_KEY,env.ORIGIN)
   }
   async alarm(){
 await this.push.alarm(async()=>{
-const placed=new Set<string>()
 const git=await this.store(),view=await git?.open()
 const raw=git&&view?await git.read(view,'client-order-requests.json'):Array.from(this.storage.sql.exec("SELECT data FROM files WHERE name='client-order-requests.json' ORDER BY part"),r=>r.data).join('')
-const target=orderDeliveryDate()
-for(const item of JSON.parse(raw||'{"requests":[]}').requests)if(item.deliveryDate===target)placed.add(item.clientId)
+const placed=new Map<string,Set<string>>()
+for(const item of JSON.parse(raw||'{"requests":[]}').requests){
+if(typeof item.clientId!=='string'||typeof item.deliveryDate!=='string')continue
+const dates=placed.get(item.clientId)||new Set<string>()
+dates.add(item.deliveryDate)
+placed.set(item.clientId,dates)
+}
 return placed
 })
 }

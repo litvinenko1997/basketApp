@@ -64,6 +64,7 @@ const clientNavigation = [
   { key: 'returns', label: 'Возвраты', icon: Undo2 },
   { key: 'profile', label: 'Профиль', icon: UserRound },
 ]
+const minimumSendingIndicatorMs = 350
 
 type ClientOrderPreview = {
   title: string
@@ -217,8 +218,15 @@ export function ClientPortal() {
   const catalogProducts = visiblePortalProducts(history?.products ?? [], history?.client)
   const product = catalogProducts.find((item) => item.id === productId)
   const clientPhone = history?.adminPhone ?? ''
-  const [deliveryDate,setDeliveryDate]=useState(orderDeliveryDate)
-useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),15000);return ()=>clearInterval(timer)},[])
+  const deliveryDays = history?.deliveryDays
+  const deliveryDaysKey = deliveryDays?.join(',') ?? ''
+  const [deliveryDate, setDeliveryDate] = useState(() => orderDeliveryDate(new Date(), deliveryDays))
+  useEffect(() => {
+    const updateDate = () => setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays))
+    updateDate()
+    const timer = setInterval(updateDate, 15000)
+    return () => clearInterval(timer)
+  }, [deliveryDaysKey])
   const availableProducts = catalogProducts.filter(
     (item) =>
       item.active &&
@@ -531,7 +539,10 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                 )}
                 {!!selectedRows.length && (
                   <div className="clientOrderActions">
-                    <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>{!editingRequestId && <small>До 18:00 мск — на завтра, с 18:00 — на послезавтра.</small>}
+                    <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
+                    {!editingRequestId && (
+                      <small>Дата назначена по времени оформления и графику доставки.</small>
+                    )}
                     <div className="clientOrderTotals">
                       <p>
                         <span>Сумма заявки</span>
@@ -686,12 +697,12 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                           >
                             <Eye />
                           </button>
-                          {canEditClientOrder(request.createdAt) && (
+                          {canEditClientOrder(request.createdAt, request.deliveryDate) && (
                             <>
                               <button
                                 className="icon"
                                 aria-label="Редактировать заявку"
-                                title="Редактировать заявку · до 18:00 в день отправки"
+                                title="Редактировать заявку · до 18:00 накануне доставки"
                                 onClick={() => {
                                   if (request.seriesId) setSeriesAction({ kind: 'edit', request })
                                   else {
@@ -725,7 +736,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                               <button
                                 className="icon danger"
                                 aria-label="Удалить заявку"
-                                title="Удалить заявку · до 18:00 в день отправки"
+                                title="Удалить заявку · до 18:00 накануне доставки"
                                 onClick={() => {
                                   if (request.seriesId) setSeriesAction({ kind: 'delete', request })
                                   else if (identity && confirm('Удалить заявку?'))
@@ -861,12 +872,13 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                               <Navigation />
                             </button>
                           )}
-                          {order.status === 'Черновик' && canEditClientOrder(order.created) && (
+                          {order.status === 'Черновик' &&
+                            canEditClientOrder(order.created, order.date) && (
                             <>
                               <button
                                 className="icon"
                                 aria-label="Редактировать заявку"
-                                title="Редактировать заявку · до 18:00 в день отправки"
+                                title="Редактировать заявку · до 18:00 накануне доставки"
                                 onClick={() => {
                                   if (
                                     order.lines.some(
@@ -897,7 +909,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                               <button
                                 className="icon danger"
                                 aria-label="Удалить заявку"
-                                title="Удалить заявку · до 18:00 в день отправки"
+                                title="Удалить заявку · до 18:00 накануне доставки"
                                 onClick={() => {
                                   if (!identity || !confirm('Удалить заявку?')) return
                                   void deleteClientOrder(identity.clientId, identity.sessionId, order.id)
@@ -1089,7 +1101,7 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
             {sending && (
               <div className="clientSendingOverlay" role="status" aria-live="polite">
                 <span className="clientSendingSpinner" aria-hidden="true" />
-                <b>Отправляем заявку…</b>
+                <b>{editingRequestId ? 'Сохраняем изменения…' : 'Отправляем заявку…'}</b>
                 <small>Не закрывайте окно до завершения отправки.</small>
               </div>
             )}
@@ -1146,9 +1158,17 @@ useEffect(()=>{const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate()),
                 className="primary"
                 type="button"
                 disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
-                onClick={() => {
+                onClick={async () => {
                   if (!identity || !meetsMinimum) return
-if(!editingRequestId && deliveryDate!==orderDeliveryDate()){setDeliveryDate(orderDeliveryDate());setNotice('Дата доставки изменилась. Проверьте заявку ещё раз.');return}
+                  if (
+                    !editingRequestId &&
+                    deliveryDate !== orderDeliveryDate(new Date(), history?.deliveryDays)
+                  ) {
+                    setDeliveryDate(orderDeliveryDate(new Date(), history?.deliveryDays))
+                    setNotice('Дата доставки изменилась. Проверьте заявку ещё раз.')
+                    return
+                  }
+                  const startedAt = Date.now()
                   setSending(true)
                   const items = Object.entries(selected).map(([productId, qty]) => ({
                     productId,
@@ -1158,60 +1178,67 @@ if(!editingRequestId && deliveryDate!==orderDeliveryDate()){setDeliveryDate(orde
                     ? history?.client?.addresses?.find((address) => address.id === deliveryAddressId)
                         ?.address
                     : history?.client?.address
-                  const save = editingRequestId
-                    ? updateClientOrder(
-                        identity.clientId,
-                        identity.sessionId,
-                        editingRequestId,
-                        items,
-                        deliveryAddressId,
-                        address,
-                        seriesScope,
+                  let saved = false
+                  try {
+                    const save = editingRequestId
+                      ? updateClientOrder(
+                          identity.clientId,
+                          identity.sessionId,
+                          editingRequestId,
+                          items,
+                          deliveryAddressId,
+                          address,
+                          seriesScope,
+                        )
+                      : submitClientOrder(
+                          identity.clientId,
+                          identity.sessionId,
+                          items,
+                          deliveryAddressId,
+                          address,
+                          activeDeliveryDate,
+                          repeatEnd ? repeatStep : undefined,
+                          repeatEnd || undefined,
+                          repeatEnd ? repeatWeekdays : undefined,
+                        )
+                    const requestOrRequests = await save
+                    const requests = Array.isArray(requestOrRequests)
+                      ? requestOrRequests
+                      : [requestOrRequests]
+                    setSubmitted((previous) => [
+                      ...previous.filter((item) => !requests.some((request) => request.id === item.id)),
+                      ...requests,
+                    ])
+                    setNotice(
+                      editingRequestId
+                        ? 'Изменения заявки сохранены.'
+                        : requests.length > 1
+                          ? `Отправлено заявок: ${requests.length}.`
+                          : 'Заявка отправлена администратору.',
+                    )
+                    saved = true
+                  } catch (cause: unknown) {
+                    setNotice(
+                      cause instanceof Error
+                        ? cause.message
+                        : editingRequestId
+                          ? 'Не удалось изменить заявку'
+                          : 'Не удалось отправить заявку',
+                    )
+                  } finally {
+                    const remainingIndicatorMs =
+                      minimumSendingIndicatorMs - (Date.now() - startedAt)
+                    if (remainingIndicatorMs > 0)
+                      await new Promise<void>((resolve) =>
+                        window.setTimeout(resolve, remainingIndicatorMs),
                       )
-                    : submitClientOrder(
-                        identity.clientId,
-                        identity.sessionId,
-                        items,
-                        deliveryAddressId,
-                        address,
-                        activeDeliveryDate,
-                        repeatEnd ? repeatStep : undefined,
-                        repeatEnd || undefined,
-                        repeatEnd ? repeatWeekdays : undefined,
-                      )
-                  void save
-                    .then((requestOrRequests) => {
-                      const requests = Array.isArray(requestOrRequests)
-                        ? requestOrRequests
-                        : [requestOrRequests]
+                    setSending(false)
+                    setConfirming(false)
+                    if (saved) {
                       setSelected({})
                       setEditingRequestId('')
-                      setSubmitted((previous) => [
-                        ...previous.filter(
-                          (item) => !requests.some((request) => request.id === item.id),
-                        ),
-                        ...requests,
-                      ])
-                      setNotice(
-                        editingRequestId
-                          ? 'Изменения заявки сохранены.'
-                          : requests.length > 1
-                            ? `Отправлено заявок: ${requests.length}.`
-                            : 'Заявка отправлена администратору.',
-                      )
-                      setConfirming(false)
-                    })
-                    .catch((cause: unknown) => {
-                      setNotice(
-                        cause instanceof Error
-                          ? cause.message
-                          : editingRequestId
-                            ? 'Не удалось изменить заявку'
-                            : 'Не удалось отправить заявку',
-                      )
-                      setConfirming(false)
-                    })
-                    .finally(() => setSending(false))
+                    }
+                  }
                 }}
               >
                 {sending

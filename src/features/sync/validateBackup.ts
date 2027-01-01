@@ -38,6 +38,9 @@ export function validateBackup(input: unknown) {
               typeof rawSettings.productInactivityDays === 'number'
                 ? rawSettings.productInactivityDays
                 : undefined,
+            deliveryDays: Settings.shape.deliveryDays.safeParse(rawSettings.deliveryDays).success
+              ? rawSettings.deliveryDays
+              : undefined,
             deductReturns:
               typeof rawSettings.deductReturns === 'boolean'
                 ? rawSettings.deductReturns

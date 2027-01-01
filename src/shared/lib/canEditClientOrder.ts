@@ -1,10 +1,12 @@
-import { day } from './day'
-
-export function canEditClientOrder(createdAt: string, now = new Date()) {
+export function canEditClientOrder(createdAt: string, deliveryDate: string, now = new Date()) {
   const created = new Date(createdAt)
+  const delivery = new Date(deliveryDate + 'T00:00:00Z')
+  delivery.setUTCDate(delivery.getUTCDate() - 1)
+  delivery.setUTCHours(15, 0, 0, 0)
   return (
     Number.isFinite(created.getTime()) &&
-    day(0, created) === day(0, now) &&
-    now.getHours() < 18
+    Number.isFinite(delivery.getTime()) &&
+    now >= created &&
+    now < delivery
   )
 }

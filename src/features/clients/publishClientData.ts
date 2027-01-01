@@ -3,6 +3,7 @@ import type { Data } from '@/types/Data'
 import { minimumFor } from '@/entities/orders/minimumFor'
 import { getUserAccounts } from './getUserAccounts'
 import { saveClientDatabase } from './saveClientDatabase'
+import { DEFAULT_DELIVERY_DAYS } from '@/shared/lib/deliverySchedule'
 
 export async function publishClientData(
   data: Pick<Data, 'clients' | 'products' | 'orders' | 'returns' | 'settings'>,
@@ -33,6 +34,7 @@ export async function publishClientData(
         client,
         adminPhone: data.settings.phone ?? '',
         minimumOrder: minimumFor(data.settings, client),
+        deliveryDays: data.settings.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
         products: catalog,
         orders: orders.get(account.clientId) ?? [],
         returns: returns.get(account.clientId) ?? [],

@@ -6,6 +6,7 @@ import { ClientAccount } from './UserAccount'
 import { Product } from './Product'
 import { ClientOrderRequest } from './ClientOrderRequest'
 import { ClientReturnRequest } from './ClientReturnRequest'
+import { DeliveryDays } from './Settings'
 
 export const ClientDatabase = z
   .object({
@@ -14,6 +15,7 @@ export const ClientDatabase = z
     client: Client.optional(),
     adminPhone: z.string().optional(),
     minimumOrder: z.number().nonnegative().optional(),
+    deliveryDays: DeliveryDays.optional(),
     products: z.array(Product).default([]),
     orders: z.array(Order),
     returns: z.array(ReturnRecord),
@@ -35,6 +37,7 @@ export const ClientPortalData = z
     client: ClientPortalProfile.optional(),
     adminPhone: z.string().optional(),
     minimumOrder: z.number().nonnegative().optional(),
+    deliveryDays: DeliveryDays.optional(),
     products: z.array(Product),
     orders: z.array(Order),
     returns: z.array(ReturnRecord),

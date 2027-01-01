@@ -3,6 +3,9 @@ import {Buffer} from 'node:buffer'
 import {z} from 'zod'
 import {seal,unseal} from './vault'
 import {visitQueue} from '../src/entities/clients/visitQueue'
+import {DEFAULT_DELIVERY_DAYS} from '../src/shared/lib/deliverySchedule'
+import {orderDeliveryDate} from '../src/shared/lib/orderDeliveryDate'
+import {DeliveryDays} from '../src/types/Settings'
 import type {Client} from '../src/types/Client'
 import type {Order} from '../src/types/Order'
 import type {Storage} from './index'
@@ -80,7 +83,10 @@ this.enqueue(owner,ret?'Заявка на возврат отправлена':m
 }
 if(next && path==='/api/client-data'){
 const before:Order[]=old?JSON.parse(old).orders:[]
-const orders:Order[]=JSON.parse(next).orders
+const database=JSON.parse(next) as {deliveryDays?:unknown;orders:Order[]}
+const orders=database.orders
+const deliveryDays=DeliveryDays.safeParse(database.deliveryDays)
+this.set('deliveryDays:'+id,JSON.stringify(deliveryDays.success?deliveryDays.data:DEFAULT_DELIVERY_DAYS))
 this.set('dates:'+id,JSON.stringify(orders.filter(o=>o.status!=='Отменён'&&o.date>=local(Date.now()).slice(0,10)).map(o=>o.date)))
 const prev=new Map(before.map(o=>[o.id,o]))
 const changes:string[]=[]
@@ -118,13 +124,17 @@ if(at>tick&&at>now-60000)next=Math.min(next,at)
 }
 if(Number.isFinite(next))await this.storage.setAlarm?.(Math.max(now+100,next))
 }
-async alarm(covered:()=>Promise<Set<string>>){
+async alarm(covered:()=>Promise<Map<string,Set<string>>>){
 const now=Date.now(),date=local(now).slice(0,10),last=Number(this.get('tick')||0)
 const due=(time:string,limit:number)=>{const at=Date.parse(date+'T'+time+':00+03:00');return at>last&&at<=now&&now-at<limit}
 if(due('17:00',3600000)){
-const placed=await covered().catch(()=>new Set<string>())
+const placed=await covered().catch(()=>new Map<string,Set<string>>())
 for(const {owner} of this.run("SELECT DISTINCT owner FROM devices WHERE owner!='admin'")){
-if(!placed.has(owner.slice(5))&&!JSON.parse(this.get('dates:'+owner.slice(5))||'[]').includes(local(now+86400000).slice(0,10)))this.enqueue(owner,'Не забудьте сделать заказ на завтра сегодня до 18:00 мск.','#/catalog',Math.max(1,Math.floor((Date.parse(date+'T18:00:00+03:00')-now)/1000)))
+const clientId=owner.slice(5)
+const savedDays=DeliveryDays.safeParse(JSON.parse(this.get('deliveryDays:'+clientId)||'null'))
+const target=orderDeliveryDate(new Date(now),savedDays.success?savedDays.data:DEFAULT_DELIVERY_DAYS)
+const hasOrder=placed.get(clientId)?.has(target)||JSON.parse(this.get('dates:'+clientId)||'[]').includes(target)
+if(!hasOrder)this.enqueue(owner,'Сделайте заказ сегодня до 18:00 мск для ближайшей даты доставки.','#/catalog',Math.max(1,Math.floor((Date.parse(date+'T18:00:00+03:00')-now)/1000)))
 }}
 const visits=this.visits(date).filter(r=>due(r.time,900000))
 if(visits.length)this.enqueue(admin,visits.slice(0,4).map(r=>r.time+' · '+r.reason+' · '+r.client.name).join('\n')+(visits.length>4?'\nВсего контактов · '+visits.length:''),'#/clients',900)
