@@ -32,7 +32,7 @@ export function useClientPortalHistory() {
           setHistory,
           setError,
         ),
-      1000,
+      import.meta.env.DEV ? 1000 : 60000,
     )
     const historyTimer = setInterval(
       () =>
@@ -45,7 +45,7 @@ export function useClientPortalHistory() {
           setHistory,
           setError,
         ),
-      15000,
+      import.meta.env.DEV ? 15000 : 30000,
     )
     window.addEventListener(
       'focus',

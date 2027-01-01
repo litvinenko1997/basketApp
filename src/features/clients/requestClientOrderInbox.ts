@@ -1,18 +1,9 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientOrderRequest } from '@/types/ClientOrderRequest'
-import { expandGithubOrderSeries } from './expandGithubOrderSeries'
-import { readPublicOrderQueue } from './readPublicOrderQueue'
 
 export async function requestClientOrderInbox() {
-  if (!import.meta.env.DEV) {
-    const queue = await expandGithubOrderSeries()
-    const full = await readPublicOrderQueue()
-    return {
-      requests: queue,
-      deletedIds: full.deletedIds,
-    }
-  }
-  const response = await fetch('/api/client-orders', { cache: 'no-store' })
+  const response = await portalFetch(true, '/api/client-orders', { cache: 'no-store' })
   let result: unknown
   try {
     result = await response.json()

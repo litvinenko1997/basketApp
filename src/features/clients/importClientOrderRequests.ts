@@ -8,15 +8,18 @@ import { paymentTerm } from '@/entities/orders/paymentTerm'
 import { requestClientOrderInbox } from './requestClientOrderInbox'
 import { acknowledgeClientOrder } from './acknowledgeClientOrder'
 import { notify } from '@/shared/lib/notify'
-import { readGithubClientAccounts } from './readGithubClientAccounts'
-import { writePublicFile } from './writePublicFile'
 
 const failedRequests = new Map<string, string>()
 
 export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'products' | 'settings'>) {
   const inbox = await requestClientOrderInbox()
   for (const id of inbox.deletedIds) {
-    await db.orders.delete(id)
+    const order = await db.orders.get(id)
+    if (
+      order?.status === 'Черновик' &&
+      order.comment === 'Заявка отправлена клиентом через личный кабинет'
+    )
+      await db.orders.delete(id)
     await acknowledgeClientOrder(id)
   }
   const requests = inbox.requests
@@ -24,38 +27,20 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
     try {
       const previous = await db.orders.get(request.id)
       if (previous && previous.status !== 'Черновик') {
-        if (!import.meta.env.DEV) {
-          // Удаляем обработанную заявку из публичной очереди
-          const database = await readGithubClientAccounts()
-          const token = database.publicToken
-          if (token) {
-            await writePublicFile(
-              'client-order-requests.json',
-              {
-                requests: inbox.requests.filter((item) => item.id !== request.id),
-                deletedIds: inbox.deletedIds,
-              },
-              token,
-              'basket · подтверждение заявки',
-            )
-          }
-        } else {
-          await acknowledgeClientOrder(request.id)
-        }
+        await acknowledgeClientOrder(request.id, request)
         failedRequests.delete(request.id)
         continue
       }
       if (previous) {
         const same =
           previous.date === request.deliveryDate &&
+          (!request.deliveryAddress || previous.buyer.address === request.deliveryAddress) &&
           previous.lines.length === request.items.length &&
           request.items.every((item) =>
-            previous.lines.some(
-              (line) => line.productId === item.productId && line.qty === item.qty,
-            ),
+            previous.lines.some((line) => line.productId === item.productId && line.qty === item.qty),
           )
         if (same) {
-          await acknowledgeClientOrder(request.id)
+          await acknowledgeClientOrder(request.id, request)
           failedRequests.delete(request.id)
           continue
         }
@@ -88,13 +73,16 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
           until: request.repeatUntil,
           weekdays: request.repeatWeekdays ?? false,
         }
-      await saveOrder({
-        ...order,
-        id: request.id,
-        number: previous?.number ?? 'З-' + request.id.slice(0, 6).toUpperCase(),
-        created: previous?.created ?? request.createdAt,
-      }, previous)
-      await acknowledgeClientOrder(request.id)
+      await saveOrder(
+        {
+          ...order,
+          id: request.id,
+          number: previous?.number ?? 'З-' + request.id.slice(0, 6).toUpperCase(),
+          created: previous?.created ?? request.createdAt,
+        },
+        previous,
+      )
+      await acknowledgeClientOrder(request.id, request)
       notify(previous ? 'Заявка клиента обновлена' : 'Новая заявка клиента добавлена в раздел «Заявки»')
       failedRequests.delete(request.id)
     } catch (error) {

@@ -15,3 +15,7 @@ backups/
 **/basket-backup-*.json
 *.pem
 *.key
+
+.wrangler/
+.dev.vars*
+public/client-*.json

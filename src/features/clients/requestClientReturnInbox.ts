@@ -1,8 +1,9 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientReturnRequestDatabase } from '@/types/ClientReturnRequest'
 
 export async function requestClientReturnInbox() {
-  const response = await fetch('/api/client-returns', { cache: 'no-store' })
+  const response = await portalFetch(true, '/api/client-returns', { cache: 'no-store' })
   let result: unknown
   try {
     result = await response.json()

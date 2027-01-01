@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ClientDatabase } from '@/types/ClientDatabase'
 import type { Data } from '@/types/Data'
 import { notify } from '@/shared/lib/notify'
@@ -10,9 +10,20 @@ export function useClientDatabaseSync(
   enabled: boolean,
   data: Pick<Data, 'clients' | 'products' | 'orders' | 'returns' | 'settings'> | null,
 ) {
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    if (!enabled || import.meta.env.DEV) return
+    const timer = setInterval(() => refresh((value) => value + 1), 60000)
+    const abort = new AbortController()
+    window.addEventListener('basket:accounts', () => refresh((value) => value + 1), {signal:abort.signal})
+    return () => {
+      clearInterval(timer)
+      abort.abort()
+    }
+  }, [enabled])
   const saved = useRef(new Map<string, string>())
   useEffect(() => {
-    if (!enabled || !data || !import.meta.env.DEV) return
+    if (!enabled || !data) return
     let active = true
     void (async () => {
       const accounts = await getUserAccounts()
@@ -60,5 +71,5 @@ export function useClientDatabaseSync(
     return () => {
       active = false
     }
-  }, [enabled, data])
+  }, [enabled, data, revision])
 }

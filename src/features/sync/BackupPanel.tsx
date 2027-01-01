@@ -15,7 +15,16 @@ import { RestorePreview } from '@/features/sync/RestorePreview'
 import { download } from '@/shared/lib/download'
 import { day } from '@/shared/lib/day'
 import { db } from '@/shared/db/db'
-import { CloudUpload, CloudDownload, FileUp, Download, ShieldCheck, History, Trash2, Save } from 'lucide-react'
+import {
+  CloudUpload,
+  CloudDownload,
+  FileUp,
+  Download,
+  ShieldCheck,
+  History,
+  Trash2,
+  Save,
+} from 'lucide-react'
 import { useEffect } from 'react'
 export function BackupPanel() {
   const device = useLiveQuery(getDevice, []),
@@ -26,7 +35,15 @@ export function BackupPanel() {
   const restore = useLiveQuery(() => db.settings.get('restore-point'), [])
   useEffect(() => {
     change(false)
-  }, [device?.github.owner, device?.github.repo, device?.github.branch, device?.github.path, device?.automatic, device?.token, device?.publicToken])
+  }, [
+    device?.github.owner,
+    device?.github.repo,
+    device?.github.branch,
+    device?.github.path,
+    device?.automatic,
+    device?.token,
+    device?.portalKey,
+  ])
   if (!device) return null
   return (
     <>
@@ -44,7 +61,7 @@ export function BackupPanel() {
           </span>
         </div>
         <form
-          key={JSON.stringify(device.github) + device.automatic + !!device.token + !!device.publicToken}
+          key={JSON.stringify(device.github) + device.automatic + !!device.token + !!device.portalKey}
           className="stack"
           autoComplete="off"
           onChange={() => {
@@ -67,19 +84,6 @@ export function BackupPanel() {
                   await saveGitSettings(f)
                   change(false)
                   report({ message: 'Настройки GitHub сохранены на этом устройстве.' })
-                  // Если есть publicToken — сразу публикуем его в client-accounts.json
-                  const saved = await getDevice()
-                  if (saved.publicToken && saved.token) {
-                    try {
-                      const { readGithubClientAccounts } = await import('@/features/clients/readGithubClientAccounts')
-                      const { writeGithubClientAccounts } = await import('@/features/clients/writeGithubClientAccounts')
-                      const database = await readGithubClientAccounts()
-                      await writeGithubClientAccounts(database.users, saved.publicToken)
-                      report({ message: 'Настройки сохранены. Публичный токен опубликован в client-accounts.json.' })
-                    } catch {
-                      report({ message: 'Настройки сохранены. Публичный токен будет опубликован при следующей синхронизации учётных записей.' })
-                    }
-                  }
                 }
               } catch (err) {
                 report({ error: true, message: err instanceof Error ? err.message : 'Ошибка GitHub' })
@@ -109,21 +113,11 @@ export function BackupPanel() {
                 }
               />
             </label>
-            <label className="wide">
-              Fine-grained PAT (публичный репо, для клиентов)
-              <input
-                spellCheck={false}
-                autoCapitalize="none"
-                type="password"
-                autoComplete="off"
-                name="publicToken"
-                placeholder={
-                  device.publicToken
-                    ? 'Сохранён локально. Оставьте пустым, чтобы не менять'
-                    : 'Токен с правами write на basketApp (для приёма заявок)'
-                }
-              />
-            </label>
+            <p className="wide">
+              {device.portalKey
+                ? 'Сервис заявок подключён'
+                : 'Для приёма заявок сохраните токен приватной базы basketBaza.'}
+            </p>
           </div>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
@@ -145,7 +139,7 @@ export function BackupPanel() {
                 onClick={(e) => {
                   const f = e.currentTarget.form
                   void task(async () => {
-                    await updateDevice({ token: '', publicToken: '', automatic: false })
+                    await updateDevice({ token: '', portalKey: '', automatic: false })
                     f?.reset()
                     change(false)
                     report(undefined)
@@ -175,7 +169,10 @@ export function BackupPanel() {
             <CloudUpload />
             Выгрузить
           </button>
-          <button disabled={!device.token} onClick={() => void task(async () => set(await downloadBackup()))}>
+          <button
+            disabled={!device.token}
+            onClick={() => void task(async () => set(await downloadBackup()))}
+          >
             <CloudDownload />
             Загрузить
           </button>

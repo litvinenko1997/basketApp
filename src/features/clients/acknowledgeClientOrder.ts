@@ -1,10 +1,11 @@
+import type { ClientOrderRequest } from '@/types/ClientOrderRequest'
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
-export async function acknowledgeClientOrder(id: string) {
-  if (!import.meta.env.DEV) return
-  const response = await fetch('/api/client-orders', {
+export async function acknowledgeClientOrder(id: string, expected?: ClientOrderRequest) {
+  const response = await portalFetch(true, '/api/client-orders', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id }),
+    body: JSON.stringify({ id, expected: import.meta.env.DEV ? undefined : expected }),
   })
   let result: unknown
   try {

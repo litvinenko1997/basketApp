@@ -10,7 +10,6 @@ import { backupContent } from './backupContent'
 import { day } from '@/shared/lib/day'
 import { logSync } from '@/features/sync/logSync'
 import { finishCleanup } from './finishCleanup'
-import { publishClientSnapshot } from '@/features/clients/publishClientSnapshot'
 
 export async function writeBackup(automatic = false) {
   const action = automatic ? 'Автовыгрузка' : 'Выгрузка'
@@ -58,12 +57,6 @@ export async function writeBackup(automatic = false) {
     if (device.pending?.length) {
       await pruneHistory(device)
       await finishCleanup(device)
-    }
-    // Публикуем снапшот каталога и заказов в публичный репо для клиентского кабинета
-    try {
-      await publishClientSnapshot(data)
-    } catch {
-      // Не прерываем основной бэкап если публикация снапшота не удалась
     }
     await logSync(
       action,

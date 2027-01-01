@@ -1,7 +1,8 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 
 export async function requestLocalUsers(method: 'GET' | 'PUT' | 'DELETE', body?: unknown) {
-  const response = await fetch('/api/users', {
+  const response = await portalFetch(true, '/api/users', {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

@@ -65,12 +65,15 @@ test('отклоняет вход, если учётную запись клие
     Response.json({ users: [{ login: 'litvinenko_n.v@mail.ru', role: 'admin' }] }),
   )
 
-  await expect(signIn({} as HTMLFormElement)).rejects.toThrow('синхронизируйте доступ с JSON-базой')
+  await expect(signIn({} as HTMLFormElement)).rejects.toThrow(
+    'В базе нет клиентских учётных записей',
+  )
   expect(setItem).not.toHaveBeenCalled()
 })
 
-test('вход клиента читает публичную JSON-базу без PAT', async () => {
+test('вход клиента получает только свою сессию', async () => {
   vi.stubEnv('DEV', false)
+  vi.stubEnv('VITE_PORTAL_URL','https://portal.example')
   const setItem = vi.fn()
   vi.stubGlobal(
     'FormData',
@@ -82,33 +85,16 @@ test('вход клиента читает публичную JSON-базу бе
   )
   vi.stubGlobal('localStorage', { setItem })
   vi.stubGlobal('window', { dispatchEvent: vi.fn() })
-  const fetch = vi.fn(async () =>
-    Response.json({
-      users: [
-        {
-          clientId: 'client-1',
-          login: 'clientlogin123',
-          password: '12345678',
-          role: 'user',
-          createdAt: '2026-12-30T00:00:00.000Z',
-          sessionId: '00000000-0000-4000-8000-000000000001',
-        },
-      ],
-    }),
-  )
-  vi.stubGlobal('fetch', fetch)
-
-  await signIn({} as HTMLFormElement)
-
-  expect(fetch).toHaveBeenCalledWith(
-    'https://raw.githubusercontent.com/litvinenko1997/basketApp/main/public/client-accounts.json',
-    { cache: 'no-store' },
-  )
-  expect(setItem).toHaveBeenCalledWith(
+  const fetch=vi.fn(async()=>Response.json({clientId:'client-1',sessionId:'00000000-0000-4000-8000-000000000001'}))
+ vi.stubGlobal('fetch',fetch)
+ await signIn({} as HTMLFormElement)
+ expect(fetch).toHaveBeenCalledWith('https://portal.example/api/login',expect.objectContaining({method:'POST',body:JSON.stringify({login:'clientlogin123',password:'12345678'})}))
+ expect(setItem).toHaveBeenCalledWith(
     'basket.session',
     'user:client-1:00000000-0000-4000-8000-000000000001',
   )
 })
+
 
 test('убирает пробелы из паролей перед проверкой и сохранением', async () => {
   const fields = new Map([

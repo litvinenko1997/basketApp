@@ -7,8 +7,7 @@ export async function syncClientCredentials(clientId: string) {
   const client = await db.clients.get(clientId)
   if (!client) throw Error('Клиент не найден')
   const { portalLogin, portalPassword } = client
-  if (!portalLogin || !portalPassword)
-    throw Error('Для клиента не созданы данные доступа')
+  if (!portalLogin || !portalPassword) throw Error('Для клиента не созданы данные доступа')
 
   const accounts = await getUserAccounts()
   const duplicate = accounts.find(
@@ -29,7 +28,8 @@ export async function syncClientCredentials(clientId: string) {
     password: portalPassword,
     role: 'user',
     createdAt: client.portalCreatedAt ?? previous?.createdAt ?? new Date().toISOString(),
-    sessionId: unchanged ? previous.sessionId : crypto.randomUUID(),
+    sessionId: unchanged && previous.sessionId ? previous.sessionId : crypto.randomUUID(),
   }
   await saveClientAccount(account)
+  if (!import.meta.env.DEV) window.dispatchEvent(new Event('basket:accounts'))
 }

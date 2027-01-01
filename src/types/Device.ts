@@ -5,8 +5,7 @@ export interface Device {
   id: 'device'
   github: GitSettings
   token: string
-  /** Fine-grained PAT с правами write только на публичный репо basketApp — для отправки заявок клиентами */
-  publicToken: string
+  portalKey?: string
   automatic: boolean
   lastDay: string
   salt: string

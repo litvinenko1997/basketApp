@@ -1,7 +1,8 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 
 export async function acknowledgeClientReturn(id: string) {
-  const response = await fetch('/api/client-returns', {
+  const response = await portalFetch(true, '/api/client-returns', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id }),

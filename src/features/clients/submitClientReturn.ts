@@ -1,9 +1,10 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientReturnRequest, ClientReturnSubmission } from '@/types/ClientReturnRequest'
 
 export async function submitClientReturn(submission: ClientReturnSubmission) {
   const body = ClientReturnSubmission.parse(submission)
-  const response = await fetch('/api/client-returns', {
+  const response = await portalFetch(false, '/api/client-returns', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

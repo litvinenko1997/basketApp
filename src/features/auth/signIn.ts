@@ -1,3 +1,5 @@
+import { portalFetch } from '@/features/clients/portalFetch'
+import { z } from 'zod'
 import { passwordDigest } from '@/features/auth/passwordDigest'
 import { getDevice } from '@/shared/db/getDevice'
 import { updateDevice } from '@/shared/db/updateDevice'
@@ -23,8 +25,19 @@ export async function signIn(form: HTMLFormElement) {
     await updateDevice({ initialized: true })
     if (import.meta.env.DEV) await getUserAccounts()
     localStorage.setItem('basket.session', 'admin')
+  } else if (!import.meta.env.DEV) {
+ const response=await portalFetch(false,"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(credentials.data)})
+ const result=await response.json()
+ if(!response.ok) throw Error(result.error || "Не удалось войти")
+ const identity=z.object({clientId:z.string().min(1),sessionId:z.uuid()}).strict().parse(result)
+ localStorage.setItem("basket.session","user:"+encodeURIComponent(identity.clientId)+":"+identity.sessionId)
   } else {
-    const account = (await getUserAccounts()).find(
+    const accounts = await getUserAccounts()
+    if (login !== adminLogin && !accounts.some((user) => user.role === 'user'))
+      throw Error(
+        'В базе нет клиентских учётных записей. Попросите администратора создать доступ и опубликовать базу.',
+      )
+    const account = accounts.find(
       (user): user is ClientAccount =>
         user.role === 'user' && user.login === login && user.password === password,
     )

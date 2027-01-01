@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { usePortalConnection } from '@/features/clients/usePortalConnection'
 import { readData } from '@/shared/db/readData'
 import { dataContext } from '@/shared/db/dataContext'
 import { useNightlyBackup } from '@/features/sync/useNightlyBackup'
@@ -40,8 +41,10 @@ export function App() {
     }
   }, [])
   const data = useLiveQuery(async () => (admin ? readData() : null), [admin])
-  useClientDatabaseSync(admin, data ?? null)
-  useClientOrderInbox(admin, data ?? null)
+  const key = usePortalConnection(admin && online)
+  const sync = admin && (import.meta.env.DEV || (!!key && online))
+  useClientDatabaseSync(sync, data ?? null)
+  useClientOrderInbox(sync, data ?? null)
   return (
     <>
       {!session || (session !== 'admin' && !session.startsWith('user:')) ? (

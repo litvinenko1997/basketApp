@@ -1,8 +1,6 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientOrderEditSubmission, ClientOrderRequest } from '@/types/ClientOrderRequest'
-import { readPublicOrderQueue } from './readPublicOrderQueue'
-import { readGithubClientAccounts } from './readGithubClientAccounts'
-import { writePublicFile } from './writePublicFile'
 
 export async function updateClientOrder(
   clientId: string,
@@ -23,37 +21,8 @@ export async function updateClientOrder(
     scope,
   })
 
-  if (!import.meta.env.DEV) {
-    const database = await readGithubClientAccounts()
-    const token = database.publicToken
-    if (!token)
-      throw Error('Администратор не настроил публичный токен. Обратитесь к администратору.')
 
-    const queue = await readPublicOrderQueue()
-    const current = queue.requests.find((request) => request.id === requestId)
-    if (!current) throw Error('Заявка не найдена')
-
-    const requests = queue.requests.map((request) =>
-      scope === 'following' &&
-      current.seriesId &&
-      request.seriesId === current.seriesId &&
-      request.deliveryDate >= current.deliveryDate
-        ? { ...request, items, deliveryAddressId, deliveryAddress }
-        : request.id === requestId
-          ? { ...request, items, deliveryAddressId, deliveryAddress }
-          : request,
-    )
-    await writePublicFile(
-      'client-order-requests.json',
-      { requests, deletedIds: queue.deletedIds },
-      token,
-      'basket · изменение заявки',
-    )
-    return requests.find((request) => request.id === requestId)!
-  }
-
-  // DEV: локальный сервер
-  const response = await fetch('/api/client-orders', {
+  const response = await portalFetch(false, '/api/client-orders', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId, sessionId, requestId, items, deliveryAddressId, deliveryAddress, scope }),

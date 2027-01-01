@@ -1,7 +1,6 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientOrderRequest, ClientOrderSubmission } from '@/types/ClientOrderRequest'
-import { writePublicOrderQueue } from './writePublicOrderQueue'
-import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
 
 export async function submitClientOrder(
   clientId: string,
@@ -26,27 +25,8 @@ export async function submitClientOrder(
     repeatWeekdays,
   })
 
-  if (!import.meta.env.DEV) {
-    const seriesId = repeatUntil ? crypto.randomUUID() : undefined
-    const request = ClientOrderRequest.parse({
-      id: crypto.randomUUID(),
-      clientId,
-      createdAt: new Date().toISOString(),
-      deliveryDate: deliveryDate ?? orderDeliveryDate(),
-      items,
-      deliveryAddressId,
-      deliveryAddress,
-      seriesId,
-      repeatStep,
-      repeatUntil,
-      repeatWeekdays,
-    })
-    await writePublicOrderQueue([request])
-    return request
-  }
 
-  // DEV: локальный сервер
-  const response = await fetch('/api/client-orders', {
+  const response = await portalFetch(false, '/api/client-orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

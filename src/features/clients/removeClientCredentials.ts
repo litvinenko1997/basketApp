@@ -3,9 +3,6 @@ import { deleteClientAccount } from './deleteClientAccount'
 import { getUserAccounts } from './getUserAccounts'
 import { saveClientAccount } from './saveClientAccount'
 import { saveClientDatabase } from './saveClientDatabase'
-import { readPublicOrderQueue } from './readPublicOrderQueue'
-import { readGithubClientAccounts } from './readGithubClientAccounts'
-import { writePublicFile } from './writePublicFile'
 
 export async function removeClientCredentials(clientId: string) {
   const account = (await getUserAccounts()).find(
@@ -23,21 +20,6 @@ export async function removeClientCredentials(clientId: string) {
       )
       .primaryKeys()
     await db.orders.bulkDelete(pendingOrders)
-    if (!import.meta.env.DEV) {
-      const { publicToken } = await readGithubClientAccounts()
-      if (publicToken) {
-        const queue = await readPublicOrderQueue()
-        await writePublicFile(
-          'client-order-requests.json',
-          {
-            requests: queue.requests.filter((request) => request.clientId !== clientId),
-            deletedIds: queue.deletedIds,
-          },
-          publicToken,
-          'basket · отзыв доступа клиента',
-        )
-      }
-    }
     const updated = await db.clients.update(clientId, {
       portalLogin: undefined,
       portalPassword: undefined,

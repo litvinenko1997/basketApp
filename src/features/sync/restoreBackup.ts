@@ -5,12 +5,12 @@ import { exportBackupJson } from '@/features/sync/exportBackupJson'
 import { db } from '@/shared/db/db'
 import { getDevice } from '@/shared/db/getDevice'
 import { reconcileStages } from '@/entities/clients/reconcileStages'
-import { readGithubClientAccounts } from '@/features/clients/readGithubClientAccounts'
+import { getUserAccounts } from '@/features/clients/getUserAccounts'
 export async function restoreBackup(input: Backup, remoteSha = '') {
   const validated = validateBackup(input)
-  const githubAccounts = import.meta.env.DEV
+  const githubAccounts = import.meta.env.DEV || !(await getDevice()).portalKey
     ? undefined
-    : await readGithubClientAccounts()
+    : await getUserAccounts()
   await db.transaction('rw', db.tables, async () => {
     const previous = await exportBackupJson(true)
     const device = await getDevice()
@@ -25,7 +25,7 @@ export async function restoreBackup(input: Backup, remoteSha = '') {
       lastRemote: remoteSha,
       automatic: remoteSha ? device.automatic : false,
     })
-    const accounts = githubAccounts?.users ?? []
+    const accounts = githubAccounts ?? []
     const restoredClients = reconcileStages(data.clients, data.orders).map((client) => {
       const account = accounts.find(
         (item) => item.role === 'user' && item.clientId === client.id,

@@ -32,18 +32,12 @@ export function gitCandidate(form: HTMLFormElement, current: Device): Device {
   if (token && !/^[a-zA-Z0-9_]+$/.test(token))
     throw Error('Вставьте только токен без кавычек, пробелов и названия.')
 
-  const publicToken =
-    String(data.get('publicToken') ?? '')
-      .trim()
-      .replace(/^Bearer\s+/i, '') || current.publicToken || ''
-  if (publicToken && !/^[a-zA-Z0-9_]+$/.test(publicToken))
-    throw Error('Публичный токен содержит недопустимые символы.')
-
+  const portalKey = changed || token !== current.token ? '' : current.portalKey
   return {
     ...current,
     github,
     token,
-    publicToken,
+    portalKey,
     automatic: data.has('automatic'),
     lastRemote: changed ? '' : current.lastRemote,
     lastDay: current.lastDay || day(),

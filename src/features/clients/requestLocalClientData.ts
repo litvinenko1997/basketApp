@@ -1,7 +1,8 @@
+import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 
 export async function requestLocalClientData(database: unknown) {
-  const response = await fetch('/api/client-data', {
+  const response = await portalFetch(true, '/api/client-data', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(database),
