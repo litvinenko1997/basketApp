@@ -34,7 +34,13 @@ test('GitHub · проверка введённого ключа, ошибки �
       : route.fulfill({ json: { sha: 'revision' } })
   })
   await page.route('https://*.workers.dev/**', (route) =>
-    route.fulfill({ json: { github: true, bytes: 0, users: [], requests: [], deletedIds: [] } }),
+    route.fulfill({
+      json: route.request().url().endsWith('/users')
+        ? { users: [] }
+        : route.request().url().endsWith('/storage')
+          ? { github: true, bytes: 0 }
+          : { requests: [] },
+    }),
   )
   await page.routeWebSocket('wss://*.workers.dev/**', (socket) =>
     socket.onMessage(() => socket.send('ready')),

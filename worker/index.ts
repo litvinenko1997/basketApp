@@ -1,4 +1,4 @@
-import {Push} from './push'
+import { Push } from './push'
 import { GitHubStore, Conflict, GithubFailure } from './github'
 import { seal, unseal } from './vault'
 import { Buffer } from 'node:buffer'
@@ -16,7 +16,7 @@ type Env = {
   LOGIN_LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> }
 }
 export interface Storage {
- setAlarm?(time:number):Promise<void>
+  setAlarm?(time: number): Promise<void>
   sql: {
     databaseSize: number
     exec(sql: string, ...args: (string | number)[]): Iterable<Record<string, string>>
@@ -35,15 +35,15 @@ interface Context {
   getWebSockets(): Socket[]
 }
 export class Portal {
-  private push:Push
-private storage: Storage
+  private push: Push
+  private storage: Storage
   private pending = Promise.resolve()
   constructor(
     private ctx: Context,
     private env: Env,
   ) {
     this.storage = ctx.storage
-this.push=new Push(this.storage,env.PORTAL_VAULT_KEY,env.ORIGIN)
+    this.push = new Push(this.storage, env.PORTAL_VAULT_KEY, env.ORIGIN)
     ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS files (name TEXT, part INTEGER, data TEXT, PRIMARY KEY(name,part))',
     )
@@ -102,21 +102,30 @@ this.push=new Push(this.storage,env.PORTAL_VAULT_KEY,env.ORIGIN)
     this.remote = git
     return Response.json({ github: true })
   }
-  async alarm(){
-await this.push.alarm(async()=>{
-const git=await this.store(),view=await git?.open()
-const raw=git&&view?await git.read(view,'client-order-requests.json'):Array.from(this.storage.sql.exec("SELECT data FROM files WHERE name='client-order-requests.json' ORDER BY part"),r=>r.data).join('')
-const placed=new Map<string,Set<string>>()
-for(const item of JSON.parse(raw||'{"requests":[]}').requests){
-if(typeof item.clientId!=='string'||typeof item.deliveryDate!=='string')continue
-const dates=placed.get(item.clientId)||new Set<string>()
-dates.add(item.deliveryDate)
-placed.set(item.clientId,dates)
-}
-return placed
-})
-}
-private upgrade() {
+  async alarm() {
+    await this.push.alarm(async () => {
+      const git = await this.store(),
+        view = await git?.open()
+      const raw =
+        git && view
+          ? await git.read(view, 'client-order-requests.json')
+          : Array.from(
+              this.storage.sql.exec(
+                "SELECT data FROM files WHERE name='client-order-requests.json' ORDER BY part",
+              ),
+              (r) => r.data,
+            ).join('')
+      const placed = new Map<string, Set<string>>()
+      for (const item of JSON.parse(raw || '{"requests":[]}').requests) {
+        if (typeof item.clientId !== 'string' || typeof item.deliveryDate !== 'string') continue
+        const dates = placed.get(item.clientId) || new Set<string>()
+        dates.add(item.deliveryDate)
+        placed.set(item.clientId, dates)
+      }
+      return placed
+    })
+  }
+  private upgrade() {
     const pair = new WebSocketPair()
     this.ctx.acceptWebSocket(pair[1])
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit)
@@ -166,10 +175,10 @@ private upgrade() {
   webSocketClose(socket: Socket) {
     socket.close(1000)
   }
-  private broadcast(req: Request, body: Buffer) {
+  private broadcast(req: Request, body: Buffer, returnOwner?: string) {
     const path = new URL(req.url).pathname
     const input = body.length ? JSON.parse(body.toString()) : {}
-    const clientId = input.clientId ?? input.expected?.clientId
+    const clientId = returnOwner ?? input.clientId ?? input.expected?.clientId
     const inbox =
       path === '/api/client-orders' && input.clientId
         ? 'orders'
@@ -218,8 +227,9 @@ private upgrade() {
   private async handle(req: Request, body: Buffer) {
     const { sql } = this.storage
     const path = new URL(req.url).pathname
-    if(path==='/api/push' && req.headers.get('X-Admin')==='1')return this.push.register(req.method,'admin',body.length?JSON.parse(body.toString()):{})
-if (path === '/api/storage') {
+    if (path === '/api/push' && req.headers.get('X-Admin') === '1')
+      return this.push.register(req.method, 'admin', body.length ? JSON.parse(body.toString()) : {})
+    if (path === '/api/storage') {
       if (req.method === 'PUT') {
         try {
           const result = await this.configure(body)
@@ -257,13 +267,29 @@ if (path === '/api/storage') {
             (row) => row.data,
           ).join('')
     const raw = async (key: string) => (writes.has(key) ? writes.get(key) : source(key))
-    if(path==='/api/push'){
-const clientId=req.headers.get('X-Client-Id'),session=req.headers.get('Authorization')
-const users=JSON.parse(await source('users.json')).users
-if(!clientId||!session||!users.some((u:{role:string,clientId:string,sessionId:string})=>u.role==='user'&&u.clientId===decodeURIComponent(clientId)&&u.sessionId&&session==='Bearer '+u.sessionId))return Response.json({error:'Требуется вход'},{status:403})
-return this.push.register(req.method,'user:'+decodeURIComponent(clientId),body.length?JSON.parse(body.toString()):{})
-}
-const nonce = req.headers.get('Idempotency-Key')
+    if (path === '/api/push') {
+      const clientId = req.headers.get('X-Client-Id'),
+        session = req.headers.get('Authorization')
+      const users = JSON.parse(await source('users.json')).users
+      if (
+        !clientId ||
+        !session ||
+        !users.some(
+          (u: { role: string; clientId: string; sessionId: string }) =>
+            u.role === 'user' &&
+            u.clientId === decodeURIComponent(clientId) &&
+            u.sessionId &&
+            session === 'Bearer ' + u.sessionId,
+        )
+      )
+        return Response.json({ error: 'Требуется вход' }, { status: 403 })
+      return this.push.register(
+        req.method,
+        'user:' + decodeURIComponent(clientId),
+        body.length ? JSON.parse(body.toString()) : {},
+      )
+    }
+    const nonce = req.headers.get('Idempotency-Key')
     let receipt = ''
     if (
       nonce &&
@@ -286,9 +312,19 @@ const nonce = req.headers.get('Idempotency-Key')
           return new Response(previous.result)
       }
     }
+    let returnOwner: string | undefined
     const service = portalService({
       async readFile(key) {
         const value = await raw(key)
+        if (
+          value &&
+          key === 'client-return-requests.json' &&
+          path === '/api/client-returns' &&
+          (req.method === 'PATCH' || req.method === 'DELETE')
+        ) {
+          const { id } = JSON.parse(body.toString())
+          returnOwner = JSON.parse(value).requests.find((r: { id: string }) => r.id === id)?.clientId
+        }
         if (!value) throw Object.assign(Error(), { code: 'ENOENT' })
         if (key.startsWith('client-accounts/')) {
           const client = JSON.parse(value)
@@ -356,14 +392,15 @@ const nonce = req.headers.get('Idempotency-Key')
         for (const type of ['orders', 'returns'])
           writes.set('receipt/api/client-' + type + '/' + id, null)
       }
-      let previous='',current=''
-const oldCatalogs = new Set<string>()
+      let previous = '',
+        current = ''
+      const oldCatalogs = new Set<string>()
       for (const [key, text] of writes) {
         if (!key.startsWith('client-accounts/')) continue
         const old = await source(key)
-        previous=old||''
-current=text||''
-const prev = old && JSON.parse(old).catalogFile
+        previous = old || ''
+        current = text || ''
+        const prev = old && JSON.parse(old).catalogFile
         const next = text && JSON.parse(text).catalogFile
         if (prev === next) continue
         if (prev) {
@@ -388,9 +425,18 @@ const prev = old && JSON.parse(old).catalogFile
             }
           }
         })
-    if(body.length)await this.push.changed(path,req.method,JSON.parse(body.toString()),previous,current).catch(()=>console.warn('Push queue unavailable'))
+      if (body.length)
+        await this.push
+          .changed(
+            path,
+            req.method,
+            returnOwner ? { clientId: returnOwner } : JSON.parse(body.toString()),
+            previous,
+            current,
+          )
+          .catch(() => console.warn('Push queue unavailable'))
     }
-    if (writes.size && output.statusCode < 300) this.broadcast(req, body)
+    if (writes.size && output.statusCode < 300) this.broadcast(req, body, returnOwner)
     return new Response(result, { status: output.statusCode })
   }
 }
@@ -414,7 +460,9 @@ async function route(req: Request, env: Env) {
   if (
     !admin &&
     ![
-      'GET /api/push','POST /api/push','DELETE /api/push',
+      'GET /api/push',
+      'POST /api/push',
+      'DELETE /api/push',
       'POST /api/login',
       'GET /api/client-data',
       'GET /api/client-session',
@@ -427,7 +475,7 @@ async function route(req: Request, env: Env) {
     return fail(403, 'Проверьте ключ администратора')
   if (!/^\/api\/(push|login|users|storage|publish|client-(orders|returns|session|data))$/.test(path))
     return fail(404, 'Нет такого метода')
-  if (!admin && path!=='/api/push' && method === 'GET') {
+  if (!admin && path !== '/api/push' && method === 'GET') {
     if (!auth?.startsWith('Bearer ') || !req.headers.get('X-Client-Id'))
       return fail(401, 'Требуется вход')
     url.searchParams.set('clientId', decodeURIComponent(req.headers.get('X-Client-Id')!))
@@ -443,7 +491,8 @@ async function route(req: Request, env: Env) {
   const body = Buffer.from(await req.arrayBuffer())
   if (body.length > limit) return fail(413, 'Слишком большой запрос')
   if (
-    !admin && path!=='/api/push' &&
+    !admin &&
+    path !== '/api/push' &&
     method === 'DELETE' &&
     !ClientOrderDeleteSubmission.safeParse(JSON.parse(body.toString())).success
   )
@@ -451,7 +500,12 @@ async function route(req: Request, env: Env) {
   return env.PORTAL.get(env.PORTAL.idFromName('main')).fetch(
     new Request(url, {
       method,
-      headers: { 'X-Admin':admin?'1':'0','X-Client-Id':req.headers.get('X-Client-Id')||'',Authorization:admin?'':auth||'', 'Idempotency-Key': req.headers.get('Idempotency-Key') ?? '' },
+      headers: {
+        'X-Admin': admin ? '1' : '0',
+        'X-Client-Id': req.headers.get('X-Client-Id') || '',
+        Authorization: admin ? '' : auth || '',
+        'Idempotency-Key': req.headers.get('Idempotency-Key') ?? '',
+      },
       body: method === 'GET' ? undefined : body,
     }),
   )
@@ -462,7 +516,7 @@ export default {
     const headers = {
       'Access-Control-Allow-Origin': env.ORIGIN,
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Id, Idempotency-Key',
-      'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, PATCH, DELETE, OPTIONS',
       'Cache-Control': 'no-store',
       'Content-Type': 'application/json; charset=utf-8',
     }

@@ -1,3 +1,4 @@
+import { PushSettings } from '@/features/clients/PushSettings'
 import { overdueDelivery } from '@/entities/orders/overdueDelivery'
 import { useContactReminder } from '@/features/clients/useContactReminder'
 import { useEffect, useState } from 'react'
@@ -50,8 +51,7 @@ export function Shell() {
   const [route, query = ''] = hash.replace(/^#\/?/, '').split('?')
   const [section, id, param, pathDelivery] = route.split('/')
   const delivery = pathDelivery || new URLSearchParams(query).get('date') || undefined
-  const routeKey =
-    section === 'clients' && id && id !== 'new' && id !== 'edit' ? 'client:' + id : hash
+  const routeKey = section === 'clients' && id && id !== 'new' && id !== 'edit' ? 'client:' + id : hash
   const active = navigation.find((n) => n.key === section) ?? navigation[0]
   const title = id
     ? ((
@@ -71,8 +71,7 @@ export function Shell() {
   const count = orders.filter(
     (o) =>
       (o.date === today && isOpen(o)) ||
-      (o.status === 'Черновик' &&
-        o.comment === 'Заявка отправлена клиентом через личный кабинет'),
+      (o.status === 'Черновик' && o.comment === 'Заявка отправлена клиентом через личный кабинет'),
   ).length
   const badge =
     visitQueue(clients, orders, today).length ||
@@ -178,6 +177,7 @@ export function Shell() {
           </div>
         </header>
         <div className="content">
+          <PushSettings profile={active.key === 'profile'} ready={!!device?.portalKey && online} />
           <Router key={routeKey} section={active.key} id={id} param={param} delivery={delivery} />
         </div>
       </main>

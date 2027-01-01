@@ -1,3 +1,4 @@
+import {PushSettings} from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
 import {
@@ -233,9 +234,8 @@ export function ClientPortal() {
   const deliveryDaysKey = deliveryDays?.join(',') ?? ''
   const [deliveryDate, setDeliveryDate] = useState(() => orderDeliveryDate(new Date(), deliveryDays))
   useEffect(() => {
-    const updateDate = () => setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays))
-    updateDate()
-    const timer = setInterval(updateDate, 15000)
+    setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays))
+const timer=setInterval(()=>setDeliveryDate(orderDeliveryDate(new Date(),deliveryDays)),15000)
     return () => clearInterval(timer)
   }, [deliveryDaysKey])
   const availableProducts = catalogProducts.filter(
@@ -465,7 +465,7 @@ export function ClientPortal() {
             />
           </div>
         </header>
-        <div className="content clientContent">
+        <div className="content clientContent"><PushSettings profile={section==='profile'} ready={accessVerified}/>
           {history && !accessVerified && (
             <p role="status">Локальная копия. {error || 'Проверяем соединение…'}</p>
           )}
@@ -1214,7 +1214,7 @@ export function ClientPortal() {
                 </li>
               ))}
             </ul>
-            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>{!editingRequestId && <small>До 18:00 мск — на завтра, с 18:00 — на послезавтра.</small>}
+            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>{!editingRequestId && <small>С 18:00 мск — не раньше послезавтра. Учитываем график доставки.</small>}
             {history?.client && (
               <label>
                 Адрес доставки
