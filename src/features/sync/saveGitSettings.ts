@@ -7,9 +7,4 @@ export async function saveGitSettings(form: HTMLFormElement) {
     await getDevice(),
   )
   await updateDevice({ github, token, portalKey, automatic, lastRemote, lastDay })
-  // Очищаем поля токенов после сохранения
-  for (const name of ['token']) {
-    const field = form.elements.namedItem(name)
-    if (field instanceof HTMLInputElement) field.value = ''
-  }
 }

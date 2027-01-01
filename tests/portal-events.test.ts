@@ -52,3 +52,43 @@ test('Нет фонового опроса. Новое событие во вр�
   event('orders')
   expect(load).toHaveBeenCalledTimes(3)
 })
+
+test('Короткий обрыв проходит тихо, длительный вызывает одно предупреждение и сообщение о восстановлении', async () => {
+  vi.useFakeTimers()
+  const browser = new EventTarget()
+  vi.stubGlobal('window', browser)
+  vi.stubGlobal('document', browser)
+  vi.stubGlobal('navigator', { onLine: true })
+  const messages: { message: string; error: boolean }[] = []
+  browser.addEventListener('basket:notice', (e) => messages.push((e as CustomEvent).detail))
+  let socket!: WebSocket
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        socket = this as unknown as WebSocket
+      }
+      close = vi.fn()
+    },
+  )
+  const ready = () => socket.onmessage?.(new MessageEvent('message', { data: 'ready' }))
+  const disconnect = () => socket.onclose?.({ code: 1006 } as CloseEvent)
+  const stop = portalEvents({ key: 'test' }, async () => {})
+  ready()
+  disconnect()
+  await vi.advanceTimersByTimeAsync(1500)
+  ready()
+  await vi.advanceTimersByTimeAsync(12000)
+  expect(messages).toEqual([])
+  disconnect()
+  await vi.advanceTimersByTimeAsync(1500)
+  disconnect()
+  await vi.advanceTimersByTimeAsync(8500)
+  expect(messages.map((m) => m.error)).toEqual([true])
+  ready()
+  expect(messages.map((m) => m.error)).toEqual([true, false])
+  disconnect()
+  stop()
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(messages).toHaveLength(2)
+})

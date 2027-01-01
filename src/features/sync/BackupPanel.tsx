@@ -30,12 +30,15 @@ import { useEffect } from 'react'
 export function BackupPanel() {
   const device = useLiveQuery(getDevice, []),
     { syncLogs } = useData()
-  const [dirty, change] = useState(false)
+  const [settingsChanged, change] = useState(false)
+  const [replaceToken, setReplaceToken] = useState(false)
+  const dirty = settingsChanged || replaceToken
   const [feedback, report] = useState<{ message: string; error?: boolean }>()
   const [preview, set] = useState<Preview>()
   const restore = useLiveQuery(() => db.settings.get('restore-point'), [])
   useEffect(() => {
     change(false)
+    setReplaceToken(false)
   }, [
     device?.github.owner,
     device?.github.repo,
@@ -65,8 +68,13 @@ export function BackupPanel() {
           key={JSON.stringify(device.github) + device.automatic + !!device.token + !!device.portalKey}
           className="stack"
           autoComplete="off"
-          onChange={() => {
-            change(true)
+          onChange={(event) => {
+            if (!(
+              event.target instanceof HTMLInputElement &&
+              event.target.name === 'token' &&
+              device.token
+            ))
+              change(true)
             report(undefined)
           }}
           onSubmit={(e) => {
@@ -83,6 +91,7 @@ export function BackupPanel() {
                   })
                 } else {
                   await saveGitSettings(f)
+                  setReplaceToken(false)
                   change(false)
                   report({ message: 'Настройки GitHub сохранены на этом устройстве.' })
                 }
@@ -99,27 +108,53 @@ export function BackupPanel() {
                 <input required name={k} defaultValue={device.github[k]} />
               </label>
             ))}
-            <label className="wide">
-              Fine-grained PAT для резервных копий и заявок
-              <input
-                spellCheck={false}
-                autoCapitalize="none"
-                type="password"
-                autoComplete="off"
-                name="token"
-                placeholder={
-                  device.token
-                    ? 'Сохранён локально. Оставьте пустым, чтобы не менять'
-                    : 'Вставьте токен доступа'
-                }
-              />
-            </label>
+            <div className="wide stack">
+              <label htmlFor="github-token">Fine-grained PAT для резервных копий и заявок</label>
+              <div className="row">
+                {device.token && !replaceToken ? (
+                  <input
+                    id="github-token"
+                    key="saved"
+                    readOnly
+                    value="••••••••••••••••"
+                    aria-description="Токен сохранён на устройстве"
+                  />
+                ) : (
+                  <input
+                    id="github-token"
+                    key="entry"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    type="password"
+                    autoComplete="new-password"
+                    name="token"
+                    autoFocus={replaceToken}
+                    required={replaceToken}
+                    placeholder={replaceToken ? 'Введите новый PAT' : 'Вставьте токен доступа'}
+                  />
+                )}
+                {device.token && (
+                  <button
+                    type="button"
+                    className="tint"
+                    onClick={() => {
+                      setReplaceToken(!replaceToken)
+                      report(undefined)
+                    }}
+                  >
+                    {replaceToken ? 'Отмена' : 'Заменить'}
+                  </button>
+                )}
+              </div>
+            </div>
             <p className="wide">
               {device.portalKey
                 ? 'Сервис заявок подключён. Статусы обновляются автоматически.'
                 : 'Для приёма заявок сохраните токен приватной базы basketBaza.'}
             </p>
-            {device.portalKey && !import.meta.env.DEV && <PortalStorage savedToken={dirty ? '' : device.token} />}
+            {device.portalKey && !import.meta.env.DEV && (
+              <PortalStorage savedToken={dirty ? '' : device.token} />
+            )}
           </div>
           <label className="check">
             <input name="automatic" type="checkbox" defaultChecked={device.automatic} />
@@ -165,14 +200,14 @@ export function BackupPanel() {
         <div className="row backupActions">
           <button
             className="primary"
-            disabled={!device.token}
+            disabled={!device.token || dirty}
             onClick={() => void task(() => uploadBackup(), 'Бэкап отправлен в GitHub')}
           >
             <CloudUpload />
             Выгрузить
           </button>
           <button
-            disabled={!device.token}
+            disabled={!device.token || dirty}
             onClick={() => void task(async () => set(await downloadBackup()))}
           >
             <CloudDownload />

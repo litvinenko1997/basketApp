@@ -13,6 +13,8 @@ export function portalEvents(
     delay = 1500
   let timer: ReturnType<typeof setTimeout>
   let timeout: ReturnType<typeof setTimeout>
+  let warning: ReturnType<typeof setTimeout> | undefined
+  let warned = false
   const abort = new AbortController()
   const events = {
     update: async () => {
@@ -39,6 +41,10 @@ export function portalEvents(
         if (stopped) return
         if (data === 'ready') {
           clearTimeout(timeout)
+          clearTimeout(warning)
+          warning = undefined
+          if (warned) notify('Связь с сервисом заявок восстановлена.')
+          warned = false
           delay = 1500
         }
         if ('key' in auth && (data === 'ready' || data === 'returns'))
@@ -50,6 +56,7 @@ export function portalEvents(
         socket = undefined
         if (stopped) return
         if (code === 4003) {
+          clearTimeout(warning)
           stopped = true
           if ('clientId' in auth) signOut()
           else notify('Проверьте доступ к сервису заявок в профиле', true)
@@ -57,7 +64,10 @@ export function portalEvents(
         }
         if (delay === 1500) {
           void events.update()
-          notify('Связь с сервисом заявок прервалась. Восстанавливаем подключение.', true)
+          warning = setTimeout(() => {
+            warned = true
+            notify('Связь с сервисом заявок прервалась. Восстанавливаем подключение.', true)
+          }, 10000)
         }
         timer = setTimeout(events.connect, delay)
         delay = Math.min(120000, delay * 2)
@@ -81,6 +91,7 @@ export function portalEvents(
     abort.abort()
     clearTimeout(timer)
     clearTimeout(timeout)
+    clearTimeout(warning)
     socket?.close()
   }
 }
