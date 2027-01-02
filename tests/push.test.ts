@@ -97,10 +97,22 @@ test('шифрование push, выбор получателей, напоми
   expect(sent.splice(0)).toEqual(['user:b'])
   await tick()
   expect(sent).toHaveLength(0)
-  await push.changed('/api/client-orders', 'POST', { clientId: 'a' }, '', '')
+  await push.changed('/api/client-orders', 'POST', { clientId: 'a' }, '', '', {
+    account: { clientId: 'a', client: { name: 'Пекарня' }, orders: [] },
+    request: { id: 'abcdef-123', deliveryDate: '2027-01-03', items: [{}] },
+  })
+  const queued = () =>
+    db
+      .prepare('SELECT body FROM jobs ORDER BY id')
+      .all()
+      .map((row) => row.body)
+  expect(queued()).toEqual([
+    'Новая заявка № З-ABCDEF\nПекарня\nДоставка 03.01.2027 · Позиций · 1',
+    'Заявка отправлена № З-ABCDEF\nДоставка 03.01.2027 · Позиций · 1',
+  ])
   await tick()
   expect(sent.splice(0).sort()).toEqual(['admin', 'user:a'])
-  const old = { orders: [{ id: '1', date: '2027-01-02', status: 'Черновик' }] }
+  const old = { orders: [{ id: '1', number: 'З-124', date: '2027-01-02', status: 'Черновик' }] }
   await push.changed(
     '/api/client-data',
     'PUT',
@@ -108,9 +120,17 @@ test('шифрование push, выбор получателей, напоми
     JSON.stringify(old),
     JSON.stringify({ orders: [{ ...old.orders[0], status: 'Подтверждён' }] }),
   )
+  expect(queued()[0]).toContain('Заказ № З-124 · Подтверждён')
   await tick()
   expect(sent.splice(0).sort()).toEqual(['admin', 'user:a'])
-  await push.changed('/api/client-returns', 'PATCH', { clientId: 'b' }, '', '')
+  await push.changed(
+    '/api/client-returns',
+    'PATCH',
+    { clientId: 'b', reason: 'Истёк срок возврата' },
+    '',
+    '',
+  )
+  expect(queued()[0]).toContain('Возврат отклонён\nПричина отказа · Истёк срок возврата')
   retry = true
   await tick()
   expect(sent.length).toBe(1)

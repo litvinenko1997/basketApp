@@ -322,6 +322,11 @@ export class Portal {
     let oldQueue: string | undefined
     let seriesFile: string | undefined
     let returnOwner: string | undefined
+    let returnRequest:
+      { clientId: string; orderId: string; resolution: string; reason: string } | undefined
+    let account:
+      | { clientId: string; client?: { name: string }; orders: Array<{ id: string; number: string }> }
+      | undefined
     const service = portalService({
       async readFile(key) {
         const value = await raw(key)
@@ -335,11 +340,13 @@ export class Portal {
           (req.method === 'PATCH' || req.method === 'DELETE')
         ) {
           const { id } = JSON.parse(body.toString())
-          returnOwner = JSON.parse(value).requests.find((r: { id: string }) => r.id === id)?.clientId
+          returnRequest = JSON.parse(value).requests.find((r: { id: string }) => r.id === id)
+          returnOwner = returnRequest?.clientId
         }
         if (!value) throw Object.assign(Error(), { code: 'ENOENT' })
         if (key.startsWith('client-accounts/')) {
           const client = JSON.parse(value)
+          account = client
           if (client.catalogFile) {
             const catalog = await raw(client.catalogFile)
             if (!catalog) throw Error('Missing catalog')
@@ -448,9 +455,17 @@ export class Portal {
           .changed(
             path,
             req.method,
-            returnOwner ? { clientId: returnOwner } : JSON.parse(body.toString()),
+            { ...JSON.parse(body.toString()), ...(returnOwner ? { clientId: returnOwner } : {}) },
             previous,
             current,
+            {
+              account,
+              request:
+                returnRequest ??
+                (path === '/api/client-orders' || path === '/api/client-returns'
+                  ? JSON.parse(result || '{}').request
+                  : undefined),
+            },
           )
           .catch(() => console.warn('Push queue unavailable'))
     }
@@ -467,12 +482,13 @@ export class Portal {
       const expanded = writes.get('client-order-requests.json')
       if (expanding && oldQueue && expanded) {
         const previous = new Set(JSON.parse(oldQueue).requests.map((r: { id: string }) => r.id))
-        const owners = new Set<string>()
-        for (const r of JSON.parse(expanded).requests) if (!previous.has(r.id)) owners.add(r.clientId)
-        for (const clientId of owners) {
+        const owners = new Map<string, { id: string; deliveryDate: string }>()
+        for (const r of JSON.parse(expanded).requests)
+          if (!previous.has(r.id) && !owners.has(r.clientId)) owners.set(r.clientId, r)
+        for (const [clientId, request] of owners) {
           this.broadcast(req, Buffer.from(JSON.stringify({ clientId })))
           await this.push
-            .changed(path, 'POST', { clientId }, '', '')
+            .changed(path, 'POST', { clientId }, '', '', { request })
             .catch(() => console.warn('Series push unavailable'))
         }
       }

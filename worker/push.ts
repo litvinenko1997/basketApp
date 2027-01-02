@@ -1,3 +1,4 @@
+import { money } from '../src/shared/lib/money'
 import { balance } from '../src/entities/orders/balance'
 import { shipmentDay } from '../src/entities/orders/shipmentDay'
 import { dueDate } from '../src/entities/orders/dueDate'
@@ -129,7 +130,28 @@ export class Push {
       endpoint,
     )
   }
-  async changed(path: string, method: string, input: Record<string, string>, old: string, next: string) {
+  async changed(
+    path: string,
+    method: string,
+    input: Record<string, string>,
+    old: string,
+    next: string,
+    context: {
+      account?: {
+        clientId: string
+        client?: { name: string }
+        orders: Array<{ id: string; number: string }>
+      }
+      request?: {
+        id?: string
+        orderId?: string
+        deliveryDate?: string
+        resolution?: string
+        reason?: string
+        items?: unknown[]
+      }
+    } = {},
+  ) {
     const id = input.clientId
     if (!id || typeof id !== 'string') return
     const owner = 'user:' + id
@@ -141,66 +163,104 @@ export class Push {
         'deliveryDays:' + id,
         'due:' + id,
       )
+      this.run('DELETE FROM push_config WHERE k=?', 'debtInfo:' + id)
       return
     }
     if (path !== '/api/client-data' && !this.run('SELECT 1 FROM devices LIMIT 1').length) return
+    const account = context.account?.clientId === id ? context.account : undefined
+    const name = account?.client?.name
+    const request = context.request
+    const orderId = request?.orderId ?? input.orderId
+    const number = account?.orders?.find((o) => o.id === orderId)?.number
+    const reference = number ? ' № ' + number : ''
+    const message = (title: string, ...details: (string | undefined)[]) =>
+      [title, ...details].filter(Boolean).join('\n')
     if (path === '/api/discussion') {
       const toAdmin = input.answer ? input.kind === 'replace' : input.kind === 'change'
+      const title = input.answer
+        ? (input.kind === 'replace' ? 'Замена' : 'Правка') +
+          (input.answer === 'yes' ? ' согласована' : ' отклонена')
+        : input.kind === 'near'
+          ? 'Доставка приближается'
+          : toAdmin
+            ? 'Клиент просит изменить заказ'
+            : 'Предложена замена товара'
       this.enqueue(
         toAdmin ? admin : owner,
-        input.answer
-          ? input.answer === 'yes'
-            ? 'Изменение согласовано'
-            : 'Изменение отклонено'
-          : input.kind === 'near'
-            ? 'Доставка приближается. Подготовьтесь к получению заказа.'
-            : toAdmin
-              ? 'Клиент запросил изменение заявки'
-              : 'Предложена замена товара',
+        message(title + reference, toAdmin ? name : undefined, input.text),
         toAdmin ? '#/orders/' + encodeURIComponent(input.orderId) : '#/orders',
       )
     }
     if (path === '/api/client-orders' || path === '/api/client-returns') {
       const ret = path.endsWith('returns')
-      const decision =
-        ret && (method === 'PATCH' || method === 'DELETE')
-          ? method === 'PATCH'
-            ? 'Заявка на возврат отклонена'
-            : 'Заявка на возврат принята'
+      const decision = ret && (method === 'PATCH' || method === 'DELETE')
+      const requestId = request?.id ?? input.requestId
+      const suffix = ret
+        ? reference
+          ? ' по накладной' + reference
           : ''
-      const text = decision
-        ? decision
+        : requestId
+          ? ' № З-' + requestId.slice(0, 6).toUpperCase()
+          : ''
+      const title = decision
+        ? method === 'PATCH'
+          ? 'Возврат отклонён'
+          : 'Возврат принят'
         : ret
           ? 'Новая заявка на возврат'
           : method === 'POST'
-            ? 'Новая заявка на заказ'
+            ? 'Новая заявка'
             : method === 'PUT'
               ? 'Клиент изменил заявку'
               : 'Клиент удалил заявку'
-      this.enqueue(admin, text, ret ? '#/returns' : '#/orders')
-      this.enqueue(
-        owner,
-        decision
-          ? decision
-          : ret
-            ? 'Заявка на возврат отправлена'
-            : method === 'POST'
-              ? 'Заявка отправлена администратору'
-              : method === 'PUT'
-                ? 'Изменения заявки сохранены'
-                : 'Заявка удалена',
-        ret ? '#/returns' : '#/orders',
-      )
+      const clientTitle = decision
+        ? title
+        : ret
+          ? 'Запрос на возврат отправлен'
+          : method === 'POST'
+            ? 'Заявка отправлена'
+            : method === 'PUT'
+              ? 'Заявка изменена'
+              : 'Заявка удалена'
+      const details = ret
+        ? [
+            request?.resolution,
+            method === 'PATCH' && input.reason ? 'Причина отказа · ' + input.reason : request?.reason,
+            request?.items?.length ? 'Позиций · ' + request.items.length : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : [
+            request?.deliveryDate
+              ? 'Доставка ' + request.deliveryDate.split('-').reverse().join('.')
+              : undefined,
+            request?.items?.length ? 'Позиций · ' + request.items.length : undefined,
+            input.scope === 'following' ? 'Включая следующие заявки серии' : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+      const route = ret ? '#/returns' : '#/orders'
+      this.enqueue(admin, message(title + suffix, name, details), route)
+      this.enqueue(owner, message(clientTitle + suffix, details), route)
     }
     if (next && path === '/api/client-data') {
       const before: Order[] = old ? JSON.parse(old).orders : []
-      const database = JSON.parse(next) as { deliveryDays?: unknown; orders: Order[] }
+      const database = JSON.parse(next) as {
+        client?: { name: string }
+        deliveryDays?: unknown
+        orders: Order[]
+      }
       const orders = database.orders
       const debts = orders
         .filter((o) => o.date && Number.isFinite(o.days) && shipmentDay(o) && balance(o) > 0)
-        .map((o) => dueDate(o))
-        .sort()
-      this.set('due:' + id, debts[0] ?? '')
+        .sort((a, b) => dueDate(a).localeCompare(dueDate(b)))
+      this.set('due:' + id, debts.length ? dueDate(debts[0]) : '')
+      this.set(
+        'debtInfo:' + id,
+        debts.length
+          ? 'Заказ № ' + debts[0].number + ' · осталось оплатить ' + money(balance(debts[0]))
+          : '',
+      )
       const deliveryDays = DeliveryDays.safeParse(database.deliveryDays)
       this.set(
         'deliveryDays:' + id,
@@ -229,21 +289,41 @@ export class Push {
           formerReturns.get(r.id) !== 'delivered'
         ) {
           this.enqueue(owner, 'Возврат № ' + r.number + ' доставлен', '#/returns')
-          this.enqueue(admin, 'Возврат № ' + r.number + ' доставлен', '#/returns')
+          this.enqueue(
+            admin,
+            message('Возврат № ' + r.number + ' доставлен', database.client?.name),
+            '#/returns',
+          )
         }
       for (const o of orders) {
         const p = prev.get(o.id)
+        const label = 'Заказ № ' + o.number
         if (o.invoiceDeleted && !p?.invoiceDeleted && p) changes.push('Удалена накладная № ' + o.number)
-        else if (p && p.status === o.status && p.paid !== o.paid)
-          changes.push('Заказ № ' + o.number + ' · оплата обновлена')
+        else if (p?.invoiceDeleted && !o.invoiceDeleted)
+          changes.push('Восстановлена накладная № ' + o.number)
         else if ((p && p.status !== o.status) || (!p && o.status !== 'Черновик' && !!old))
-          changes.push('Заказ № ' + o.number + ' · ' + o.status)
+          changes.push(
+            message(
+              label + ' · ' + o.status,
+              o.status === 'Отменён'
+                ? o.cancellationReason
+                : 'Доставка ' + o.date.split('-').reverse().join('.'),
+              o.paid ? 'Оплачено ' + money(o.paid) : undefined,
+            ),
+          )
+        else if (p && p.paid !== o.paid) changes.push(label + ' · оплачено ' + money(o.paid))
+        else if (p && p.date !== o.date)
+          changes.push(label + ' · доставка перенесена на ' + o.date.split('-').reverse().join('.'))
       }
-      if (before.some((o) => !orders.some((n) => n.id === o.id))) changes.push('Заказ удалён')
+      const ids = new Set(orders.map((o) => o.id))
+      for (const o of before) if (!ids.has(o.id)) changes.push('Удалён заказ № ' + o.number)
       if (changes.length) {
-        const msg = changes.length > 3 ? 'Обновлено заказов · ' + changes.length : changes.join('\n')
+        const msg =
+          changes.slice(0, 3).join('\n') +
+          (changes.length > 3 ? '\nЕщё изменений · ' + (changes.length - 3) : '')
         this.enqueue(owner, msg, '#/orders')
-        this.enqueue(admin, msg, '#/orders')
+        const [title, ...lines] = msg.split('\n')
+        this.enqueue(admin, message(title, database.client?.name, ...lines), '#/orders')
       }
     }
     await this.schedule()
@@ -300,7 +380,11 @@ export class Push {
         const clientId = owner.slice(5)
         const deadline = this.get('due:' + clientId)
         if (deadline && deadline <= date)
-          this.enqueue(owner, 'Есть неоплаченная поставка. Проверьте сумму в заявках.', '#/orders')
+          this.enqueue(
+            owner,
+            this.get('debtInfo:' + clientId) || 'Наступил срок оплаты поставки',
+            '#/orders',
+          )
         const savedDays = DeliveryDays.safeParse(
           JSON.parse(this.get('deliveryDays:' + clientId) || 'null'),
         )
@@ -314,7 +398,7 @@ export class Push {
         if (!hasOrder)
           this.enqueue(
             owner,
-            'Сделайте заказ сегодня до 18:00 мск для ближайшей даты доставки.',
+            'Сделайте заказ до 18:00 мск\nДоставка ' + target.split('-').reverse().join('.'),
             '#/catalog',
             Math.max(1, Math.floor((Date.parse(date + 'T18:00:00+03:00') - now) / 1000)),
           )

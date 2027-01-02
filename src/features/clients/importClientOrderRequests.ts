@@ -108,7 +108,12 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
         true,
       )
       await acknowledgeClientOrder(request.id, request)
-      notify(previous ? 'Заявка клиента обновлена' : 'Новая заявка клиента добавлена в раздел «Заявки»')
+      notify(
+        (previous ? 'Изменена заявка № ' : 'Новая заявка № ') +
+          (previous?.number ?? 'З-' + request.id.slice(0, 6).toUpperCase()) +
+          ' · ' +
+          client.name,
+      )
       failedRequests.delete(request.id)
     } catch (error) {
       failed = true
