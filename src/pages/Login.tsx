@@ -10,7 +10,13 @@ import { Brand } from '@/shared/ui/Brand'
 export function Login() {
   const device = useLiveQuery(getDevice, [])
   const [login, setLogin] = useState('')
-  const setup = login === adminLogin && !device?.digest
+  const [mode, setMode] = useState('login')
+  const setup = login === adminLogin && (import.meta.env.DEV ? !device?.digest : mode !== 'login')
+  useEffect(() => {
+    const abort = new AbortController()
+    window.addEventListener('basket:setup', () => setMode('register'), { signal: abort.signal })
+    return () => abort.abort()
+  }, [])
   const [visible, toggle] = useState(false)
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -71,13 +77,14 @@ export function Login() {
                   onInput={(e) => {
                     e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
                     setLogin(e.currentTarget.value)
+                    setMode('login')
                   }}
                   placeholder="Введите логин"
                 />
               </div>
             </label>
             <label>
-              {setup ? 'Новый пароль на этом устройстве' : 'Пароль'}
+              {setup ? 'Новый пароль администратора' : 'Пароль'}
               <div className="inputIcon">
                 <LockKeyhole />
                 <input
@@ -114,9 +121,7 @@ export function Login() {
                     maxLength={128}
                   />
                 </label>
-                <small>
-                  От 8 до 128 символов без пробелов. Пароль действует только в этом браузере.
-                </small>
+                <small>От 8 до 128 символов без пробелов. Единый пароль для всех устройств.</small>
                 <label>
                   GitHub PAT для basketBaza
                   <input
@@ -127,15 +132,28 @@ export function Login() {
                     spellCheck={false}
                   />
                 </label>
-                <small>Подтвердите доступ к приватной базе. Токен проверяется напрямую в GitHub.</small>
+                <small>Подтвердите доступ к приватной базе. Сервис проверит PAT через GitHub.</small>
                 <label className="check">
                   <input name="rememberToken" type="checkbox" />
                   Сохранить PAT для копий и заявок на этом устройстве
                 </label>
               </>
             )}
+            {login === adminLogin && !import.meta.env.DEV && (
+              <>
+                <input type="hidden" name="mode" value={mode} />
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setMode(setup ? 'login' : 'reset')}
+                >
+                  {setup ? 'Вернуться ко входу' : 'Забыли пароль?'}
+                </button>
+              </>
+            )}
             <button className="primary big">
-              Войти <ArrowRight />
+              {setup ? (mode === 'reset' ? 'Сменить пароль' : 'Подтвердить доступ') : 'Войти'}{' '}
+              <ArrowRight />
             </button>
           </form>
         )}

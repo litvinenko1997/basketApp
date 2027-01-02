@@ -1,3 +1,6 @@
+import { getDevice } from '@/shared/db/getDevice'
+import { updateDevice } from '@/shared/db/updateDevice'
+import { portalFetch } from '@/features/clients/portalFetch'
 import { pushApi } from '@/features/clients/pushApi'
 export async function signOut(reason?: string) {
   if (localStorage.getItem('basket.push') && 'serviceWorker' in navigator) {
@@ -17,6 +20,21 @@ export async function signOut(reason?: string) {
         }
       })
       .catch(() => {})
+  }
+  if (localStorage.getItem('basket.session') === 'admin') {
+    const d = await getDevice()
+    if (d.adminSession) {
+      await updateDevice({
+        adminSession: undefined,
+        portalKey: d.portalKey === d.adminSession ? '' : d.portalKey,
+      })
+      await portalFetch(false, '/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout', token: d.adminSession }),
+        signal: AbortSignal.timeout(3000),
+      }).catch(() => {})
+    }
   }
   if (reason) sessionStorage.setItem('basket.authNotice', reason)
   localStorage.removeItem('basket.session')

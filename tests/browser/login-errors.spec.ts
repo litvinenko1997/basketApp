@@ -31,13 +31,19 @@ test('Стандартная пара admin/admin не даёт доступ', a
 })
 
 test('Без доступа к basketBaza пароль администратора не создаётся', async ({ page }) => {
-  await page.route('https://api.github.com/**', (r) => r.fulfill({ status: 404, json: {} }))
+  await page.route('**/api/admin', (r) =>
+    r.fulfill({
+      status: r.request().postDataJSON().action === 'login' ? 428 : 403,
+      json: { error: 'Не удалось подтвердить доступ' },
+    }),
+  )
   await page.goto('./')
   await page.locator('[name=login]').fill('litvinenko_n.v@mail.ru')
   await page.locator('[name=password]').fill('sample-test-01')
+  await page.getByRole('button', { name: 'Войти' }).click()
   await page.locator('[name=repeat]').fill('sample-test-01')
   await page.locator('[name=activationToken]').fill('invalid')
-  await page.getByRole('button', { name: 'Войти' }).click()
+  await page.getByRole('button', { name: 'Подтвердить доступ' }).click()
   await expect(page.getByRole('alert')).toContainText('Не удалось подтвердить доступ')
   expect(await page.evaluate(() => localStorage.getItem('basket.session'))).toBeNull()
   await page.locator('[name=login]').fill('clientlogin123')

@@ -1,3 +1,4 @@
+import { Admin } from './admin'
 import { Push } from './push'
 import { GitHubStore, Conflict, GithubFailure } from './github'
 import { seal, unseal } from './vault'
@@ -35,6 +36,7 @@ interface Context {
   getWebSockets(): Socket[]
 }
 export class Portal {
+  private admin: Admin
   private push: Push
   private storage: Storage
   private pending = Promise.resolve()
@@ -43,6 +45,7 @@ export class Portal {
     private env: Env,
   ) {
     this.storage = ctx.storage
+    this.admin = new Admin(this.storage)
     this.push = new Push(this.storage, env.PORTAL_VAULT_KEY, env.ORIGIN)
     ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS files (name TEXT, part INTEGER, data TEXT, PRIMARY KEY(name,part))',
@@ -141,7 +144,7 @@ export class Portal {
     }
     try {
       const auth = JSON.parse(message)
-      if (this.env.ADMIN_KEY && auth.key === this.env.ADMIN_KEY) {
+      if (this.admin.valid(auth.key) || (this.env.ADMIN_KEY && auth.key === this.env.ADMIN_KEY)) {
         socket.serializeAttachment({ admin: true })
       } else {
         if (!auth.sessionId || !auth.clientId) {
@@ -231,6 +234,24 @@ export class Portal {
   private async handle(req: Request, body: Buffer) {
     const { sql } = this.storage
     const path = new URL(req.url).pathname
+    if (path === '/internal/session')
+      return new Response(null, { status: this.admin.valid(body.toString()) ? 204 : 401 })
+    if (path === '/api/admin') {
+      const input = JSON.parse(body.toString())
+      const response = await this.admin.handle(
+        input,
+        this.env.ADMIN_KEY,
+        this.env.PORTAL_VAULT_KEY,
+        this.setting(),
+      )
+      if (response.ok && input.action === 'reset')
+        for (const socket of this.ctx.getWebSockets())
+          if (socket.deserializeAttachment()?.admin)
+            try {
+              socket.close(4003, 'password changed')
+            } catch {}
+      return response
+    }
     if (path === '/api/push' && req.headers.get('X-Admin') === '1')
       return this.push.register(req.method, 'admin', body.length ? JSON.parse(body.toString()) : {})
     if (path === '/api/storage') {
@@ -515,7 +536,30 @@ async function route(req: Request, env: Env) {
   if (path === '/api/events' && req.headers.get('Upgrade')?.toLowerCase() === 'websocket')
     return env.PORTAL.get(env.PORTAL.idFromName('main')).fetch(req)
   const auth = req.headers.get('Authorization')
-  const admin = auth === 'Bearer ' + env.ADMIN_KEY
+  const portal = env.PORTAL.get(env.PORTAL.idFromName('main'))
+  if (path === '/api/admin' && method === 'POST') {
+    const body = await req.text()
+    if (body.length > 4096) return new Response(null, { status: 413 })
+    const input = JSON.parse(body)
+    if (
+      !['backup', 'logout'].includes(input.action) &&
+      !(
+        await env.LOGIN_LIMIT.limit({ key: 'admin:' + (req.headers.get('CF-Connecting-IP') ?? 'local') })
+      ).success
+    )
+      return Response.json({ error: 'Слишком много попыток. Подождите минуту.' }, { status: 429 })
+    return portal.fetch(new Request(url, { method, body }))
+  }
+  const admin =
+    auth === 'Bearer ' + env.ADMIN_KEY ||
+    (!!auth?.startsWith('Bearer adm_') &&
+      (
+        await portal.fetch(
+          new Request('https://internal/internal/session', { method: 'POST', body: auth.slice(7) }),
+        )
+      ).ok)
+  if (!admin && auth?.startsWith('Bearer adm_'))
+    return Response.json({ error: 'Сессия истекла. Войдите снова.' }, { status: 401 })
   if (admin && method === 'PUT' && path === '/api/publish') {
     url.pathname = '/api/client-data'
     url.search = 'publish=1'

@@ -6,6 +6,7 @@ export interface Device {
   github: GitSettings
   token: string
   portalKey?: string
+  adminSession?: string
   automatic: boolean
   lastDay: string
   salt: string

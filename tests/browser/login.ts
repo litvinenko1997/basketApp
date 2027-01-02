@@ -7,16 +7,15 @@ export async function login(page: Page) {
   const password = page.locator('[name=password]')
   await password.fill('local test 900')
   await expect(password).toHaveValue('localtest900')
-  const activation = page.locator('[name=activationToken]')
-  if (await activation.count()) {
-    await page.route(
-      'https://api.github.com/repos/litvinenko1997/basketBaza/contents/portal-key.json*',
-      (route) => route.fulfill({ json: { key: 'a'.repeat(64) } }),
-      { times: 1 },
-    )
-    await activation.fill('test-only-token')
-    await page.locator('[name=repeat]').fill('localtest900')
-  }
+  let current = 'localtest900'
+  await page.route('**/api/admin', (route) => {
+    const data = route.request().postDataJSON()
+    if (data.action === 'logout') return route.fulfill({ json: { ok: true } })
+    if (data.password !== current)
+      return route.fulfill({ status: 401, json: { error: 'Неверный логин или пароль' } })
+    if (data.action === 'change') current = data.next
+    return route.fulfill({ json: { session: 'adm_test', backup: false } })
+  })
   await page.getByRole('button', { name: 'Войти' }).click()
   await expect(page.locator('nav a[href="#/clients"]')).toBeVisible()
 }

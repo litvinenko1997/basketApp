@@ -1,3 +1,4 @@
+import { portalFetch } from '@/features/clients/portalFetch'
 import type { Device } from '@/types/Device'
 import { githubError } from '@/features/sync/githubError'
 export async function githubRequest(
@@ -8,6 +9,26 @@ export async function githubRequest(
   raw = false,
 ) {
   const { owner, repo } = device.github
+  if (
+    !device.token &&
+    device.adminSession &&
+    method === 'GET' &&
+    resource.startsWith('/contents/backups/')
+  ) {
+    const response = await portalFetch(false, '/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'backup',
+        path: resource,
+        raw: raw ? 'yes' : 'no',
+        token: device.adminSession,
+      }),
+    })
+    if (!response.ok && response.status !== 404)
+      throw Error('Не удалось получить резервную копию. Проверьте подключение и повторите вход.')
+    return response
+  }
   if (!device.token) throw Error('Вставьте Fine-grained PAT в профиле')
   if (!navigator.onLine) throw Error('Нет соединения с интернетом')
   const controller = new AbortController()

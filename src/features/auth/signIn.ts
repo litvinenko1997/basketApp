@@ -1,3 +1,4 @@
+import { cloudLogin } from './cloudLogin'
 import { portalFetch } from '@/features/clients/portalFetch'
 import { z } from 'zod'
 import { passwordDigest } from '@/features/auth/passwordDigest'
@@ -19,7 +20,8 @@ export async function signIn(form: HTMLFormElement) {
   const { login, password } = credentials.data
   const device = await getDevice()
   if (login === adminLogin) {
-    if (!device.digest) await activateAdmin(values, password)
+    if (!import.meta.env.DEV) await cloudLogin(values, password)
+    else if (!device.digest) await activateAdmin(values, password)
     else if ((await passwordDigest(password, device.salt)) !== device.digest)
       throw Error('Неверный логин или пароль')
     if (import.meta.env.DEV) await getUserAccounts()

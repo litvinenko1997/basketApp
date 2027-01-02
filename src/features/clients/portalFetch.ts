@@ -8,7 +8,8 @@ export async function portalFetch(admin: boolean, path: string, init: RequestIni
     throw Error('Администратор ещё не подключил сервис заявок к GitHub Pages')
   const headers = new Headers(init.headers)
   if (admin) {
-    const key = (await getDevice()).portalKey
+    const device = await getDevice()
+    const key = device.portalKey?.startsWith('adm_') ? device.adminSession : device.portalKey
     if (!key) throw Error('Проверьте токен приватной базы в профиле и дождитесь подключения заявок')
     headers.set('Authorization', 'Bearer ' + key)
   }
@@ -17,6 +18,6 @@ export async function portalFetch(admin: boolean, path: string, init: RequestIni
     headers,
     cache: 'no-store',
     redirect: 'error',
-    signal: AbortSignal.timeout(path === '/api/storage' ? 90000 : 45000),
+    signal: init.signal ?? AbortSignal.timeout(path === '/api/storage' ? 90000 : 45000),
   })
 }

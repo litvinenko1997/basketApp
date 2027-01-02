@@ -6,13 +6,24 @@ import { db, actors } from '@/shared/db/db'
 import { getDevice } from '@/shared/db/getDevice'
 import { reconcileStages } from '@/entities/clients/reconcileStages'
 import { getUserAccounts } from '@/features/clients/getUserAccounts'
-export async function restoreBackup(input: Backup, remoteSha = '') {
+export async function restoreBackup(input: Backup, remoteSha = '', emptyOnly = false) {
   const validated = validateBackup(input)
   const githubAccounts =
     import.meta.env.DEV || !(await getDevice()).portalKey ? undefined : await getUserAccounts()
   await db.transaction('rw', db.tables, async (tx) => {
     actors.set(tx, 'Восстановление')
     const previous = await exportBackupJson(true)
+    if (
+      emptyOnly &&
+      (previous.clients.length ||
+        previous.orders.length ||
+        previous.products.length ||
+        previous.returns.length ||
+        previous.workspace ||
+        (await db.settings.get('profile')) ||
+        (await db.trash.count()))
+    )
+      throw Error('На устройстве появились данные. Автозагрузка остановлена.')
     const device = await getDevice()
     const data = device.pending?.length ? pruneBackup(validated, device.pending) : validated
     for (const table of db.tables) if (!['journal', 'trash'].includes(table.name)) await table.clear()

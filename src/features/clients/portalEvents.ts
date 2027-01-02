@@ -65,6 +65,8 @@ export function portalEvents(
           clearTimeout(warning)
           stopped = true
           if ('clientId' in auth) signOut('Доступ клиента отозван')
+          else if (auth.key.startsWith('adm_'))
+            void signOut('Сессия администратора завершена. Войдите снова.')
           else notify('Проверьте доступ к сервису заявок в профиле', true)
           return
         }

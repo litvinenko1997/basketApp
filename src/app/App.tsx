@@ -19,7 +19,9 @@ export function App() {
   const [today, setToday] = useState(day())
   const [online, setOnline] = useState(navigator.onLine)
   const activated = useLiveQuery(
-    async () => session === 'admin' && !!(await getDevice()).digest,
+    async () =>
+      session === 'admin' &&
+      (import.meta.env.DEV ? !!(await getDevice()).digest : !!(await getDevice()).adminSession),
     [session],
   )
   const admin = session === 'admin' && activated === true
