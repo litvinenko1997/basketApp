@@ -20,7 +20,7 @@ export function SettlementDialog({
   shipping: boolean
   close: () => void
 }) {
-  const { today, orders } = useData()
+  const { today, orders, clients } = useData()
   const preview = shipping ? shippingPreview(orders, o, today) : o
   const due = Math.max(0, balance(preview)),
     full = sum([o.paid, due])
@@ -35,7 +35,9 @@ export function SettlementDialog({
           ? Number(value)
           : full
   const left = sum([full, -amount])
-  const [method, choose] = useState(''),
+  const [method, choose] = useState<string>(
+      clients.find((c) => c.id === o.clientId)?.paymentMethod ?? 'cash',
+    ),
     [cash, setCash] = useState(''),
     [transfer, setTransfer] = useState(''),
     [proof, setProof] = useState('')

@@ -55,6 +55,7 @@ test('Возвраты автоматически связываются с по
   await expect(detailActions).toHaveText('')
   await page.getByRole('button', { name: 'Отгрузить' }).click()
   await page.getByLabel('Оплатил сразу').check()
+  await expect(page.getByLabel('Способ расчёта')).toHaveValue('cash')
   await page.getByLabel('Способ расчёта').selectOption('mix')
   await page.getByLabel('Наличные, ₽').fill('80')
   await page.getByLabel('Перевод, ₽').fill('100')

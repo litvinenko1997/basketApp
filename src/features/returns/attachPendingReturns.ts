@@ -47,18 +47,19 @@ export function attachPendingReturns(orders: Order[], records: ReturnRecord[]) {
       owners.delete(record.id)
     }
   }
+  const hidden = new Set(next.filter((o) => o.invoiceDeleted).map((o) => o.id))
   const candidates = next
-    .filter((order) => posted(order) && !shipmentDay(order))
+    .filter((order) => !order.invoiceDeleted && posted(order) && !shipmentDay(order))
     .sort(
       (a, b) =>
-        a.date.localeCompare(b.date) ||
-        a.created.localeCompare(b.created) ||
-        a.id.localeCompare(b.id),
+        a.date.localeCompare(b.date) || a.created.localeCompare(b.created) || a.id.localeCompare(b.id),
     )
   const pending = [...acts.values()]
     .filter(
       (record) =>
         !record.settlementOrderId &&
+        !hidden.has(record.orderId ?? '') &&
+        !record.lines.some((l) => hidden.has(l.sourceId ?? '')) &&
         (record.deliveryMode === 'nextOrder' ||
           record.deliveryMode === 'standalone' ||
           record.deliveryMode === 'delivered'),

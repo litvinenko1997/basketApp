@@ -80,6 +80,13 @@ export async function saveOrder(
     async (tx) => {
       if (fromClient) actors.set(tx, 'Клиент')
       const current = await db.orders.get(order.id)
+      if (
+        JSON.stringify(current) !== JSON.stringify(previous) &&
+        originals.some((o) => o.invoiceDeleted && o.clientId === order.clientId)
+      )
+        throw Error(
+          'Проверьте ранее скрытые накладные клиента в разделе «Возвраты» и завершите удаление перед изменением заявки.',
+        )
       if (JSON.stringify(current) !== JSON.stringify(previous))
         throw Error('Заказ уже изменён. Откройте его заново.')
       guardOrderChange(raw, current, action)

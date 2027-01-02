@@ -1,7 +1,7 @@
 import { useData } from '@/shared/db/useData'
 import { useState } from 'react'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
-import { income } from '@/entities/metrics/income'
+
 import { netRevenue } from '@/entities/metrics/netRevenue'
 import { shortDate } from '@/shared/lib/shortDate'
 import { makePeriod } from '@/shared/lib/makePeriod'
@@ -95,7 +95,7 @@ export function Opportunities() {
               recommend,
               sold,
               expenses,
-              net: income(sold, settings.commission) - expenses - km * Math.max(0, Number(rate)),
+              net: sold - expenses - km * Math.max(0, Number(rate)),
               last: dates[0],
             },
           ]
@@ -104,11 +104,11 @@ export function Opportunities() {
     : []
   return (
     <details className="panel" onToggle={(e) => set(e.currentTarget.open)}>
-      <summary>Прогноз заказов и доход по точкам</summary>
+      <summary>Прогноз заказов и выручка по точкам</summary>
       <div className="stack">
         <small>
-          Последние 30 дней. Комиссия с продаж с учётом возвратов минус прямые расходы и доля общих
-          расходов поровну между получателями за день. Прогноз по медиане интервалов между поставками.
+          Последние 30 дней. Выручка с учётом возвратов минус прямые расходы и доля общих расходов
+          поровну между получателями за день. Прогноз по медиане интервалов между поставками.
         </small>
         <label>
           Дополнительная оценка за км, ₽

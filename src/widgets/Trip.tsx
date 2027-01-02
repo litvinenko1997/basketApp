@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import './trip.css'
+import { collections } from '@/entities/metrics/collections'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
 import { money } from '@/shared/lib/money'
@@ -46,7 +47,7 @@ export function Trip({ date }: { date: string }) {
   }
   const shipped = orders.filter((o) => shipmentDay(o) === date)
   const left = orders.filter((o) => posted(o) && !shipmentDay(o) && o.date === date)
-  const collected = orders.flatMap((o) => o.paymentChanges?.filter((p) => p.date === date) ?? [])
+  const collected = collections(orders, date)
   const refunds = returns.filter((r) => r.date === date)
   const targets = new Map(orders.map((o) => [o.id, o]))
   const movements = returns.map((r) => {
@@ -99,12 +100,13 @@ export function Trip({ date }: { date: string }) {
     makePeriod('Сегодня', date),
     settings.deductReturns ?? false,
   ).revenue
+  const receipts = sum(collected.map((p) => p.after - p.before))
   const costs = sum(trip.expenses.map((e) => e.amount))
   const { places } = {
     places: (list: typeof orders) => new Set(list.map((o) => o.clientId + '|' + o.buyer.address)).size,
   }
   const stops = [
-    'Точек в плане · ' + places(orders.filter((o) => posted(o) && o.date === date)),
+    'Точек в плане · ' + places([...shipped, ...left]),
     'Доставлено точек по факту · ' + places(shipped),
     'Ожидают · ' + places(left),
   ]
@@ -127,13 +129,15 @@ export function Trip({ date }: { date: string }) {
     'Возвраты · ' + money(sum(refunds.map((r) => r.total))),
     'Расходы · ' + money(costs),
   ]
-  const commission = income(revenue, settings.commission) - costs
+  const commission = income(revenue, settings.commission)
   const report = [
     ...stops,
     'Продажи · ' + money(revenue),
     ...payments,
     ...totals,
-    'Комиссия за вычетом расходов · ' + money(commission),
+    'Собрано · ' + money(receipts),
+    'После расходов · ' + money(sum([receipts, -costs])),
+    'Комиссия торгового · ' + money(commission),
   ].join('\n')
   return (
     <details className="panel trip">
@@ -144,7 +148,7 @@ export function Trip({ date }: { date: string }) {
       </summary>
       <div className="tripBody">
         <div className="tripLine">
-          <strong>Точки доставки</strong>
+          <strong>Точки рейса</strong>
           <small>{shortDate(date)}</small>
         </div>
         <div className="tripStops">
@@ -155,6 +159,9 @@ export function Trip({ date }: { date: string }) {
             </div>
           ))}
         </div>
+        {orders.some((o) => o.date === date && o.status === 'Черновик') && (
+          <small>Заявки в ожидании попадут в рейс после подтверждения.</small>
+        )}
         <section>
           <h3>
             <Package size={17} />
@@ -307,10 +314,16 @@ export function Trip({ date }: { date: string }) {
               })}
             </div>
           ))}
+          <div className="tripLine">
+            <span>Собрано</span>
+            <b>{money(receipts)}</b>
+          </div>
           <div className="tripLine tripNet">
-            <span>
-              Комиссия<small>За вычетом расходов</small>
-            </span>
+            <span>После расходов</span>
+            <b className={receipts < costs ? 'tripLoss' : ''}>{money(sum([receipts, -costs]))}</b>
+          </div>
+          <div className="tripLine">
+            <span>Комиссия торгового</span>
             <b className={commission < 0 ? 'tripLoss' : ''}>{money(commission)}</b>
           </div>
         </section>

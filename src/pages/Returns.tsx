@@ -1,3 +1,6 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '@/shared/db/db'
+import { RemoveButton } from '@/features/removal/RemoveButton'
 import { PendingReturns } from '@/features/returns/PendingReturns'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
@@ -9,6 +12,7 @@ import { ReturnsToolbar } from '@/features/returns/ReturnsToolbar'
 import { ReturnsHistoryPanel } from '@/features/returns/ReturnsHistoryPanel'
 export function Returns() {
   const { returns, clients, orders, today } = useData()
+  const hidden = useLiveQuery(() => db.orders.filter((o) => !!o.invoiceDeleted).toArray(), []) ?? []
   const buyers = new Map(clients.map((c) => [c.id, c]))
   const [q, search] = useState(''),
     [p, set] = useState(makePeriod('Всё время', today)),
@@ -34,6 +38,23 @@ export function Returns() {
   return (
     <div className="stack returnsPage">
       <PendingReturns />
+      {!!hidden.length && (
+        <details className="panel stack">
+          <summary>Ранее скрытые накладные · {hidden.length}</summary>
+          <p>
+            Эти документы исключены из расчётов. Можно удалить их вместе с оплатами и возвратами после
+            проверки.
+          </p>
+          {hidden.map((o) => (
+            <div key={o.id} className="row spread">
+              <span>
+                {o.buyer.name} · № {o.number}
+              </span>
+              <RemoveButton kind="order" id={o.id} />
+            </div>
+          ))}
+        </details>
+      )}
       <ReturnsToolbar
         query={q}
         onQueryChange={search}

@@ -13,11 +13,14 @@ import {
   ChevronRight,
   CloudUpload,
 } from 'lucide-react'
+import { collections } from '@/entities/metrics/collections'
 import { useData } from '@/shared/db/useData'
 import { makePeriod } from '@/shared/lib/makePeriod'
 import { previousPeriod } from '@/entities/metrics/previousPeriod'
 import { metrics } from '@/entities/metrics/metrics'
 import { series } from '@/entities/metrics/series'
+import { sum } from '@/shared/lib/sum'
+import { shortDate } from '@/shared/lib/shortDate'
 import { money } from '@/shared/lib/money'
 import { changePercent } from '@/entities/metrics/changePercent'
 import { Metric } from '@/widgets/dashboard/Metric'
@@ -38,10 +41,15 @@ export function Dashboard() {
   const p = filter.mode === 'Период' ? filter : makePeriod(filter.mode, today)
   const now = metrics(orders, returns, clients, p, today, settings.deductReturns),
     prev = metrics(orders, returns, clients, previousPeriod(p), today, settings.deductReturns)
+  const expenses = Object.entries(settings.trips ?? {})
+    .filter(([date]) => date >= p.from && date <= p.to)
+    .sort(([a], [b]) => b.localeCompare(a))
+    .flatMap(([date, t]) => t.expenses.map((e) => ({ ...e, date })))
+  const spent = sum(expenses.map((e) => e.amount))
+  const received = sum(collections(orders, p.from, p.to).map((e) => e.after - e.before))
   const items = series(p, now.sales, now.refunds, now.entries)
   const growth = changePercent(now.growth, prev.growth)
-  const returnShare =
-    now.revenue > 0 ? Math.round((now.returned / now.revenue) * 1000) / 10 : null
+  const returnShare = now.revenue > 0 ? Math.round((now.returned / now.revenue) * 1000) / 10 : null
   return (
     <div className="dashboard stack">
       <div className="toolbar row spread wrap">
@@ -60,12 +68,7 @@ export function Dashboard() {
           <a className="icon" aria-label="Новый клиент" title="Новый клиент" href="#/clients/new">
             <UserPlus />
           </a>
-          <a
-            className="btn primary"
-            aria-label="Новый заказ"
-            title="Новый заказ"
-            href="#/orders/new"
-          >
+          <a className="btn primary" aria-label="Новый заказ" title="Новый заказ" href="#/orders/new">
             <Plus />
           </a>
         </div>
@@ -139,6 +142,34 @@ export function Dashboard() {
         />
       </div>
       {detail && <MetricDetails data={now} name={detail} close={() => open('')} period={p} />}
+      {!!expenses.length && (
+        <details className="panel">
+          <summary>Расходы рейсов · {money(spent)}</summary>
+          <div className="stack compact">
+            {expenses.map((e) => (
+              <div key={e.id} className="row spread">
+                <span>
+                  {e.label}
+                  <small style={{ display: 'block' }}>
+                    {shortDate(e.date)} ·{' '}
+                    {e.clientId
+                      ? (clients.find((c) => c.id === e.clientId)?.name ?? 'Удалённая точка')
+                      : 'Общий расход'}
+                  </small>
+                </span>
+                <b>{money(e.amount)}</b>
+              </div>
+            ))}
+            <div className="row spread">
+              Собрано <b>{money(received)}</b>
+            </div>
+            <div className="row spread">
+              После расходов <b>{money(sum([received, -spent]))}</b>
+            </div>
+            <small>Расходы не уменьшают комиссию торгового.</small>
+          </div>
+        </details>
+      )}
       <Forecast revenue={now.revenue} cash={now.cash} gross={now.gross} />
       <SalesControl />
       <div className="dashGrid">

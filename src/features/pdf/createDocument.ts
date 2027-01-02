@@ -4,7 +4,11 @@ import { documentMeta } from '@/features/pdf/documentMeta'
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
 import { db } from '@/shared/db/db'
-export async function createDocument(entry: Order | ReturnRecord, records?: ReturnRecord[]) {
+export async function createDocument(
+  entry: Order | ReturnRecord,
+  records?: ReturnRecord[],
+  clientOrders?: Order[],
+) {
   const { buildInvoicePdf } = await import('./buildInvoicePdf')
   const invoice = documentMeta(entry)
   const { number, buyer, seller, total } = entry
@@ -20,12 +24,20 @@ export async function createDocument(entry: Order | ReturnRecord, records?: Retu
       title: 'Товарная накладная',
     })
   } else {
-    const sources = (
-      await db.orders.bulkGet([
-        ...invoice.orderIds,
-        ...(entry.settlementOrderId ? [entry.settlementOrderId] : []),
-      ])
-    ).filter((o) => o !== undefined)
+    const sources = clientOrders
+      ? clientOrders.filter(
+          (o) =>
+            o.clientId === entry.clientId &&
+            (invoice.orderIds.includes(o.id) ||
+              entry.settlementOrderId === o.id ||
+              entry.orderId === o.id),
+        )
+      : (
+          await db.orders.bulkGet([
+            ...invoice.orderIds,
+            ...(entry.settlementOrderId ? [entry.settlementOrderId] : []),
+          ])
+        ).filter((o) => o !== undefined)
     invoice.pdf = await buildInvoicePdf({
       ...base,
       kind: 'return',

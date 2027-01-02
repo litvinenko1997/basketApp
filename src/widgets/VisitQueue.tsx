@@ -16,30 +16,24 @@ export function VisitQueue({
   const [active, open] = useState('')
   if (!rows.length) return null
   return (
-    <section className="panel stack visitQueue">
+    <section className={'panel stack visitQueue' + (plan ? ' visitPlan' : '')}>
       <h3>
-        <Clock3 size={16} /> {plan ? 'До передачи в цех' : 'Контакты на сегодня'} · {rows.length}
+        <Clock3 size={16} /> {plan ? 'Связаться с клиентом' : 'Контакты на сегодня'} · {rows.length}
       </h3>
-      {plan && (
-        <small>
-          Клиенты со статусом «Работает» ждут решения по поставке. Подтвердите заявку, пропустите день
-          или перенесите контакт.
-        </small>
-      )}
       {rows.map(({ client: c, date, time, target, reason, required }) => (
         <div key={c.id} className="stack visitLine">
           <div className="row spread wrap">
             <a href={'#/clients/' + c.id} className="grow">
               <b>{c.name}</b>
-              <small>{[c.route, c.address].filter(Boolean).join(' · ')}</small>
-              <small>
-                {shortDate(date, false)} · {time} мск · {reason}
-                {c.contact ? ' · ' + c.contact : ''}
-                {c.hours && c.hours !== 'Не указан' ? ' · ' + c.hours : ''}
-              </small>
-              {required && (
-                <small className="planDue">Поставка {shortDate(target)} · ждём решение</small>
+              {(!plan || active === c.id) && (
+                <small>{[c.route, c.address].filter(Boolean).join(' · ')}</small>
               )}
+              <small>
+                {shortDate(date, false)} · {time} мск{(!plan || active === c.id) && ' · ' + reason}
+                {(!plan || active === c.id) && c.contact ? ' · ' + c.contact : ''}
+                {(!plan || active === c.id) && c.hours && c.hours !== 'Не указан' ? ' · ' + c.hours : ''}
+              </small>
+              {required && <small className="planDue">Поставка {shortDate(target)}</small>}
             </a>
             <div className="row smallGap">
               {c.phone && (

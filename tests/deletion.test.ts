@@ -125,6 +125,30 @@ const data = validateBackup({
   products: [product],
   syncLogs: [],
 })
+test('Удаление накладной зачёта не переносит возврат на следующий заказ', () => {
+  const target = Order.parse({
+    ...order,
+    id: 'target',
+    number: '3',
+    date: '2026-07-04',
+    status: 'Подтверждён',
+    shippedOn: null,
+    refunded: 0,
+  })
+  const next = { ...target, id: 'next', number: '4' }
+  const result = pruneBackup(
+    {
+      ...data,
+      orders: [order, target, next],
+      returns: [{ ...record, deliveryMode: 'nextOrder', settlementOrderId: target.id }],
+      invoices: [...data.invoices, documentMeta(target), documentMeta(next)],
+    },
+    [{ kind: 'order', id: target.id }],
+  )
+  expect(result.returns).toHaveLength(0)
+  expect(result.orders.find((o) => o.id === next.id)?.returnCredit).toBe(0)
+  expect(result.orders.find((o) => o.id === order.id)?.refunded).toBe(0)
+})
 test('Сверка включает аванс в начальное сальдо, учитывает возвраты, исключает чужие документы, черновики и повторный зачёт', () => {
   const first = {
     ...order,

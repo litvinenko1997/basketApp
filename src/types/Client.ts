@@ -24,6 +24,7 @@ const ClientFields = z
     kind: z.string().min(1),
     district: z.string(),
     term: PaymentTerm.optional(),
+    paymentMethod: z.enum(['cash', 'transfer', 'bank']).optional(),
     days: z.number().int().min(0).max(365),
     hours: z.string().optional(),
     phones: z.array(ClientPhone).optional(),

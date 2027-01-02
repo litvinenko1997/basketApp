@@ -169,7 +169,14 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                 )}
                 <div>
                   <dt>Оплата</dt>
-                  <dd>{paymentLabel(c)}</dd>
+                  <dd>
+                    {paymentLabel(c)} ·{' '}
+                    {
+                      { cash: 'Наличные', transfer: 'Перевод', bank: 'Расчётный счёт' }[
+                        c.paymentMethod ?? 'cash'
+                      ]
+                    }
+                  </dd>
                 </div>
                 <div>
                   <dt>Минимум</dt>

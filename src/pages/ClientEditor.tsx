@@ -180,6 +180,14 @@ export function ClientEditor({ id }: { id?: string }) {
             onChange={(event) => setExchangeWindowDays(Number(event.target.value))}
           />
         </label>
+        <label>
+          Способ расчёта
+          <select name="paymentMethod" defaultValue={c?.paymentMethod ?? 'cash'}>
+            <option value="cash">Наличные</option>
+            <option value="transfer">Перевод</option>
+            <option value="bank">Расчётный счёт</option>
+          </select>
+        </label>
         <PaymentFields
           value={term}
           days={days}

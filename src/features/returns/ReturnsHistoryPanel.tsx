@@ -10,11 +10,13 @@ export function ReturnsHistoryPanel({
   clients,
   orders,
   readOnly = false,
+  onOpen,
 }: {
   records: ReturnRecord[]
   clients: Pick<Client, 'id' | 'name' | 'address'>[]
   orders: Order[]
   readOnly?: boolean
+  onOpen?: (id: string) => void
 }) {
   return (
     <section className="panel stack">
@@ -22,7 +24,13 @@ export function ReturnsHistoryPanel({
         <h2>Акты · {records.length}</h2>
         <b>{money(sum(records.map((record) => record.total)))}</b>
       </div>
-      <ReturnsList records={records} clients={clients} orders={orders} readOnly={readOnly} />
+      <ReturnsList
+        records={records}
+        clients={clients}
+        orders={orders}
+        readOnly={readOnly}
+        onOpen={onOpen}
+      />
     </section>
   )
 }

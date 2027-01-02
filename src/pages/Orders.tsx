@@ -191,7 +191,7 @@ export function Orders() {
               const content = (
                 <>
                   <span>{weekday}</span>
-                  <b>{day.slice(-2)}</b>
+
                   <span className="dayCount">{count}</span>
                 </>
               )
@@ -286,13 +286,11 @@ export function Orders() {
           ))}
         </details>
       )}
-      {d && tab === 'В работе' && <VisitQueue key={d} rows={pending} plan />}
+      {d && tab === 'В работе' && <VisitQueue key={'contacts-' + d} rows={pending} plan />}
       <section className="panel stack">
         <div className="row spread">
           <h2>Заявки · {rows.length}</h2>
-          <b>
-            {money(sum(rows.filter(posted).map((o) => Math.max(0, o.total - (o.returnCredit ?? 0)))))}
-          </b>
+          <b>{money(sum(rows.map((o) => Math.max(0, o.total - (o.returnCredit ?? 0)))))}</b>
         </div>
         {d && tab === 'В работе' ? (
           <DeliveryList
@@ -308,7 +306,7 @@ export function Orders() {
           <OrdersList orders={rows} />
         )}
       </section>
-      {d && tab === 'В работе' && <Trip key={d} date={d} />}
+      {d && tab === 'В работе' && <Trip key={'trip-' + d} date={d} />}
       {tab === 'В работе' && (
         <ReturnDeliveryTasks
           records={returns

@@ -11,11 +11,13 @@ export function ReturnsList({
   clients: clientRows,
   orders,
   readOnly = false,
+  onOpen,
 }: {
   records: ReturnRecord[]
   clients: Pick<Client, 'id' | 'name' | 'address'>[]
   orders: Order[]
   readOnly?: boolean
+  onOpen?: (id: string) => void
 }) {
   const clients = new Map(clientRows.map((c) => [c.id, c]))
   return records.length ? (
@@ -56,10 +58,19 @@ export function ReturnsList({
                     : money(discount ? (r.credit ?? 0) : r.total)}
               </b>
             </div>
-            {!readOnly && <ChevronRight size={15} />}
+            {(!readOnly || onOpen) && <ChevronRight size={15} />}
           </>
         )
-        return readOnly ? (
+        return readOnly && onOpen ? (
+          <button
+            type="button"
+            className="returnEntry clientAct"
+            key={r.id}
+            onClick={() => onOpen(r.id)}
+          >
+            {content}
+          </button>
+        ) : readOnly ? (
           <article className="returnEntry" key={r.id}>
             {content}
           </article>

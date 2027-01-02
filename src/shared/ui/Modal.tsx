@@ -23,7 +23,11 @@ export function Modal({
       ref={ref}
       className={className}
       aria-label={title}
-      onCancel={close}
+      onCancel={(event) => {
+        event.stopPropagation()
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}

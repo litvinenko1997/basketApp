@@ -46,6 +46,15 @@ test('Период, график контактов, план, SMS, долг, о
     await expect(page.locator('.clientCard').filter({ hasText: name }).first()).toBeVisible()
   }
   await expect(page.locator('.visitLine')).toHaveCount(2)
+  await page.locator('nav a[href="#/orders"]').click()
+  for (let i = 0; i < 2; i++) {
+    await page.getByLabel('Следующий день').click()
+    await expect(page.locator('.visitPlan')).toHaveCount(1)
+    await expect(page.locator('.visitPlan')).toContainText('08.07.2026')
+    await page.getByLabel('Предыдущий день').click()
+    await expect(page.locator('.visitPlan').filter({ hasText: '08.07.2026' })).toHaveCount(0)
+  }
+  await page.locator('nav a[href="#/clients"]').click()
   await page.getByLabel('Заказ Вторая').click()
   await page.getByRole('button', { name: 'Клиент *' }).click()
   await page.getByLabel('Поиск клиента').fill('Первая')

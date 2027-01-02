@@ -423,6 +423,8 @@ export function ClientPortal() {
   const editingRequest = pendingRequests.get(editingRequestId)
   const editingOrder = orders.find((order) => order.id === editingRequestId)
   const activeDeliveryDate = editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
+  const [actId, openAct] = useState('')
+  const act = returns.find((r) => r.id === actId)
   const previewDocument = orderPreview?.document
   const previewReturns = orderPreview?.documentReturns ?? []
   const requestsTotal =
@@ -1216,6 +1218,7 @@ export function ClientPortal() {
               )}
               <ReturnsHistoryPanel
                 records={filteredReturnRecords}
+                onOpen={openAct}
                 clients={history.client ? [history.client] : []}
                 orders={orders}
                 readOnly
@@ -1562,6 +1565,62 @@ export function ClientPortal() {
                 </button>
               </div>
             </footer>
+          </div>
+        </Modal>
+      )}
+      {act && (
+        <Modal title={'Возврат № ' + act.number} close={() => openAct('')}>
+          <div className="stack">
+            <div className="row spread">
+              <strong>{act.resolution ?? 'Возврат денег'}</strong>
+              <small>{shortDate(act.date)}</small>
+            </div>
+            <p>
+              {act.reason}
+              {act.comment && ' · ' + act.comment}
+            </p>
+            <section className="panel stack docCard">
+              <h3>Возвращённые товары</h3>
+              <LineList lines={act.lines} products={history?.products ?? []} editable={false} />
+              <div className="row spread">
+                <strong>Стоимость товаров</strong>
+                <b>{money(act.total)}</b>
+              </div>
+              {!!act.replacements?.length && (
+                <>
+                  <h3>Товары на замену</h3>
+                  <LineList
+                    lines={act.replacements}
+                    products={history?.products ?? []}
+                    editable={false}
+                  />
+                </>
+              )}
+              <div className="row spread wrap">
+                <b>Акт возврата</b>
+                <PdfActions
+                  id={act.id}
+                  compact
+                  loadDocument={() => createDocument(act, returns, orders)}
+                />
+              </div>
+            </section>
+            {orders
+              .filter(
+                (o) =>
+                  !o.invoiceDeleted &&
+                  (act.orderId === o.id ||
+                    act.lines.some((l) => l.sourceId === o.id) ||
+                    act.settlementOrderId === o.id),
+              )
+              .map((o) => (
+                <div key={o.id} className="row spread wrap">
+                  <span>
+                    {act.settlementOrderId === o.id ? 'Зачёт' : 'Исходная накладная'} № {o.number}
+                  </span>
+                  <PdfActions id={o.id} compact loadDocument={() => createDocument(o, returns)} />
+                </div>
+              ))}
           </div>
         </Modal>
       )}

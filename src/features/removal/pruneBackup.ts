@@ -19,18 +19,21 @@ export function pruneBackup(source: Backup, changes: Removal[]) {
       (invoice) => !changes.some((change) => change.id === invoice.id),
     )
     const parsed = Backup.safeParse(data)
-    if (!parsed.success)
-      throw Error('Не удалось удалить сводный документ: неверные данные приложения')
+    if (!parsed.success) throw Error('Не удалось удалить сводный документ: неверные данные приложения')
     return parsed.data
   }
   const orders = data.orders.filter(
     (o) => removed.has('client:' + o.clientId) || removed.has('order:' + o.id),
   )
   const ids = new Set(orders.map((o) => o.id))
+  const linked = new Set(orders.flatMap((o) => o.includedReturnIds ?? []))
   const acts = data.returns.filter(
     (r) =>
       removed.has('client:' + r.clientId) ||
       removed.has('return:' + r.id) ||
+      ids.has(r.orderId ?? '') ||
+      ids.has(r.settlementOrderId ?? '') ||
+      linked.has(r.id) ||
       r.lines.some((l) => ids.has(l.sourceId ?? '')),
   )
   const actIds = new Set(acts.map((r) => r.id))
@@ -103,8 +106,7 @@ export function pruneBackup(source: Backup, changes: Removal[]) {
   data.orders = attached.orders
   data.returns = attached.records
   for (const order of data.orders)
-    if (JSON.stringify(beforeAssignment.get(order.id)) !== JSON.stringify(order))
-      detached.add(order.id)
+    if (JSON.stringify(beforeAssignment.get(order.id)) !== JSON.stringify(order)) detached.add(order.id)
   const remaining = data.orders
   const revised = allocateCredits(reconcileReturnCredits(remaining, data.returns))
   const updated = new Map(revised.map((o) => [o.id, o]))

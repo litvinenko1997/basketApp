@@ -63,9 +63,7 @@ export function OrderDetails({ id }: { id: string }) {
         order.lines.some((line) => remaining(order.id, line, returns).qty > 0),
     )
   return (
-    <div className="editor stack">
-      <Journal subject={o.id} />
-      {client?.portalLogin && <Negotiation order={o} />}
+    <div className="editor stack orderSheet">
       <section className="panel stack docCard orderSummaryCard">
         <div className="row spread wrap orderDetailHeading">
           <div>
@@ -92,7 +90,8 @@ export function OrderDetails({ id }: { id: string }) {
         </div>
         <div className="row spread orderDetailAddress">
           <p>
-            {o.buyer.outlet} · {o.buyer.address}
+            {o.buyer.outlet && o.buyer.outlet !== o.buyer.name ? o.buyer.outlet + ' · ' : ''}
+            {o.buyer.address}
           </p>
           {client && <ClientActions client={client} order={false} />}
         </div>
@@ -101,9 +100,9 @@ export function OrderDetails({ id }: { id: string }) {
         )}
         <div className="orderMetaPanel">
           <OrderTimeline order={o} />
-          <dl className="facts horizontal orderPaymentMeta">
+          <dl className="orderPaymentMeta">
             <div>
-              <dt>Условия оплаты</dt>
+              <dt>Оплата</dt>
               <dd>
                 {paymentLabel(o)}
                 {o.days > 0 && shipped ? ' · до ' + shortDate(dueDate(o)) : ''}
@@ -296,6 +295,8 @@ export function OrderDetails({ id }: { id: string }) {
           <PaymentHistory order={o} />
         </section>
       )}
+      {client?.portalLogin && <Negotiation order={o} />}
+      <Journal subject={o.id} />
       <details className="panel">
         <summary>Удаление заказа целиком</summary>
         <div className="row spread">
