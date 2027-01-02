@@ -237,7 +237,7 @@ input[type='date']::-webkit-date-and-time-value {
   opacity: 0;
   cursor: pointer;
 }
-dialog:not(.lightbox) {
+dialog:not(.lightbox, .orderReview) {
   width: 100%;
   max-width: 100%;
   max-height: 100dvh;
@@ -248,16 +248,16 @@ dialog:not(.lightbox) {
   overscroll-behavior: contain;
 }
 @media (max-width: 640px) {
-  body .shell dialog:not(.lightbox),
-  body dialog:not(.lightbox) {
+  body .shell dialog:not(.lightbox, .orderReview),
+  body dialog:not(.lightbox, .orderReview) {
     width: 100vw;
     max-width: 100vw;
     height: 100dvh;
     max-height: 100dvh;
     margin-inline: 0;
   }
-  body .shell dialog:not(.lightbox) > .dialogBody,
-  body dialog:not(.lightbox) > .dialogBody {
+  body .shell dialog:not(.lightbox, .orderReview) > .dialogBody,
+  body dialog:not(.lightbox, .orderReview) > .dialogBody {
     height: 100%;
   }
   dialog .dialogBody iframe {

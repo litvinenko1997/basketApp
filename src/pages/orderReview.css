@@ -1,0 +1,173 @@
+dialog.orderReview {
+  width: min(480px, 96vw);
+  max-height: 94dvh;
+  border-radius: 18px;
+  overflow: hidden;
+  resize: none;
+}
+dialog.orderReview .dialogBody {
+  max-height: 94dvh;
+  padding: 0;
+  gap: 0;
+}
+dialog.orderReview .dialogBody > .row:first-child {
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.orderReview .reviewLayout {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+.orderReview .reviewScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 14px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.orderReview .reviewDelivery {
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.reviewDelivery > div,
+.reviewWarning,
+.reviewButtons {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.reviewDelivery svg,
+.reviewWarning svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--violet);
+}
+.reviewDelivery small {
+  display: block;
+  margin: 4px 0 0 24px;
+}
+.reviewDelivery .reviewAddress {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.reviewAddress label {
+  position: relative;
+  margin-left: auto;
+  color: var(--violet);
+  flex: none;
+  overflow: hidden;
+  font-weight: 600;
+}
+.reviewAddress label select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.reviewAddress label:focus-within {
+  text-decoration: underline;
+}
+.reviewWarning {
+  background: #fff5e3;
+  color: #935305;
+  border-radius: 10px;
+  font-size: 12px;
+  padding: 10px;
+}
+.reviewWarning svg {
+  color: inherit;
+}
+.orderReview :is(h3, li, .reviewTotal) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.orderReview h3 small {
+  font-weight: 450;
+}
+.orderReview ul {
+  margin: 0;
+  padding: 0;
+}
+.orderReview li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 520;
+}
+.orderReview li small {
+  display: block;
+  font-weight: 450;
+  margin-top: 2px;
+}
+.orderReview li b {
+  flex: none;
+}
+.orderReview .dialogBody textarea {
+  resize: vertical;
+  min-height: 54px;
+  height: 58px;
+  padding: 8px 10px;
+  font-size: 16px;
+}
+.orderReview button.reviewReturn {
+  background: var(--tint);
+  border: none;
+  color: var(--deep);
+  width: 100%;
+  justify-content: flex-start;
+}
+.orderReview .reviewReturn svg:last-child {
+  margin-left: auto;
+}
+.orderReview footer {
+  border-top: 1px solid var(--line);
+  padding: 10px 16px max(14px, env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 16px #20223908;
+}
+.reviewTotal {
+  margin-bottom: 10px !important;
+  font-weight: 600;
+}
+.reviewTotal b {
+  font-size: 19px;
+}
+.orderReview .dialogBody .reviewButtons button {
+  min-height: 42px;
+  padding: 6px 10px;
+  height: auto;
+  white-space: normal;
+}
+.reviewButtons .primary {
+  flex: 1;
+}
+.orderReview .clientSendingOverlay {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  background: #fffffff5;
+}
+@media (max-height: 460px) {
+  dialog.orderReview .dialogBody {
+    overflow: auto;
+  }
+  .orderReview .reviewLayout {
+    flex: none;
+  }
+  .orderReview .clientSendingOverlay {
+    position: fixed;
+  }
+}

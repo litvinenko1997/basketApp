@@ -6,6 +6,10 @@ import { PushSettings } from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
 import {
+  CalendarDays,
+  MapPin,
+  AlertTriangle,
+  ChevronRight,
   ClipboardList,
   Eye,
   LogOut,
@@ -18,6 +22,7 @@ import {
   Repeat,
   Trash2,
 } from 'lucide-react'
+import './orderReview.css'
 import { Brand } from '@/shared/ui/Brand'
 import { ProductCard } from '@/entities/catalog/ProductCard'
 import { ProductInfo } from '@/entities/catalog/ProductInfo'
@@ -1312,12 +1317,13 @@ export function ClientPortal() {
       )}
       {confirming && (
         <Modal
+          className="orderReview"
           title={editingRequestId ? 'Проверьте изменения заявки' : 'Проверьте заявку'}
           close={() => {
             if (!sending) setConfirming(false)
           }}
         >
-          <div className="stack">
+          <div className="reviewLayout">
             {sending && (
               <div className="clientSendingOverlay" role="status" aria-live="polite">
                 <span className="clientSendingSpinner" aria-hidden="true" />
@@ -1325,73 +1331,99 @@ export function ClientPortal() {
                 <small>Не закрывайте окно до завершения отправки.</small>
               </div>
             )}
-            <p>
-              Проверьте состав заявки и количество товаров. Если всё верно, подтвердите
-              {editingRequestId ? ' сохранение изменений.' : ' отправку заявки.'}
-            </p>
-            <label>
-              Комментарий к доставке
-              <textarea
-                maxLength={500}
-                placeholder="Например, вход со двора"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </label>
-            {!editingRequestId &&
-              [...requests, ...orders.filter((o) => o.status !== 'Отменён')].some(
-                (o) => ('deliveryDate' in o ? o.deliveryDate : o.date) === activeDeliveryDate,
-              ) && (
-                <p className="warning">
-                  На эту дату уже есть заявка. Проверьте состав перед отправкой ещё одной.
-                </p>
-              )}
-            <ul className="clientConfirmationItems">
-              {selectedRows.map(({ id, qty, product: item }) => (
-                <li key={id}>
-                  {item?.name ?? 'Товар больше недоступен'} · {qty} {item?.unit ?? ''}
-                </li>
-              ))}
-            </ul>
-            <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
-            {!editingRequestId && (
-              <small>С 18:00 мск — не раньше послезавтра. Учитываем график доставки.</small>
-            )}
-            {history?.client && (
-              <label>
-                Адрес доставки
-                <select
-                  value={deliveryAddressId}
-                  onChange={(event) => setDeliveryAddressId(event.target.value)}
-                >
-                  <option value="">Основной адрес · {history.client.address}</option>
-                  {history.client.addresses?.map((address) => (
-                    <option key={address.id} value={address.id}>
-                      {address.label} · {address.address}
-                    </option>
+
+            <div className="reviewScroll">
+              <section className="reviewDelivery">
+                <div>
+                  <CalendarDays />
+                  <strong>Доставка · {shortDate(activeDeliveryDate)}</strong>
+                </div>
+                {!editingRequestId && (
+                  <small>После 18:00 мск — не раньше послезавтра, по графику доставки.</small>
+                )}
+                {!editingRequestId && repeatEnd && (
+                  <div>
+                    <Repeat />
+                    Повтор до {shortDate(repeatEnd)}
+                  </div>
+                )}
+                {editingRequestId && seriesScope === 'following' && (
+                  <div>
+                    <Repeat />
+                    Изменения затронут и следующие заявки серии
+                  </div>
+                )}
+                {history?.client && (
+                  <div className="reviewAddress">
+                    <MapPin />
+                    <span>
+                      {history.client.addresses?.find((a) => a.id === deliveryAddressId)?.address ||
+                        history.client.address}
+                    </span>
+                    {!!history.client.addresses?.length && (
+                      <label>
+                        Изменить
+                        <select
+                          aria-label="Адрес доставки"
+                          value={deliveryAddressId}
+                          onChange={(event) => setDeliveryAddressId(event.target.value)}
+                        >
+                          <option value="">Основной адрес · {history.client.address}</option>
+                          {history.client.addresses.map((address) => (
+                            <option key={address.id} value={address.id}>
+                              {address.label} · {address.address}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+              </section>
+              {!editingRequestId &&
+                [...requests, ...orders.filter((o) => o.status !== 'Отменён')].some(
+                  (o) => ('deliveryDate' in o ? o.deliveryDate : o.date) === activeDeliveryDate,
+                ) && (
+                  <p className="reviewWarning">
+                    <AlertTriangle size={17} />
+                    На эту дату уже есть заявка. Проверьте, нет ли повтора.
+                  </p>
+                )}
+
+              <section>
+                <h3>
+                  Состав заявки <small>Позиций · {selectedRows.length}</small>
+                </h3>
+                <ul>
+                  {selectedRows.map(({ id, qty, product: item }) => (
+                    <li key={id}>
+                      <div>
+                        {item?.name ?? 'Товар больше недоступен'}
+                        <small>
+                          {qty} {item?.unit ?? ''}
+                          {item && ' × ' + money(item.price)}
+                        </small>
+                      </div>
+                      <b>{item ? money(clientOrderAmount([{ qty, price: item.price }])) : '—'}</b>
+                    </li>
                   ))}
-                </select>
+                </ul>
+              </section>
+              <label>
+                Комментарий к доставке
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Например, вход со двора"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
               </label>
-            )}
-            <div className="clientOrderTotals">
-              <p>
-                <span>Сумма заявки</span>
-                <b>{money(requestTotal)}</b>
-              </p>
-              {!meetsMinimum && (
-                <p>
-                  <span>Минимальная сумма</span>
-                  <b>{money(minimumOrder)}</b>
-                </p>
-              )}
-            </div>
-            {!editingRequestId && returnOrders.length > 0 && (
-              <div className="notice clientReturnReminder" role="note">
-                <b>Не забудьте оформить возврат</b>
-                <small>Выберите отгруженную накладную и товары, доступные для возврата.</small>
+
+              {!editingRequestId && returnOrders.length > 0 && (
                 <button
+                  className="reviewReturn"
                   type="button"
-                  className="btn"
                   disabled={sending}
                   onClick={() => {
                     setConfirming(false)
@@ -1399,125 +1431,137 @@ export function ClientPortal() {
                     location.hash = '#/returns'
                   }}
                 >
+                  <Undo2 />
                   Оформить возврат
+                  <ChevronRight />
+                </button>
+              )}
+            </div>
+            <footer>
+              {!meetsMinimum && <small>Минимальная сумма · {money(minimumOrder)}</small>}
+              <div className="reviewTotal">
+                <span>{repeatEnd && !editingRequestId ? 'Сумма одной заявки' : 'Сумма заявки'}</span>
+                <b>{money(requestTotal)}</b>
+              </div>
+              <div className="reviewButtons">
+                <button
+                  aria-label="Вернуться к заявке"
+                  className="btn"
+                  type="button"
+                  disabled={sending}
+                  onClick={() => setConfirming(false)}
+                >
+                  <Pencil /> Изменить
+                </button>
+                <button
+                  className="primary"
+                  type="button"
+                  disabled={
+                    sending ||
+                    (!editingRequestId && history?.creditBlocked) ||
+                    !meetsMinimum ||
+                    selectedRows.some((row) => !row.product)
+                  }
+                  onClick={async () => {
+                    if (!identity || !meetsMinimum) return
+                    if (
+                      !editingRequestId &&
+                      deliveryDate !== orderDeliveryDate(new Date(), history?.deliveryDays)
+                    ) {
+                      setDeliveryDate(orderDeliveryDate(new Date(), history?.deliveryDays))
+                      setNotice('Дата доставки изменилась. Проверьте заявку ещё раз.')
+                      return
+                    }
+                    const startedAt = Date.now()
+                    setSending(true)
+                    const items = Object.entries(selected).map(([productId, qty]) => ({
+                      productId,
+                      qty,
+                    }))
+                    const address = deliveryAddressId
+                      ? history?.client?.addresses?.find((address) => address.id === deliveryAddressId)
+                          ?.address
+                      : history?.client?.address
+                    let saved = false
+                    try {
+                      const save = editingRequestId
+                        ? updateClientOrder(
+                            identity.clientId,
+                            identity.sessionId,
+                            editingRequestId,
+                            items,
+                            deliveryAddressId,
+                            address,
+                            seriesScope,
+                            note,
+                          )
+                        : submitClientOrder(
+                            identity.clientId,
+                            identity.sessionId,
+                            items,
+                            deliveryAddressId,
+                            address,
+                            activeDeliveryDate,
+                            repeatEnd ? repeatStep : undefined,
+                            repeatEnd || undefined,
+                            repeatEnd ? repeatWeekdays : undefined,
+                            note,
+                          )
+                      const requestOrRequests = await save
+                      const requests = Array.isArray(requestOrRequests)
+                        ? requestOrRequests
+                        : [requestOrRequests]
+                      setSubmitted((previous) => [
+                        ...previous.filter(
+                          (item) => !requests.some((request) => request.id === item.id),
+                        ),
+                        ...requests,
+                      ])
+                      setNotice(
+                        editingRequestId
+                          ? 'Изменения заявки сохранены.'
+                          : requests.length > 1
+                            ? `Отправлено заявок: ${requests.length}.`
+                            : 'Заявка отправлена администратору.',
+                      )
+                      saved = true
+                    } catch (cause: unknown) {
+                      if (cause instanceof QueuedRequest) saved = true
+                      setNotice(
+                        cause instanceof Error
+                          ? cause.message
+                          : editingRequestId
+                            ? 'Не удалось изменить заявку'
+                            : 'Не удалось отправить заявку',
+                      )
+                    } finally {
+                      const remainingIndicatorMs = minimumSendingIndicatorMs - (Date.now() - startedAt)
+                      if (remainingIndicatorMs > 0)
+                        await new Promise<void>((resolve) =>
+                          window.setTimeout(resolve, remainingIndicatorMs),
+                        )
+                      setSending(false)
+                      setConfirming(false)
+                      if (saved) {
+                        setRepeatEnd('')
+                        setSeriesScope('only')
+                        setNote('')
+                        setSelected({})
+                        setEditingRequestId('')
+                      }
+                    }
+                  }}
+                >
+                  {sending
+                    ? editingRequestId
+                      ? 'Сохраняем…'
+                      : 'Отправляем…'
+                    : editingRequestId
+                      ? 'Сохранить изменения'
+                      : 'Отправить заявку'}
                 </button>
               </div>
-            )}
-            <div className="clientConfirmationActions">
-              <button
-                className="btn"
-                type="button"
-                disabled={sending}
-                onClick={() => setConfirming(false)}
-              >
-                Вернуться к заявке
-              </button>
-              <button
-                className="primary"
-                type="button"
-                disabled={
-                  sending ||
-                  (!editingRequestId && history?.creditBlocked) ||
-                  !meetsMinimum ||
-                  selectedRows.some((row) => !row.product)
-                }
-                onClick={async () => {
-                  if (!identity || !meetsMinimum) return
-                  if (
-                    !editingRequestId &&
-                    deliveryDate !== orderDeliveryDate(new Date(), history?.deliveryDays)
-                  ) {
-                    setDeliveryDate(orderDeliveryDate(new Date(), history?.deliveryDays))
-                    setNotice('Дата доставки изменилась. Проверьте заявку ещё раз.')
-                    return
-                  }
-                  const startedAt = Date.now()
-                  setSending(true)
-                  const items = Object.entries(selected).map(([productId, qty]) => ({
-                    productId,
-                    qty,
-                  }))
-                  const address = deliveryAddressId
-                    ? history?.client?.addresses?.find((address) => address.id === deliveryAddressId)
-                        ?.address
-                    : history?.client?.address
-                  let saved = false
-                  try {
-                    const save = editingRequestId
-                      ? updateClientOrder(
-                          identity.clientId,
-                          identity.sessionId,
-                          editingRequestId,
-                          items,
-                          deliveryAddressId,
-                          address,
-                          seriesScope,
-                          note,
-                        )
-                      : submitClientOrder(
-                          identity.clientId,
-                          identity.sessionId,
-                          items,
-                          deliveryAddressId,
-                          address,
-                          activeDeliveryDate,
-                          repeatEnd ? repeatStep : undefined,
-                          repeatEnd || undefined,
-                          repeatEnd ? repeatWeekdays : undefined,
-                          note,
-                        )
-                    const requestOrRequests = await save
-                    const requests = Array.isArray(requestOrRequests)
-                      ? requestOrRequests
-                      : [requestOrRequests]
-                    setSubmitted((previous) => [
-                      ...previous.filter((item) => !requests.some((request) => request.id === item.id)),
-                      ...requests,
-                    ])
-                    setNotice(
-                      editingRequestId
-                        ? 'Изменения заявки сохранены.'
-                        : requests.length > 1
-                          ? `Отправлено заявок: ${requests.length}.`
-                          : 'Заявка отправлена администратору.',
-                    )
-                    saved = true
-                  } catch (cause: unknown) {
-                    if (cause instanceof QueuedRequest) saved = true
-                    setNotice(
-                      cause instanceof Error
-                        ? cause.message
-                        : editingRequestId
-                          ? 'Не удалось изменить заявку'
-                          : 'Не удалось отправить заявку',
-                    )
-                  } finally {
-                    const remainingIndicatorMs = minimumSendingIndicatorMs - (Date.now() - startedAt)
-                    if (remainingIndicatorMs > 0)
-                      await new Promise<void>((resolve) =>
-                        window.setTimeout(resolve, remainingIndicatorMs),
-                      )
-                    setSending(false)
-                    setConfirming(false)
-                    if (saved) {
-                      setRepeatEnd('')
-                      setSeriesScope('only')
-                      setNote('')
-                      setSelected({})
-                      setEditingRequestId('')
-                    }
-                  }
-                }}
-              >
-                {sending
-                  ? editingRequestId
-                    ? 'Сохраняем…'
-                    : 'Отправляем…'
-                  : editingRequestId
-                    ? 'Сохранить изменения'
-                    : 'Отправить заявку'}
-              </button>
-            </div>
+            </footer>
           </div>
         </Modal>
       )}
