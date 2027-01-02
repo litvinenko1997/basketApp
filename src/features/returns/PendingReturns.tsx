@@ -1,11 +1,12 @@
 import { useData } from '@/shared/db/useData'
-import { useClientReturnRequests } from '@/features/clients/useClientReturnRequests'
+import { useContext } from 'react'
+import { ReturnInboxContext } from '@/features/clients/ReturnInboxContext'
 import { ReturnRequestRow } from './ReturnRequestRow'
 import { ReturnDecision } from './ReturnDecision'
 
 export function PendingReturns({ clientId }: { clientId?: string }) {
   const { orders, clients, returns } = useData()
-  const { requests, error } = useClientReturnRequests()
+  const { requests, error } = useContext(ReturnInboxContext)
   const pending = requests.filter(
     (r) =>
       r.status === 'pending' &&
@@ -43,18 +44,18 @@ export function PendingReturns({ clientId }: { clientId?: string }) {
                   {request.linkedOrderId && (
                     <small>
                       Связана с заявкой {linked ? '№ ' + linked.number : 'клиента'}
-                      {linked?.status === 'Черновик'
-                        ? ' · возврат будет принят при подтверждении заявки'
-                        : ''}
+                      {!linked || linked.status === 'Отменён'
+                        ? ' · требуется отдельное согласование'
+                        : request.resolution === 'Скидка'
+                          ? ' · укажите скидку после подтверждения заказа'
+                          : linked.status === 'Черновик'
+                            ? ' · возврат будет принят при подтверждении заявки'
+                            : ''}
                     </small>
                   )}
                   <ReturnDecision
                     request={request}
-                    canReview={
-                      !!order &&
-                      (!request.linkedOrderId ||
-                        (!!linked && linked.status !== 'Черновик' && linked.status !== 'Отменён'))
-                    }
+                    canReview={!!order && linked?.status !== 'Черновик'}
                   />
                 </ReturnRequestRow>
               )

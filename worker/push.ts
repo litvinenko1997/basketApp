@@ -282,8 +282,15 @@ export class Push {
           r.deliveryMode,
         ]),
       )
-      for (const r of JSON.parse(next).returns ?? [])
-        if (
+      for (const r of JSON.parse(next).returns ?? []) {
+        if (old && !formerReturns.has(r.id)) {
+          const title = 'Оформлен возврат № ' + r.number
+          const details = [r.resolution, typeof r.total === 'number' ? money(r.total) : '']
+            .filter(Boolean)
+            .join(' · ')
+          this.enqueue(owner, message(title, details), '#/returns')
+          this.enqueue(admin, message(title, database.client?.name, details), '#/returns')
+        } else if (
           r.deliveryMode === 'delivered' &&
           formerReturns.has(r.id) &&
           formerReturns.get(r.id) !== 'delivered'
@@ -295,6 +302,7 @@ export class Push {
             '#/returns',
           )
         }
+      }
       for (const o of orders) {
         const p = prev.get(o.id)
         const label = 'Заказ № ' + o.number

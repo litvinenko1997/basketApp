@@ -111,6 +111,7 @@ test('История отгрузки 2-го при плане на 5-е, зач
   await page.getByLabel('Частичная оплата').check()
   await page.locator('[name=paid]').fill('50')
   await page.getByRole('button', { name: 'Подтвердить отгрузку' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('К оплате 110 ₽')).toBeVisible()
   await page.clock.setFixedTime(new Date(2026, 6, 3, 14))
   await page.reload()

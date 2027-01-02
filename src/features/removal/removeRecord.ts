@@ -1,3 +1,4 @@
+import { backToSource } from '@/shared/lib/backToSource'
 import type { Removal } from '@/types/Removal'
 import { db } from '@/shared/db/db'
 import { exportBackupJson } from '@/features/sync/exportBackupJson'
@@ -44,6 +45,10 @@ export async function removeRecord(change: Removal) {
       await db.orders.bulkPut(
         data.orders.filter((o) => JSON.stringify(o) !== JSON.stringify(old.get(o.id))),
       )
+      const oldReturns = new Map(original.returns.map((r) => [r.id, r]))
+      await db.returns.bulkPut(
+        data.returns.filter((r) => JSON.stringify(r) !== JSON.stringify(oldReturns.get(r.id))),
+      )
       await db.products.bulkPut(data.products.filter((p) => p.stock !== prices.get(p.id)))
       await db.invoices.bulkPut(data.invoices.filter((d) => !d.pdf))
       const counts = new Map(original.clients.map((c) => [c.id, c.activities?.length ?? 0]))
@@ -63,7 +68,8 @@ export async function removeRecord(change: Removal) {
     if (removedDatabase) await saveClientDatabase(removedDatabase)
     throw error
   }
-  if (kind !== 'summary' && kind !== 'statement')
+  if (kind === 'order' && location.hash === '#/orders/' + id) backToSource('#/orders')
+  else if (kind !== 'summary' && kind !== 'statement')
     navigate({ product: 'catalog', order: 'orders', return: 'returns', client: 'clients' }[kind])
   if (!device.token || !navigator.onLine) {
     notify('Удалено на устройстве. GitHub ожидает подключения.')

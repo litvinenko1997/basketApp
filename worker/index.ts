@@ -493,6 +493,15 @@ export class Portal {
         }
       }
       if (writes.size) this.broadcast(req, body, returnOwner)
+      if (path !== '/api/client-returns' && writes.has('client-return-requests.json')) {
+        for (const socket of this.ctx.getWebSockets()) {
+          try {
+            if (socket.deserializeAttachment()?.admin) socket.send('returns')
+          } catch {
+            /* reconnect refreshes the inbox */
+          }
+        }
+      }
     }
     return new Response(result, { status: output.statusCode })
   }

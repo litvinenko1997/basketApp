@@ -16,18 +16,20 @@ export function ProductCard({
 }) {
   return (
     <article className="panel productCard stack">
-      <a href={'#/catalog/' + p.id} className="row productLink">
+      <div className="row productIntro">
         <ProductImage product={p} />
         <div className="grow">
           <div className="row productHeading">
-            <h3>{p.name}</h3>
+            <h3>
+              <a href={'#/catalog/' + p.id} className="productLink">
+                {p.name}
+              </a>
+            </h3>
             <span className="tag blue">{p.exchange === false ? 'Без обмена' : 'Обмен'}</span>
           </div>
-          <small className="productCategory">
-            {[p.category, p.sku].filter(Boolean).join(' · ')}
-          </small>
+          <small className="productCategory">{[p.category, p.sku].filter(Boolean).join(' · ')}</small>
         </div>
-      </a>
+      </div>
       <div className="row spread wrap productInventory">
         <small>
           {stockLabel(p)} · по {p.pack}

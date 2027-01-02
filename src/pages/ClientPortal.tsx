@@ -1,3 +1,5 @@
+import { useRouteHash } from '@/shared/lib/useRouteHash'
+import { backToSource } from '@/shared/lib/backToSource'
 import { ReturnRequestRow } from '@/features/returns/ReturnRequestRow'
 import { Negotiation } from '@/features/orders/Negotiation'
 import { PushSettings } from '@/features/clients/PushSettings'
@@ -94,7 +96,7 @@ import { Outbox } from '@/features/clients/Outbox'
 import { QueuedRequest } from '@/features/clients/sendPortalRequest'
 export function ClientPortal() {
   const { history, accessVerified, error, identity } = useClientPortalHistory()
-  const [hash, setHash] = useState(location.hash)
+  const hash = useRouteHash('#/catalog')
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Record<string, number>>({})
   const [submitted, setSubmitted] = useState<ClientOrderRequest[]>([])
@@ -105,6 +107,7 @@ export function ClientPortal() {
   const [confirming, setConfirming] = useState(false)
   const [orderPreview, setOrderPreview] = useState<ClientOrderPreview | null>(null)
   const [returningOrderId, setReturningOrderId] = useState('')
+  const [choosingInvoice, chooseInvoice] = useState(false)
   const [linkedOrderId, setLinkedOrderId] = useState('')
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({})
   const [returnReason, setReturnReason] = useState('')
@@ -148,6 +151,7 @@ export function ClientPortal() {
         setRepeatWeekdays(d.repeatWeekdays)
         setSeriesScope(d.seriesScope)
         setReturningOrderId(d.returningOrderId)
+        setLinkedOrderId(d.linkedOrderId ?? '')
         setReturnQuantities(d.returnQuantities)
         setReturnReason(d.returnReason)
         setReturnResolution(d.returnResolution)
@@ -174,6 +178,7 @@ export function ClientPortal() {
           repeatStep,
           repeatWeekdays,
           seriesScope,
+          linkedOrderId,
           returningOrderId,
           returnQuantities,
           returnReason,
@@ -194,6 +199,7 @@ export function ClientPortal() {
     repeatStep,
     repeatWeekdays,
     seriesScope,
+    linkedOrderId,
     returningOrderId,
     returnQuantities,
     returnReason,
@@ -202,13 +208,7 @@ export function ClientPortal() {
   ])
   const [categoryFilter, setCategoryFilter] = useState('')
   const [productFlag, setProductFlag] = useState('')
-  useEffect(() => {
-    const abort = new AbortController()
-    window.addEventListener('hashchange', () => setHash(location.hash), {
-      signal: abort.signal,
-    })
-    return () => abort.abort()
-  }, [])
+
   useEffect(() => {
     if (!history) return
     setSubmitted((current) => {
@@ -299,7 +299,9 @@ export function ClientPortal() {
   const requests = [...pendingRequests.values()].filter(
     (request) => !history?.orders.some((order) => order.id === request.id),
   )
-  const orders = [...(history?.orders ?? [])].sort((a, b) => b.created.localeCompare(a.created))
+  const orders = [...(history?.orders ?? [])]
+    .filter((o) => !o.invoiceDeleted)
+    .sort((a, b) => b.created.localeCompare(a.created))
   const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
   const today = day()
   const returnRequestMap = new Map(
@@ -356,6 +358,7 @@ export function ClientPortal() {
         label: `Черновик № ${order.number} · ${shortDate(order.date)}`,
       })),
   ]
+  const invalidLink = !!linkedOrderId && !linkableOrders.some((o) => o.id === linkedOrderId)
   const filteredReturnRequests = returnRequests.filter(
     (request) =>
       within(request.createdAt.slice(0, 10), returnPeriod) &&
@@ -497,7 +500,14 @@ export function ClientPortal() {
                 <article className="panel editor stack">
                   <ProductInfo product={product} />
                   <div className="formActions clientProductDetailActions">
-                    <a className="btn" href="#/catalog">
+                    <a
+                      className="btn"
+                      href="#/catalog"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        backToSource('#/catalog')
+                      }}
+                    >
                       Назад в каталог
                     </a>
                     <button
@@ -522,7 +532,14 @@ export function ClientPortal() {
               ) : (
                 <section className="panel">
                   <p>Этот товар больше недоступен.</p>
-                  <a className="btn" href="#/catalog">
+                  <a
+                    className="btn"
+                    href="#/catalog"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      backToSource('#/catalog')
+                    }}
+                  >
                     Вернуться в каталог
                   </a>
                 </section>
@@ -562,7 +579,7 @@ export function ClientPortal() {
                 {!editingRequestId && (
                   <QuickCart
                     clientId={history.clientId}
-                    orders={history.orders}
+                    orders={orders}
                     selected={selected}
                     products={availableProducts}
                     apply={setSelected}
@@ -1121,9 +1138,7 @@ export function ClientPortal() {
                     return
                   }
                   setReturnSectionNotice('')
-                  document
-                    .getElementById('client-return-invoices')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  chooseInvoice(true)
                 }}
               />
               {!!returnSectionNotice && (
@@ -1145,53 +1160,54 @@ export function ClientPortal() {
                   </div>
                 </section>
               )}
-              {returnOrders.length > 0 && (
-                <section className="panel stack">
-                  <div id="client-return-invoices" />
-                  <div className="row spread">
-                    <h3>Доступные накладные</h3>
-                    <small>{returnOrders.length}</small>
-                  </div>
-                  {returnOrders.map((order) => (
-                    <button
-                      className="item"
-                      type="button"
-                      key={order.id}
-                      onClick={() => {
-                        const shipped = shipmentDay(order)
-                        const exchangeEligible =
-                          !!shipped &&
-                          exchangeWindowOpen(shipped, today, exchangeWindowDays) &&
-                          order.lines.some(
-                            (line) =>
-                              history.products.find((item) => item.id === line.productId)?.exchange !==
-                                false && returnEligibility(line, shipped, today).eligible,
+              {choosingInvoice && (
+                <Modal title="Выберите накладную" close={() => chooseInvoice(false)}>
+                  <div className="stack">
+                    {!returnOrders.length && <p>Нет доступных накладных</p>}
+                    {returnOrders.map((order) => (
+                      <button
+                        className="item"
+                        type="button"
+                        key={order.id}
+                        onClick={() => {
+                          const shipped = shipmentDay(order)
+                          const exchangeEligible =
+                            !!shipped &&
+                            exchangeWindowOpen(shipped, today, exchangeWindowDays) &&
+                            order.lines.some(
+                              (line) =>
+                                history.products.find((item) => item.id === line.productId)?.exchange !==
+                                  false && returnEligibility(line, shipped, today).eligible,
+                            )
+                          chooseInvoice(false)
+                          setReturningOrderId(order.id)
+                          setLinkedOrderId('')
+                          setReturnQuantities({})
+                          setReturnReason('')
+                          setReturnResolution(
+                            exchangeEligible && availableReturnResolutions.includes('Обмен')
+                              ? 'Обмен'
+                              : (availableReturnResolutions.find(
+                                  (resolution) => resolution !== 'Обмен',
+                                ) ??
+                                  availableReturnResolutions[0] ??
+                                  'Обмен'),
                           )
-                        setReturningOrderId(order.id)
-                        setLinkedOrderId('')
-                        setReturnQuantities({})
-                        setReturnReason('')
-                        setReturnResolution(
-                          exchangeEligible && availableReturnResolutions.includes('Обмен')
-                            ? 'Обмен'
-                            : (availableReturnResolutions.find((resolution) => resolution !== 'Обмен') ??
-                                availableReturnResolutions[0] ??
-                                'Обмен'),
-                        )
-                        setReturnComment('')
-                        setReturnNotice('')
-                      }}
-                    >
-                      <span>
-                        <b>
-                          {order.invoiceDeleted ? 'Заказ' : 'Накладная'} № {order.number}
-                        </b>
-                        <small>Отгружена · {shortDate(shipmentDay(order) ?? order.date)}</small>
-                      </span>
-                      <span>Оформить возврат</span>
-                    </button>
-                  ))}
-                </section>
+                          setReturnComment('')
+                          setReturnNotice('')
+                        }}
+                      >
+                        <span>
+                          <b>
+                            {order.invoiceDeleted ? 'Заказ' : 'Накладная'} № {order.number}
+                          </b>
+                          <small>Отгружена · {shortDate(shipmentDay(order) ?? order.date)}</small>
+                        </span>
+                        <span>Оформить возврат</span>
+                      </button>
+                    ))}
+                  </div>
+                </Modal>
               )}
               <ReturnsHistoryPanel
                 records={filteredReturnRecords}
@@ -1379,6 +1395,7 @@ export function ClientPortal() {
                   disabled={sending}
                   onClick={() => {
                     setConfirming(false)
+                    chooseInvoice(true)
                     location.hash = '#/returns'
                   }}
                 >
@@ -1704,13 +1721,24 @@ export function ClientPortal() {
               Привязать к заявке
               <select value={linkedOrderId} onChange={(event) => setLinkedOrderId(event.target.value)}>
                 <option value="">Отдельное согласование администратором</option>
+                {invalidLink && (
+                  <option disabled value={linkedOrderId}>
+                    Заявка больше недоступна
+                  </option>
+                )}
                 {linkableOrders.map((order) => (
                   <option key={order.id} value={order.id}>
                     {order.label}
                   </option>
                 ))}
               </select>
-              <small>При выборе заявки возврат будет принят вместе с её подтверждением.</small>
+              <small>
+                {invalidLink
+                  ? 'Выберите другую заявку или отдельное согласование.'
+                  : returnResolution === 'Скидка'
+                    ? 'Размер скидки администратор согласует отдельно.'
+                    : 'При выборе заявки возврат будет принят вместе с её подтверждением.'}
+              </small>
             </label>
             <label>
               Комментарий
@@ -1725,13 +1753,14 @@ export function ClientPortal() {
               type="button"
               disabled={
                 sendingReturn ||
+                invalidLink ||
                 !identity ||
                 !returnReason ||
                 !selectedReturnItems.length ||
                 (returnResolution === 'Обмен' && returnExchangeBlocked)
               }
               onClick={() => {
-                if (!identity || !selectedReturnOrder) return
+                if (!identity || !selectedReturnOrder || invalidLink) return
                 setSendingReturn(true)
                 void submitClientReturn({
                   clientId: identity.clientId,

@@ -5,7 +5,7 @@ import type { Backup } from '@/types/Backup'
 import { Settings } from '@/types/Settings'
 export async function exportBackupJson(includeClientCredentials = false): Promise<Backup> {
   return db.transaction('r', db.tables, async () => {
-    const data = await readData()
+    const data = await readData(true)
     const { github } = await getDevice()
     const invoices = await db.invoices.toArray()
     const clients = includeClientCredentials

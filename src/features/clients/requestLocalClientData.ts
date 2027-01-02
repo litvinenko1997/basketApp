@@ -23,11 +23,15 @@ export async function requestLocalClientData(database: unknown, publish = false)
     throw Error('Локальная база клиента вернула неверный ответ')
   }
   if (id && result && typeof result === 'object') {
-    if ('conflict' in result && typeof result.conflict === 'string')
+    if ('conflict' in result && typeof result.conflict === 'string') {
       localStorage.setItem('conflict.' + key, result.conflict)
+      if ('comparison' in result && typeof result.comparison === 'string')
+        localStorage.setItem('comparison.' + key, result.comparison)
+    }
     if (response.ok && 'publication' in result && typeof result.publication === 'string') {
       localStorage.setItem(key, result.publication)
       localStorage.removeItem('conflict.' + key)
+      localStorage.removeItem('comparison.' + key)
     }
   }
   if (!response.ok) {

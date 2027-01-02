@@ -20,3 +20,12 @@ test('показывает отзыв доступа после завершен
 
   await expect(page.getByRole('alert')).toContainText('Доступ клиента отозван')
 })
+
+test('Стандартная пара admin/admin не даёт доступ', async ({ page }) => {
+  await page.goto('./')
+  await page.locator('[name=login]').fill('admin')
+  await page.locator('[name=password]').fill('admin')
+  await page.getByRole('button', { name: 'Войти' }).click()
+  await expect(page.getByRole('alert')).toContainText('Неверный формат логина')
+  expect(await page.evaluate(() => localStorage.getItem('basket.session'))).toBeNull()
+})

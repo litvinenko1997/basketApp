@@ -257,7 +257,7 @@ body {
   padding: 11px 12px;
   gap: 8px;
 }
-.shell .productCard .productLink .productPic {
+.shell .productCard .productIntro .productPic {
   height: 48px;
   width: 48px;
   border-radius: 10px;

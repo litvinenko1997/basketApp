@@ -28,6 +28,7 @@ export async function publishClientData(
   }
   const catalog = data.products.filter((product) => product.active)
   const failed: string[] = []
+  const conflicts: string[] = []
   for (const account of accounts)
     if (account.role === 'user') {
       const client = clients.get(account.clientId)
@@ -78,8 +79,23 @@ export async function publishClientData(
       } catch (error) {
         if (typeof localStorage !== 'undefined')
           localStorage.setItem('basket.pending.' + account.clientId, '1')
-        failed.push(client.name + ' — ' + (error instanceof Error ? error.message : 'ошибка записи'))
+        if (
+          typeof localStorage !== 'undefined' &&
+          localStorage.getItem('conflict.basket.publication.' + account.clientId)
+        )
+          conflicts.push(client.name)
+        else
+          failed.push(client.name + ' — ' + (error instanceof Error ? error.message : 'ошибка записи'))
       }
     }
+  if (conflicts.length) {
+    const message =
+      'Сверьте кабинеты в разделе «Профиль → Копии → Диагностика». ' +
+      conflicts.slice(0, 3).join(', ') +
+      (conflicts.length > 3 ? ' и ещё ' + (conflicts.length - 3) : '')
+    if (!failed.length) throw new PublicationConflict(message)
+    failed.unshift(message)
+  }
   if (failed.length) throw Error(failed.slice(0, 3).join('. '))
 }
+export class PublicationConflict extends Error {}

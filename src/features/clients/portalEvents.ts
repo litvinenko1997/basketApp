@@ -69,18 +69,26 @@ export function portalEvents(
           return
         }
         if (delay === 1500) {
-          void events.update()
           warning = setTimeout(() => {
             warned = true
             notify('Связь с сервисом заявок прервалась. Восстанавливаем подключение.', true)
           }, 10000)
         }
+        if (navigator.onLine && delay === 1500) void events.update()
         timer = setTimeout(events.connect, delay)
         delay = Math.min(120000, delay * 2)
       }
     },
   }
-  window.addEventListener('online', events.connect, { signal: abort.signal })
+  window.addEventListener(
+    'online',
+    () => {
+      failures = 0
+      if (socket?.readyState === WebSocket.OPEN) void events.update()
+      else events.connect()
+    },
+    { signal: abort.signal },
+  )
   document.addEventListener(
     'visibilitychange',
     () => {

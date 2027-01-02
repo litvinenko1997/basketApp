@@ -11,6 +11,7 @@ export type PortalDraft = {
   repeatStep: number
   repeatWeekdays: boolean
   seriesScope: 'only' | 'following'
+  linkedOrderId?: string
   returningOrderId: string
   returnQuantities: Record<string, number>
   returnReason: string

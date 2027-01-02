@@ -133,6 +133,24 @@ const clientData = z
   )
 type ClientData = z.infer<typeof clientData>
 
+function publicationContent(data: ClientData) {
+  const { publication, expectedPublication, ...content } = data
+  const byId = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    String(a.id).localeCompare(String(b.id))
+  return JSON.stringify(
+    {
+      ...content,
+      orders: [...data.orders].sort(byId),
+      returns: [...data.returns].sort(byId),
+      products: [...(data.products ?? [])].sort(byId),
+    },
+    (_, value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value,
+  )
+}
+
 type ClientOrderValidation = { valid: false; error: string; status: number } | { valid: true }
 type ClientReturnValidation = { valid: false; error: string; status: number } | { valid: true }
 
@@ -267,7 +285,12 @@ function validateClientReturn(
         used.set(line.productId, (used.get(line.productId) ?? 0) + line.qty)
   }
   for (const request of requests)
-    if (request.status === 'pending' && request.orderId === submission.orderId)
+    if (
+      request.status === 'pending' &&
+      request.clientId === submission.clientId &&
+      request.orderId === submission.orderId &&
+      !database.returns.some((record) => record.id === request.id)
+    )
       for (const item of request.items)
         used.set(item.productId, (used.get(item.productId) ?? 0) + item.qty)
 
@@ -1063,6 +1086,20 @@ export function portalService(storage: {
               }
             const nextQueue = queue.requests.filter((item) => !deletedIds.has(item.id))
             await writeClientOrderQueue(nextQueue)
+            const inbox = await readClientReturnQueue()
+            let detached = false
+            for (const r of inbox.requests) {
+              if (
+                r.clientId === clientDelete.data.clientId &&
+                r.status === 'pending' &&
+                r.linkedOrderId &&
+                deletedIds.has(r.linkedOrderId)
+              ) {
+                delete r.linkedOrderId
+                detached = true
+              }
+            }
+            if (detached) await writeClientReturnQueue(inbox.requests)
             if (deletedIds.size) {
               const tombstones = await readClientOrderTombstones()
               await writeClientOrderTombstones([
@@ -1140,7 +1177,9 @@ export function portalService(storage: {
             await writeClientOrderQueue(requests)
           }
           const tombstones = await readClientOrderTombstones()
-          const remaining = tombstones.tombstones.filter((item) => item.id !== parsed.data.id)
+          const remaining = tombstones.tombstones.filter(
+            (item) => !!parsed.data.expected || item.id !== parsed.data.id,
+          )
           if (remaining.length !== tombstones.tombstones.length)
             await writeClientOrderTombstones(remaining)
           return (
@@ -1304,7 +1343,9 @@ export function portalService(storage: {
         }
         const acknowledged = await serialize(async () => {
           const queue = await readClientReturnQueue()
-          const requests = queue.requests.filter((item) => item.id !== parsed.data.id)
+          const requests = queue.requests.filter(
+            (item) => item.id !== parsed.data.id || item.status !== 'pending',
+          )
           if (requests.length !== queue.requests.length) await writeClientReturnQueue(requests)
           return requests.length !== queue.requests.length
         })
@@ -1463,8 +1504,22 @@ export function portalService(storage: {
           previous?.publication &&
           previous.publication !== parsed.data.publication &&
           previous.publication !== parsed.data.expectedPublication
-        )
-          return { conflict: previous.publication }
+        ) {
+          if (publicationContent(previous) === publicationContent(parsed.data)) return previous
+          return {
+            conflict: previous.publication,
+            comparison:
+              'В кабинете заявок ' +
+              previous.orders.length +
+              ', актов ' +
+              previous.returns.length +
+              '. На устройстве заявок ' +
+              parsed.data.orders.length +
+              ', актов ' +
+              parsed.data.returns.length +
+              '.',
+          }
+        }
         delete parsed.data.expectedPublication
         if (!url.searchParams.has('publish') && previous?.publication)
           parsed.data.publication = previous.publication
@@ -1475,6 +1530,44 @@ export function portalService(storage: {
         const deleted = new Set(previous?.orders.filter((o) => o.invoiceDeleted).map((o) => o.id))
         for (const order of parsed.data.orders)
           if (deleted.has(order.id) && !order.invoiceRestored) order.invoiceDeleted = true
+        // Publish the act and retire its request in the same Worker commit.
+        const oldActs = new Set(previous?.returns.map((r) => r.id))
+        const newActs = new Set(parsed.data.returns.filter((r) => !oldActs.has(r.id)).map((r) => r.id))
+        const activeOrders = new Set(
+          parsed.data.orders.filter((o) => o.status !== 'Отменён').map((o) => o.id),
+        )
+        const removedDrafts = new Set(
+          previous?.orders
+            .filter((o) => o.status === 'Черновик' && !activeOrders.has(o.id))
+            .map((o) => o.id),
+        )
+        const removedInvoices = new Set(
+          previous?.orders
+            .filter((o) => o.status !== 'Черновик' && !activeOrders.has(o.id) && o.status !== 'Отменён')
+            .map((o) => o.id),
+        )
+        if (newActs.size || removedDrafts.size || removedInvoices.size) {
+          const inbox = await readClientReturnQueue()
+          let changed = false
+          const remaining = inbox.requests.filter((r) => {
+            if (r.clientId !== parsed.data.clientId) return true
+            if (removedInvoices.has(r.orderId)) {
+              changed = true
+              return false
+            }
+            if (newActs.has(r.id)) {
+              if (r.status === 'rejected') return true
+              changed = true
+              return false
+            }
+            if (r.status === 'pending' && r.linkedOrderId && removedDrafts.has(r.linkedOrderId)) {
+              delete r.linkedOrderId
+              changed = true
+            }
+            return true
+          })
+          if (changed) await writeClientReturnQueue(remaining)
+        }
         await writeClientDatabase(parsed.data)
         if (!account && clientAccount) {
           const users = database.users.filter(
@@ -1503,8 +1596,9 @@ export function portalService(storage: {
       }
       if ('conflict' in saved) {
         send(response, 409, {
-          error: 'Другая версия кабинета. Сверьте данные в профиле в разделе «Копии».',
+          error: 'Данные отличаются. Откройте «Профиль → Копии → Диагностика»',
           conflict: saved.conflict,
+          comparison: saved.comparison,
         })
         return
       }

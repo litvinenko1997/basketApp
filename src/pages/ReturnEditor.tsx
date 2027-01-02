@@ -25,7 +25,6 @@ import { SearchablePicker } from '@/shared/ui/SearchablePicker'
 import type { Order } from '@/types/Order'
 import { notify } from '@/shared/lib/notify'
 import { requestClientReturnInbox } from '@/features/clients/requestClientReturnInbox'
-import { acknowledgeClientReturn } from '@/features/clients/acknowledgeClientReturn'
 import type { ClientReturnRequest } from '@/types/ClientReturnRequest'
 export function ReturnEditor({
   param,
@@ -91,7 +90,12 @@ export function ReturnEditor({
         setClientRequest(request)
         choose(request.clientId)
         select(request.orderId)
-        if (request.linkedOrderId) setSettlementOrderId(request.linkedOrderId)
+        const linked = orders.find(
+          (o) => o.id === request.linkedOrderId && o.clientId === request.clientId,
+        )
+        setSettlementOrderId(
+          linked && posted(linked) && !shipmentDay(linked) && linked.date >= today ? linked.id : '',
+        )
         set(
           Object.fromEntries(
             request.items.map((item) => [JSON.stringify([request.orderId, item.productId]), item.qty]),
@@ -202,9 +206,21 @@ export function ReturnEditor({
           id = previous?.id ?? (clientRequestId || crypto.randomUUID()),
           approvedAt = new Date(),
           attachToFutureOrder =
-            !!clientRequest && !clientRequest.linkedOrderId && approvedAt.getUTCHours() >= 15
+            !!clientRequest &&
+            !clientRequest.linkedOrderId &&
+            deliveryMode === 'nextOrder' &&
+            approvedAt.getUTCHours() >= 15
         void task(
           async () => {
+            if (clientRequest) {
+              const latest = (await requestClientReturnInbox()).find((r) => r.id === clientRequest.id)
+              if (
+                !latest ||
+                latest.status !== 'pending' ||
+                latest.linkedOrderId !== clientRequest.linkedOrderId
+              )
+                throw Error('Заявка на возврат уже изменена. Откройте её заново.')
+            }
             await saveReturn(
               {
                 id,
@@ -235,17 +251,6 @@ export function ReturnEditor({
               },
               previous,
             )
-            if (clientRequestId) {
-              try {
-                await acknowledgeClientReturn(clientRequestId)
-              } catch (error) {
-                notify(
-                  'Акт сохранён, но заявку клиента не удалось убрать из очереди. ' +
-                    (error instanceof Error ? error.message : ''),
-                  true,
-                )
-              }
-            }
           },
           previous ? 'Возврат обновлён' : 'Акт возврата сохранён',
           'returns/' + id,
@@ -258,9 +263,11 @@ export function ReturnEditor({
           <div className="notice">
             Заявка от клиента · {clientRequest.reason} · {clientRequest.resolution}. Проверьте позиции и
             оформите акт возврата.
-            {!clientRequest.linkedOrderId && new Date().getUTCHours() >= 15 && (
-              <> Одобрение после 18:00 МСК — возврат прикрепится только к следующей новой заявке.</>
-            )}
+            {!clientRequest.linkedOrderId &&
+              deliveryMode === 'nextOrder' &&
+              new Date().getUTCHours() >= 15 && (
+                <> Одобрение после 18:00 МСК — возврат прикрепится только к следующей новой заявке.</>
+              )}
           </div>
         )}
         <div className="fields">
@@ -376,6 +383,12 @@ export function ReturnEditor({
           <>
             <SearchablePicker<Order>
               label="Накладная для зачёта"
+              disabled={
+                !!clientRequest &&
+                !clientRequest.linkedOrderId &&
+                deliveryMode === 'nextOrder' &&
+                new Date().getUTCHours() >= 15
+              }
               options={settlementTargets}
               value={settlementOrderId}
               emptyOptionLabel="Автоматически к ближайшей подтверждённой заявке"

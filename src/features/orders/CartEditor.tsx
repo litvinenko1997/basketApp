@@ -1,3 +1,4 @@
+import { approveLinkedClientReturns } from '@/features/returns/approveLinkedClientReturns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getDevice } from '@/shared/db/getDevice'
 import { editable } from '@/entities/orders/editable'
@@ -125,10 +126,21 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
         if (end && dates.length < 2) return notify('Выберите минимум две даты', true)
         if (end && !confirm('Создать заявки на ' + dates.length + ' дат для ' + client?.name + '?'))
           return
-        void task(
-          () => submitCart(cart, client, settings, draft, previous, dates, step, end, weekdays),
-          draft ? 'Черновик сохранён' : 'Заказ и накладная сохранены',
-        )
+        void task(async () => {
+          await submitCart(cart, client, settings, draft, previous, dates, step, end, weekdays)
+          if (!draft && previous?.status === 'Черновик') {
+            try {
+              await approveLinkedClientReturns(previous.id)
+            } catch (error) {
+              return notify(
+                'Заказ подтверждён. Проверьте возвраты клиента. ' +
+                  (error instanceof Error ? error.message : ''),
+                true,
+              )
+            }
+          }
+          notify(draft ? 'Черновик сохранён' : 'Заказ и накладная сохранены')
+        })
       }}
     >
       {(!settings.company || !settings.agent) && (
@@ -176,7 +188,14 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
         <ClientPicker
           clients={clients}
           value={cart.clientId}
-          disabled={!!(previous && (shipmentDay(previous) || previous.paid))}
+          disabled={
+            !!(
+              previous &&
+              (shipmentDay(previous) ||
+                previous.paid ||
+                previous.comment === 'Заявка отправлена клиентом через личный кабинет')
+            )
+          }
           change={(selectedClient) => {
             toggle(false)
             set({

@@ -1,3 +1,4 @@
+import { replaceRoute } from '@/shared/lib/replaceRoute'
 import { ClientSourceDetails } from '@/features/clients/ClientSourceDetails'
 import { income } from '@/entities/metrics/income'
 import { paymentLabel } from '@/entities/orders/paymentLabel'
@@ -108,7 +109,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
           select={(label) => {
             go(label)
             const route = Object.entries(clientSections).find(([, title]) => title === label)?.[0]
-            location.hash = route ? '#/clients/' + id + '/' + route : '#/clients/' + id
+            replaceRoute(route ? '#/clients/' + id + '/' + route : '#/clients/' + id)
             if (label === 'Аналитика' && p.mode === 'Всё время') set(makePeriod('30 дней', today))
           }}
         />

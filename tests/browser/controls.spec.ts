@@ -169,6 +169,8 @@ test('Период, график контактов, план, SMS, долг, о
   await expect(page.locator('.orderTimeline')).toBeVisible()
   page.once('dialog', (d) => d.accept())
   await page.getByLabel('Удалить заявку и накладную').click()
+  await expect(page.getByRole('heading', { name: 'Возвраты', exact: true })).toBeVisible()
+  await page.locator('nav a[href="#/orders"]').click()
   await expect(page.locator('.orderTabs')).toContainText('Выполнены 0')
   await page.locator('nav a[href="#/catalog"]').click()
   await expect(page.locator('.productCard')).toContainText('Остаток 6 шт.')

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { getDevice } from '@/shared/db/getDevice'
 import { useData } from '@/shared/db/useData'
@@ -10,12 +10,21 @@ export function Diagnostics() {
   const device = useLiveQuery(getDevice, [])
   const { clients, syncLogs } = useData()
   const [result, display] = useState('')
+  const [, refresh] = useState(0)
+  useEffect(() => {
+    const abort = new AbortController()
+    window.addEventListener('basket:publication', () => refresh((n) => n + 1), { signal: abort.signal })
+    return () => abort.abort()
+  }, [])
   if (!device) return null
   const conflicts = clients.filter((c) => localStorage.getItem('conflict.basket.publication.' + c.id))
   const last = syncLogs.find((l) => l.ok && l.action.toLowerCase().includes('выгрузка'))
   return (
     <details className="panel">
-      <summary>Диагностика и синхронизация устройств</summary>
+      <summary>
+        Диагностика и синхронизация устройств
+        {conflicts.length ? ' · требуют сверки ' + conflicts.length : ''}
+      </summary>
       <div className="stack">
         <small>
           Последняя выгрузка ·{' '}
@@ -73,27 +82,30 @@ export function Diagnostics() {
         </button>
         <small>{result}</small>
         {conflicts.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => {
-              const key = 'basket.publication.' + c.id
-              const version = localStorage.getItem('conflict.' + key)
-              if (
-                version &&
-                confirm(
-                  'После сверки с актуальной копией заменить данные кабинета «' +
-                    c.name +
-                    '» версией с этого устройства?',
-                )
-              ) {
-                localStorage.setItem(key, version)
-                window.dispatchEvent(new Event('basket:accounts'))
-                display('Запрошена повторная синхронизация')
-              }
-            }}
-          >
-            Синхронизировать · {c.name}
-          </button>
+          <div className="stack" key={c.id}>
+            <b>{c.name}</b>
+            <small>{localStorage.getItem('comparison.basket.publication.' + c.id)}</small>
+            <button
+              onClick={() => {
+                const key = 'basket.publication.' + c.id
+                const version = localStorage.getItem('conflict.' + key)
+                if (
+                  version &&
+                  confirm(
+                    'После сверки с актуальной копией заменить данные кабинета «' +
+                      c.name +
+                      '» версией с этого устройства?',
+                  )
+                ) {
+                  localStorage.setItem(key, version)
+                  window.dispatchEvent(new Event('basket:accounts'))
+                  display('Запрошена повторная синхронизация')
+                }
+              }}
+            >
+              Заменить кабинет данными устройства
+            </button>
+          </div>
         ))}
       </div>
     </details>

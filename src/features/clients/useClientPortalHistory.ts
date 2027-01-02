@@ -27,6 +27,7 @@ export function useClientPortalHistory() {
           setHistory((current) => current ?? cached)
       })
       .catch(() => undefined)
+    if (!navigator.onLine) setError('Нет подключения к интернету.')
     const checking = { current: false }
     if (!import.meta.env.DEV) {
       const stop = portalEvents(identity, () =>

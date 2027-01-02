@@ -1,3 +1,7 @@
+import { useRouteHash } from '@/shared/lib/useRouteHash'
+import { ReturnInboxContext } from '@/features/clients/ReturnInboxContext'
+import { useClientReturnRequests } from '@/features/clients/useClientReturnRequests'
+import { backToSource } from '@/shared/lib/backToSource'
 import { PushSettings } from '@/features/clients/PushSettings'
 import { overdueDelivery } from '@/entities/orders/overdueDelivery'
 import { useContactReminder } from '@/features/clients/useContactReminder'
@@ -32,22 +36,14 @@ export function Shell() {
   const data = useData(),
     { orders, clients, settings, today, online, products, returns } = data
   useContactReminder(clients, orders)
-  const [hash, setHash] = useState(location.hash)
+  const hash = useRouteHash('#/dashboard')
   const [alerts, setAlerts] = useState(false)
   const device = useLiveQuery(getDevice, [])
-  useEffect(() => {
-    const abort = new AbortController()
-    window.addEventListener(
-      'hashchange',
-      () => {
-        setHash(location.hash)
-        window.scrollTo(0, 0)
-        setAlerts(false)
-      },
-      { signal: abort.signal },
-    )
-    return () => abort.abort()
-  }, [])
+  const inbox = useClientReturnRequests(import.meta.env.DEV || !!device?.portalKey)
+  const returnCount = inbox.requests.filter(
+    (r) => r.status === 'pending' && !returns.some((a) => a.id === r.id),
+  ).length
+  useEffect(() => setAlerts(false), [hash])
   const [route, query = ''] = hash.replace(/^#\/?/, '').split('?')
   const [section, id, param, pathDelivery] = route.split('/')
   const delivery = pathDelivery || new URLSearchParams(query).get('date') || undefined
@@ -96,6 +92,7 @@ export function Shell() {
               <n.icon />
               <span>{n.label}</span>
               {n.key === 'orders' && count > 0 && <em>{count}</em>}
+              {n.key === 'returns' && returnCount > 0 && <em>{returnCount}</em>}
             </a>
           ))}
         </nav>
@@ -123,16 +120,20 @@ export function Shell() {
       <main className="main">
         <header>
           <div className="row headTitle">
-            {id && section !== 'profile' ? (
+            {id || section === 'analytics' ? (
               <a
                 className="icon"
                 aria-label="Назад"
-                href={'#/' + section + (id === 'edit' && param ? '/' + param : '')}
+                href={
+                  history.state?.basketFrom || (section === 'analytics' ? '#/dashboard' : '#/' + section)
+                }
                 onClick={(event) => {
-                  if (window.history.length > 1) {
-                    event.preventDefault()
-                    window.history.back()
-                  }
+                  event.preventDefault()
+                  backToSource(
+                    section === 'analytics'
+                      ? '#/dashboard'
+                      : '#/' + section + (id === 'edit' && param ? '/' + param : ''),
+                  )
                 }}
               >
                 <ChevronLeft />
@@ -178,7 +179,9 @@ export function Shell() {
         </header>
         <div className="content">
           <PushSettings profile={active.key === 'profile'} ready={!!device?.portalKey && online} />
-          <Router key={routeKey} section={active.key} id={id} param={param} delivery={delivery} />
+          <ReturnInboxContext.Provider value={inbox}>
+            <Router key={routeKey} section={active.key} id={id} param={param} delivery={delivery} />
+          </ReturnInboxContext.Provider>
         </div>
       </main>
       {alerts && <Alerts close={() => setAlerts(false)} />}

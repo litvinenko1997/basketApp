@@ -19,7 +19,8 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
       await db.discussions.clear()
       await db.discussions.bulkPut(inbox.discussions ?? [])
     })
-  for (const id of inbox.deletedIds) {
+  const deleted = new Set(inbox.deletedIds)
+  for (const id of deleted) {
     await db.transaction('rw', db.orders, db.invoices, async (tx) => {
       actors.set(tx, 'Клиент')
       const order = await db.orders.get(id)
@@ -40,6 +41,7 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
   let failed = false
   const requests = inbox.requests
   for (const request of requests) {
+    if (deleted.has(request.id)) continue
     try {
       const previous = await db.orders.get(request.id)
       if (previous && previous.status !== 'Черновик') {

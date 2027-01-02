@@ -237,6 +237,19 @@ test('Личный каталог и повторы по Москве работ
     expect(
       (await call('client-orders', 'POST', { ...session, items: [{ productId: 'p', qty: 1 }] })).status,
     ).toBe(409)
+    const equivalent = await call(
+      'publish',
+      'PUT',
+      {
+        ...base,
+        products: [...base.products].reverse(),
+        publication: 'same-content',
+        creditBlocked: true,
+      },
+      true,
+    )
+    expect(equivalent.status).toBe(200)
+    expect((await equivalent.json()).publication).toBe('v1')
     expect(
       (await call('publish', 'PUT', { ...base, publication: 'stale', expectedPublication: 'v0' }, true))
         .status,

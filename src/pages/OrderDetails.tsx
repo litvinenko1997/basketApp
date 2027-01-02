@@ -36,7 +36,7 @@ import { useState } from 'react'
 import { Modal } from '@/shared/ui/Modal'
 import { Choice } from '@/shared/ui/Choice'
 import { cancellationReasons } from '@/entities/orders/cancellationReasons'
-import { deleteInvoice } from '@/features/pdf/deleteInvoice'
+import { removeRecord } from '@/features/removal/removeRecord'
 export function OrderDetails({ id }: { id: string }) {
   const [cancellationOpen, setCancellationOpen] = useState(false)
   const { clients, orders, products, returns, today } = useData(),
@@ -196,13 +196,10 @@ export function OrderDetails({ id }: { id: string }) {
                   confirm(
                     'Удалить накладную № ' +
                       o.number +
-                      ' у вас и у клиента? Заказ, оплаты и возвраты сохранятся. Отменить удаление нельзя.',
+                      ' вместе с заказом, оплатами, связанными актами возврата и сводными документами у вас и у клиента? Долги, статистика и склад будут пересчитаны. Восстановление из корзины доступно 30 дней.',
                   )
                 )
-                  void task(
-                    () => deleteInvoice(o),
-                    'Накладная удалена. Кабинет клиента обновится при синхронизации.',
-                  )
+                  void task(() => removeRecord({ kind: 'order', id: o.id }))
               }}
             >
               <Trash2 />

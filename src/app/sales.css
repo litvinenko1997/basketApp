@@ -647,12 +647,6 @@ button:disabled:hover {
 .productCard {
   position: relative;
 }
-.productCard .productLink::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
 .productCard button {
   position: relative;
   z-index: 1;
@@ -675,7 +669,7 @@ button:disabled:hover {
   grid-template-columns: 1fr;
   grid-template-rows: auto auto 1fr;
 }
-.productCard .productLink {
+.productCard .productIntro {
   align-items: center;
 }
 .productCard .productHeading {
@@ -708,15 +702,15 @@ button:disabled:hover {
   white-space: nowrap;
   font-size: 11px;
 }
-.productCard .productLink:hover h3 {
+.productCard .productLink:hover {
   color: var(--violet);
 }
-.productCard .productLink .productPic {
+.productCard .productIntro .productPic {
   height: 74px;
   width: 74px;
   border-radius: 12px;
 }
-.productCard .productLink small {
+.productCard .productIntro small {
   margin-top: 5px;
   overflow-wrap: anywhere;
 }
@@ -1712,7 +1706,7 @@ dialog.lightbox {
   .cards .panel {
     padding: 16px;
   }
-  .productCard .productLink .productPic {
+  .productCard .productIntro .productPic {
     width: 66px;
     height: 66px;
   }
