@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import api, { Portal } from '../worker/index'
 
 test('Единый вход администратора с двух устройств и запрет повторной регистрации', async () => {
@@ -46,7 +46,19 @@ test('Единый вход администратора с двух устро�
     )
   expect((await request({ action: 'login' })).status).toBe(428)
   expect((await request({ action: 'register' })).status).toBe(403)
-  const first = await request({ action: 'register', proof: env.ADMIN_KEY })
+  const github = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 302 }))
+    .mockResolvedValueOnce(Response.json({ key: env.ADMIN_KEY }))
+  const first = await (async () => {
+    try {
+      expect((await request({ action: 'register', pat: 'test-only' })).status).toBe(403)
+      expect(github.mock.calls[0][1]?.redirect).toBe('manual')
+      return await request({ action: 'register', pat: 'test-only' })
+    } finally {
+      github.mockRestore()
+    }
+  })()
   expect(first.status).toBe(200)
   const one = (await first.json()).session
   expect((await request({ action: 'register', proof: env.ADMIN_KEY })).status).toBe(409)

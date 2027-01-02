@@ -36,8 +36,8 @@ export class Admin {
       if (!config) return fail('Хранилище не подключено', 409)
       if (!/^\/contents\/backups\/(latest\.json|parts\/[a-f0-9]{64}\.bin)\?ref=main$/.test(input.path))
         return fail('Недоступный файл', 403)
-      return fetch('https://api.github.com/repos/litvinenko1997/basketBaza' + input.path, {
-        redirect: 'error',
+      const backup = await fetch('https://api.github.com/repos/litvinenko1997/basketBaza' + input.path, {
+        redirect: 'manual',
         headers: {
           Authorization: 'Bearer ' + (await unseal(secret, config)),
           'User-Agent': 'basket-orders',
@@ -47,6 +47,9 @@ export class Admin {
               : 'application/vnd.github.object+json',
         },
       })
+      if (backup.status >= 300 && backup.status < 400)
+        return fail('GitHub перенаправил запрос копии. Проверьте адрес репозитория.', 502)
+      return backup
     }
     const row = Array.from(this.storage.sql.exec('SELECT * FROM admin_auth WHERE id=1'))[0]
     if (login !== adminLogin || typeof password !== 'string' || !password || password.length > 128)
@@ -60,7 +63,7 @@ export class Admin {
         const res = await fetch(
           'https://api.github.com/repos/litvinenko1997/basketBaza/contents/portal-key.json?ref=main',
           {
-            redirect: 'error',
+            redirect: 'manual',
             headers: {
               Authorization: 'Bearer ' + input.pat,
               'User-Agent': 'basket-orders',
@@ -68,7 +71,13 @@ export class Admin {
             },
           },
         )
-        if (res.ok) proof = ((await res.json()) as { key: string }).key
+        if (!res.ok)
+          return fail(
+            'GitHub не подтвердил доступ к basketBaza. Проверьте PAT и право Contents на чтение. Код ' +
+              res.status,
+            403,
+          )
+        proof = ((await res.json()) as { key: string }).key
       }
       if (!proof || proof !== key) return fail('Не удалось подтвердить доступ к basketBaza', 403)
     } else {
