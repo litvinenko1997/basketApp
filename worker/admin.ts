@@ -1,9 +1,14 @@
 import type { Storage } from './index'
-import { passwordDigest } from '../src/features/auth/passwordDigest'
 import { adminLogin } from '../src/types/UserAccount'
 import { unseal } from './vault'
-import { timingSafeEqual } from 'node:crypto'
+import { createHmac, pbkdf2Sync, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
+// Workers caps PBKDF2 at 100,000 iterations. Keep the pepper outside SQLite.
+function passwordDigest(password: string, salt: string, secret: string) {
+  if (!secret) throw Error('Missing administrator password pepper')
+  const derived = pbkdf2Sync(password, salt, 100000, 32, 'sha256')
+  return createHmac('sha256', secret).update('basket-admin-v1:').update(derived).digest('base64')
+}
 export class Admin {
   constructor(private storage: Storage) {
     storage.sql.exec(
@@ -84,7 +89,10 @@ export class Admin {
       if (!row) return fail('Требуется однократное подтверждение доступа к basketBaza', 428)
       if (
         !['login', 'change'].includes(action) ||
-        !timingSafeEqual(Buffer.from(await passwordDigest(password, row.salt)), Buffer.from(row.digest))
+        !timingSafeEqual(
+          Buffer.from(passwordDigest(password, row.salt, secret)),
+          Buffer.from(row.digest),
+        )
       )
         return fail('Неверный логин или пароль')
       if (action === 'change' && !this.valid(token)) return fail('Войдите заново')
@@ -94,7 +102,7 @@ export class Admin {
       if (typeof next !== 'string' || next.length < 8 || next.length > 128 || /\s/.test(next))
         return fail('Пароль должен содержать 8–128 символов без пробелов', 400)
       const salt = crypto.randomUUID(),
-        digest = await passwordDigest(next, salt)
+        digest = passwordDigest(next, salt, secret)
       this.storage.transactionSync(() => {
         this.storage.sql.exec('INSERT OR REPLACE INTO admin_auth VALUES(1,?,?)', salt, digest)
         this.storage.sql.exec('DELETE FROM admin_sessions')
