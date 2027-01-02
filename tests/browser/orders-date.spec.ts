@@ -11,35 +11,16 @@ test('поиск не сжимается, выбранная дата сохра
   await page.locator('nav a[href="#/orders"]').click()
 
   const dateNavigator = page.locator('.calendarPanel .dateSelect')
-  const dateNavigatorBox = await dateNavigator.boundingBox()
-  expect(dateNavigatorBox).toBeTruthy()
-  expect(dateNavigatorBox!.width).toBeLessThanOrEqual(232)
-  const calendarBox = await page.locator('.calendarPanel').boundingBox()
-  expect(calendarBox).toBeTruthy()
-  expect(
-    Math.abs(
-      dateNavigatorBox!.x +
-        dateNavigatorBox!.width / 2 -
-        (calendarBox!.x + calendarBox!.width / 2),
-    ),
-  ).toBeLessThanOrEqual(1)
-  const displayedDate = dateNavigator.locator('.dateValue > span')
-  await expect(displayedDate).toHaveText('07.07.2026')
-  const displayedDateBox = await displayedDate.boundingBox()
-  const dateFieldBox = await dateNavigator.locator('.dateValue').boundingBox()
-  expect(displayedDateBox && dateFieldBox).toBeTruthy()
-  expect(
-    Math.abs(
-      displayedDateBox!.x +
-        displayedDateBox!.width / 2 -
-        (dateFieldBox!.x + dateFieldBox!.width / 2),
-    ),
-  ).toBeLessThanOrEqual(1)
-  const [previousBox, dateBox, nextBox] = await dateNavigator.locator(':scope > *').evaluateAll(
-    (elements) => elements.map((element) => element.getBoundingClientRect().toJSON()),
-  )
-  expect(dateBox.x).toBeGreaterThan(previousBox.x + previousBox.width)
-  expect(nextBox.x).toBeGreaterThan(dateBox.x + dateBox.width)
+  const days = dateNavigator.locator('.weekDate')
+  await expect(days).toHaveCount(7)
+  await expect(days.locator('b')).toHaveText(['04', '05', '06', '07', '08', '09', '10'])
+  await expect(days.nth(3)).toHaveClass(/selected/)
+  await expect(days.nth(3).locator('span').first()).toHaveText('вт')
+  await expect(days.nth(3).locator('.dayCount')).toHaveText('0')
+  await days.last().click()
+  await expect(page.getByLabel('Дата заявки')).toHaveValue('2026-07-10')
+  await expect(days.nth(3).locator('b')).toHaveText('10')
+  await page.getByLabel('Период заявок').selectOption('today')
   await expect(page.locator('.calendarPanel')).toHaveCSS('border-top-width', '1px')
 
   const toolbar = page.locator('.ordersPage > .toolbar')

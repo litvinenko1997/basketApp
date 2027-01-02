@@ -121,6 +121,8 @@ test('Доставка по GPS · 30 точек, два адреса, проп�
   const first = page.locator('.salesRow').filter({ hasText: 'Склад 1' })
   await expect(first.getByLabel('Маршрут', { exact: true })).toHaveAttribute('href', /45%2C42.01/)
   await expect(page.locator('.deliveryPlan')).toBeHidden()
+  await expect(page.locator('.orderWeek .selected .dayCount')).toHaveText('35')
+  await expect(page.locator('.orderWeek .weekDate').nth(4).locator('.dayCount')).toHaveText('1')
   await page.screenshot({ path: '.local/route.png' })
   await page.reload()
   await expect(page.locator('.visitBadge').nth(2)).toHaveText('Визит 2')

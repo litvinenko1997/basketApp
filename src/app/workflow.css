@@ -46,62 +46,78 @@
 .metric {
   position: relative;
 }
-.shell .content .calendarPanel .dateSelect {
-  display: flex;
-  gap: 8px;
-  width: min(100%, 232px);
-  align-items: center;
+.shell .content .ordersPage .panel.calendarPanel {
+  padding: 5px 4px;
+}
+.shell .content .calendarPanel .dateSelect.orderWeek {
+  display: grid;
+  grid-template-columns: 26px repeat(7, minmax(0, 1fr)) 26px;
+  gap: 1px;
+  width: min(100%, 520px);
   margin-inline: auto;
+  font-variant-numeric: tabular-nums;
 }
-.shell .content .calendarPanel .dateSelect > .icon {
-  flex: 0 0 var(--control, 36px);
-}
-.shell .content .calendarPanel .dateValue {
+.shell .content .calendarPanel .orderWeek > :is(button.icon, .weekDate) {
   position: relative;
   display: flex;
-  flex: 1 1 132px;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
+  align-items: center;
+  width: 100%;
   min-width: 0;
-  height: var(--control);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: white;
-  color: #303959;
+  height: 58px;
+  min-height: 0;
+  padding: 0;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 10px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  cursor: pointer;
+}
+.shell .content .calendarPanel .orderWeek button.icon {
+  color: var(--violet);
+}
+.orderWeek .weekDate b {
   font-size: 15px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  line-height: 18px;
+  color: var(--text);
+  font-weight: 700;
 }
-.shell .content .calendarPanel .dateValue:focus-within {
+.shell .content .calendarPanel .orderWeek button:hover {
+  background: var(--soft);
+}
+.shell .content .calendarPanel .orderWeek .weekDate.selected {
+  background: var(--tint);
+  color: var(--deep);
+}
+.orderWeek .selected b {
+  color: inherit;
+}
+.orderWeek .selected .dayCount {
+  background: var(--violet);
+  color: white;
+  min-width: 20px;
+  padding: 0 3px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.orderWeek .selected:focus-within {
   outline: 2px solid var(--violet);
-  outline-offset: 2px;
 }
-.shell .content .calendarPanel .dateValue > svg {
-  position: absolute;
-  left: 9px;
-  width: 15px;
-  height: 15px;
-  color: #747b92;
-  pointer-events: none;
-}
-.shell .content .calendarPanel .dateValue > span {
-  pointer-events: none;
-}
-.shell .content .calendarPanel .dateValue input {
+.shell .content .calendarPanel .orderWeek .weekDate input {
   position: absolute;
   inset: 0;
-  z-index: 1;
-  display: block;
-  min-width: 0;
+  opacity: 0;
   width: 100%;
-  max-width: 100%;
   height: 100%;
-  min-height: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
-  border: 0;
-  opacity: 0;
   cursor: pointer;
 }
 input[type='date'],
@@ -336,9 +352,6 @@ dialog .dialogBody iframe.productionPdf {
     border: 1px solid #e8eaf2;
     border-radius: 14px;
     box-shadow: none;
-  }
-  .shell .content .calendarPanel .dateSelect {
-    width: min(100%, 232px);
   }
   .shell .content .calendarPanel > .row > .seg {
     width: 100%;
@@ -654,17 +667,79 @@ dialog .dialogBody textarea.smsText {
     padding-inline: 10px;
   }
 }
-.deliveryPlan{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:10px;border-radius:12px;background:#f4f3ff;border:1px solid #e6e2fd}
-.deliveryPlan .warning{color:#934504}
-.deliveryPlan strong{display:flex;align-items:center;gap:6px;font-size:13px}
-.deliveryPlan .row{gap:6px}
-.deliveryPlan .link{justify-self:start;padding:0;min-height:24px;height:auto;font-size:12px;background:transparent;border:0;color:#5943d2}
-.visitBadge{display:inline-block;vertical-align:middle;border-radius:6px;background:#6048de;color:white;font-size:11px;line-height:18px;padding:0 6px;white-space:nowrap;margin-left:4px}
-.visitBadge.missing{color:#894407;background:#fff0d6}
-.visitPin{display:grid;place-items:center;border-radius:50%;border:2px solid white;color:white;background:#087d71;font-weight:bold;font-size:13px;box-shadow:0 2px 6px #18173844}
-.visitPin.planned{background:#6048de}
-.deliveryPopup a{display:block;font-weight:bold;margin-top:5px}
-@media(max-width:380px){
-.shell .content .ordersPage>.toolbar.slimTools:has(.deliveryPlanButton)>.search{grid-column:1/-1}
-.shell .content .ordersPage>.toolbar.slimTools:has(.deliveryPlanButton)>.ordersToolbarButtons{grid-column:1/-1;justify-self:stretch;justify-content:space-between}
+.deliveryPlan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f4f3ff;
+  border: 1px solid #e6e2fd;
+}
+.deliveryPlan .warning {
+  color: #934504;
+}
+.deliveryPlan strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.deliveryPlan .row {
+  gap: 6px;
+}
+.deliveryPlan .link {
+  justify-self: start;
+  padding: 0;
+  min-height: 24px;
+  height: auto;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  color: #5943d2;
+}
+.visitBadge {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 6px;
+  background: #6048de;
+  color: white;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 6px;
+  white-space: nowrap;
+  margin-left: 4px;
+}
+.visitBadge.missing {
+  color: #894407;
+  background: #fff0d6;
+}
+.visitPin {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid white;
+  color: white;
+  background: #087d71;
+  font-weight: bold;
+  font-size: 13px;
+  box-shadow: 0 2px 6px #18173844;
+}
+.visitPin.planned {
+  background: #6048de;
+}
+.deliveryPopup a {
+  display: block;
+  font-weight: bold;
+  margin-top: 5px;
+}
+@media (max-width: 380px) {
+  .shell .content .ordersPage > .toolbar.slimTools:has(.deliveryPlanButton) > .search {
+    grid-column: 1/-1;
+  }
+  .shell .content .ordersPage > .toolbar.slimTools:has(.deliveryPlanButton) > .ordersToolbarButtons {
+    grid-column: 1/-1;
+    justify-self: stretch;
+    justify-content: space-between;
+  }
 }

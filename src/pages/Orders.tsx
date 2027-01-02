@@ -13,7 +13,7 @@ import { Status } from '@/types/Status'
 import { matches } from '@/shared/lib/matches'
 import { OrdersList } from '@/widgets/OrdersList'
 import { shiftDate } from '@/shared/lib/shiftDate'
-import { Plus, ChevronLeft, ChevronRight, ShoppingBasket, Filter, CalendarDays } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, ShoppingBasket, Filter } from 'lucide-react'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
 import { posted } from '@/entities/orders/posted'
@@ -42,6 +42,12 @@ export function Orders() {
   const [routeTools, setRouteTools] = useState<HTMLSpanElement | null>(null)
   const [mapDate, setMapDate] = useState('')
   const d = date ?? today
+  const counts = new Map<string, number>()
+  for (const order of orders) {
+    const day = shipmentDay(order) || order.date
+    counts.set(day, (counts.get(day) ?? 0) + 1)
+  }
+  const week = Array.from({ length: 7 }, (_, i) => shiftDate(d || today, i - 3))
   const tomorrow = shiftDate(today, 1)
   const datePreset = !d ? 'all' : d === today ? 'today' : d === tomorrow ? 'tomorrow' : 'custom'
   const productionOrders =
@@ -140,7 +146,7 @@ export function Orders() {
             <option value="today">Сегодня</option>
             <option value="tomorrow">Завтра</option>
             <option value="all">Все даты</option>
-            {datePreset === 'custom' && <option value="custom">Выбранная дата</option>}
+            {datePreset === 'custom' && <option value="custom">{shortDate(d)}</option>}
           </select>
           <select
             className="orderTabSelect"
@@ -167,7 +173,7 @@ export function Orders() {
       )}
       <section className="panel stack calendarPanel">
         <div className="row spread wrap">
-          <div className="row dateSelect">
+          <div className="dateSelect orderWeek">
             <button
               type="button"
               className="icon"
@@ -176,16 +182,61 @@ export function Orders() {
             >
               <ChevronLeft />
             </button>
-            <label className="dateValue">
-              <CalendarDays aria-hidden="true" />
-              <span>{d ? shortDate(d) : 'Все даты'}</span>
+            {week.map((day) => {
+              const count = counts.get(day) ?? 0
+              const weekday = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][
+                new Date(day + 'T12:00:00').getDay()
+              ]
+              const caption = weekday + ', ' + shortDate(day) + ', всего заявок — ' + count
+              const content = (
+                <>
+                  <span>{weekday}</span>
+                  <b>{day.slice(-2)}</b>
+                  <span className="dayCount">{count}</span>
+                </>
+              )
+              return day === d ? (
+                <label
+                  className="weekDate selected"
+                  key={day}
+                  title={caption + '. Выбрать дату'}
+                  aria-current="date"
+                >
+                  {content}
+                  <input
+                    type="date"
+                    aria-label="Дата заявки"
+                    aria-description={caption}
+                    value={d}
+                    onClick={(e) => {
+                      if (e.currentTarget.showPicker && navigator.userActivation?.isActive)
+                        e.currentTarget.showPicker()
+                    }}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  className="weekDate"
+                  key={day}
+                  aria-label={caption}
+                  title={caption}
+                  onClick={() => set(day)}
+                >
+                  {content}
+                </button>
+              )
+            })}
+            {!d && (
               <input
                 type="date"
+                hidden
                 aria-label="Дата заявки"
-                value={d}
+                value=""
                 onChange={(e) => set(e.target.value)}
               />
-            </label>
+            )}
             <button
               type="button"
               className="icon"
