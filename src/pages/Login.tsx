@@ -1,3 +1,4 @@
+import { adminLogin } from '@/types/UserAccount'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, Eye, EyeOff, UserRound, LockKeyhole, CloudOff } from 'lucide-react'
@@ -8,6 +9,8 @@ import { removeAuthWhitespace } from '@/features/auth/removeAuthWhitespace'
 import { Brand } from '@/shared/ui/Brand'
 export function Login() {
   const device = useLiveQuery(getDevice, [])
+  const [login, setLogin] = useState('')
+  const setup = login === adminLogin && !device?.digest
   const [visible, toggle] = useState(false)
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -67,20 +70,21 @@ export function Login() {
                   maxLength={100}
                   onInput={(e) => {
                     e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
+                    setLogin(e.currentTarget.value)
                   }}
                   placeholder="Введите логин"
                 />
               </div>
             </label>
             <label>
-              Пароль
+              {setup ? 'Новый пароль на этом устройстве' : 'Пароль'}
               <div className="inputIcon">
                 <LockKeyhole />
                 <input
                   required
                   type={visible ? 'text' : 'password'}
                   name="password"
-                  autoComplete="current-password"
+                  autoComplete={setup ? 'new-password' : 'current-password'}
                   maxLength={128}
                   onInput={(e) => {
                     e.currentTarget.value = removeAuthWhitespace(e.currentTarget.value)
@@ -98,6 +102,38 @@ export function Login() {
               </div>
             </label>
 
+            {setup && (
+              <>
+                <label>
+                  Повторите пароль
+                  <input
+                    required
+                    type="password"
+                    name="repeat"
+                    autoComplete="new-password"
+                    maxLength={128}
+                  />
+                </label>
+                <small>
+                  От 8 до 128 символов без пробелов. Пароль действует только в этом браузере.
+                </small>
+                <label>
+                  GitHub PAT для basketBaza
+                  <input
+                    required
+                    type="password"
+                    name="activationToken"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <small>Подтвердите доступ к приватной базе. Токен проверяется напрямую в GitHub.</small>
+                <label className="check">
+                  <input name="rememberToken" type="checkbox" />
+                  Сохранить PAT для копий и заявок на этом устройстве
+                </label>
+              </>
+            )}
             <button className="primary big">
               Войти <ArrowRight />
             </button>

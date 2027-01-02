@@ -9,10 +9,7 @@ export async function changePassword(form: HTMLFormElement) {
   const repeat = removeAuthWhitespace(String(values.get('repeat') ?? ''))
   const device = await getDevice()
   if (!current) throw Error('Введите текущий пароль')
-  if (
-    (device.digest ? await passwordDigest(current, device.salt) : current) !==
-    (device.digest || '244383')
-  )
+  if (!device.digest || (await passwordDigest(current, device.salt)) !== device.digest)
     throw Error('Текущий пароль неверен')
   if (next.length < 8 || next.length > 128)
     throw Error('Новый пароль должен содержать от 8 до 128 символов')

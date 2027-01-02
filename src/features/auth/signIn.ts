@@ -2,7 +2,7 @@ import { portalFetch } from '@/features/clients/portalFetch'
 import { z } from 'zod'
 import { passwordDigest } from '@/features/auth/passwordDigest'
 import { getDevice } from '@/shared/db/getDevice'
-import { updateDevice } from '@/shared/db/updateDevice'
+import { activateAdmin } from './activateAdmin'
 import { ClientAccount, LoginCredentials, UserDatabase, adminLogin } from '@/types/UserAccount'
 import { getUserAccounts } from '@/features/clients/getUserAccounts'
 import { requestLocalUsers } from '@/features/clients/requestLocalUsers'
@@ -18,16 +18,12 @@ export async function signIn(form: HTMLFormElement) {
   if (!credentials.success) throw Error(credentials.error.issues[0]?.message ?? 'Проверьте данные входа')
   const { login, password } = credentials.data
   const device = await getDevice()
-  if (
-    login === adminLogin &&
-    (device.digest ? await passwordDigest(password, device.salt) : password) ===
-      (device.digest || '244383')
-  ) {
-    await updateDevice({ initialized: true })
+  if (login === adminLogin) {
+    if (!device.digest) await activateAdmin(values, password)
+    else if ((await passwordDigest(password, device.salt)) !== device.digest)
+      throw Error('Неверный логин или пароль')
     if (import.meta.env.DEV) await getUserAccounts()
     localStorage.setItem('basket.session', 'admin')
-  } else if (login === adminLogin) {
-    throw Error('Неверный логин или пароль')
   } else if (!import.meta.env.DEV) {
     const response = await portalFetch(false, '/api/login', {
       method: 'POST',

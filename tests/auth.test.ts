@@ -136,8 +136,14 @@ test('вход клиента получает только свою сесси�
 })
 
 test('убирает пробелы из паролей перед проверкой и сохранением', async () => {
+  const deviceBefore = await getDevice()
+  await db.settings.put({
+    ...deviceBefore,
+    salt: 'test-salt',
+    digest: await passwordDigest('localtest900', 'test-salt'),
+  })
   const fields = new Map([
-    ['old', '244 383'],
+    ['old', 'local test 900'],
     ['next', 'new pass 123'],
     ['repeat', 'new pass 123'],
   ])
@@ -159,8 +165,14 @@ test('убирает пробелы из паролей перед провер�
 })
 
 test('проверяет длину нового пароля после удаления пробелов', async () => {
+  const deviceBefore = await getDevice()
+  await db.settings.put({
+    ...deviceBefore,
+    salt: 'test-salt',
+    digest: await passwordDigest('localtest900', 'test-salt'),
+  })
   const fields = new Map([
-    ['old', '244383'],
+    ['old', 'local test 900'],
     ['next', '123 4567'],
     ['repeat', '123 4567'],
   ])
@@ -176,7 +188,7 @@ test('проверяет длину нового пароля после уда�
   await expect(changePassword({} as HTMLFormElement)).rejects.toThrow(
     'Новый пароль должен содержать от 8 до 128 символов',
   )
-  expect(await db.settings.get('device')).toBeUndefined()
+  expect((await getDevice()).digest).toBe(await passwordDigest('localtest900', 'test-salt'))
 })
 
 test('политика Pages разрешает подключение к API заявок', () => {

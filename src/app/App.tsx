@@ -1,4 +1,5 @@
-import {useVisitPush} from '@/features/clients/useVisitPush'
+import { getDevice } from '@/shared/db/getDevice'
+import { useVisitPush } from '@/features/clients/useVisitPush'
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { usePortalConnection } from '@/features/clients/usePortalConnection'
@@ -17,7 +18,11 @@ export function App() {
   const [session, setSession] = useState(localStorage.getItem('basket.session') ?? '')
   const [today, setToday] = useState(day())
   const [online, setOnline] = useState(navigator.onLine)
-  const admin = session === 'admin'
+  const activated = useLiveQuery(
+    async () => session === 'admin' && !!(await getDevice()).digest,
+    [session],
+  )
+  const admin = session === 'admin' && activated === true
   usePwaUpdate(true)
   useNightlyBackup(admin)
   useEffect(() => {
@@ -44,12 +49,14 @@ export function App() {
   const data = useLiveQuery(async () => (admin ? readData() : null), [admin])
   const key = usePortalConnection(admin && online)
   const sync = admin && (import.meta.env.DEV || (!!key && online))
-  useVisitPush(sync,data)
- useClientDatabaseSync(sync, data ?? null)
+  useVisitPush(sync, data)
+  useClientDatabaseSync(sync, data ?? null)
   useClientOrderInbox(sync, key, data ?? null)
   return (
     <>
-      {!session || (session !== 'admin' && !session.startsWith('user:')) ? (
+      {session === 'admin' && activated === undefined ? (
+        <div className="loading">Загрузка…</div>
+      ) : !admin && !session.startsWith('user:') ? (
         <Login />
       ) : session.startsWith('user:') ? (
         <ClientPortal key={session} />
