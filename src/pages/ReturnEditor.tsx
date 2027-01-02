@@ -85,7 +85,8 @@ export function ReturnEditor({
     void requestClientReturnInbox()
       .then((requests) => {
         const request = requests.find((item) => item.id === clientRequestId)
-        if (!request) throw Error('Заявка на возврат не найдена или уже обработана')
+        if (!request || request.status !== 'pending')
+          throw Error('Заявка на возврат не найдена или уже обработана')
         if (!active) return
         setClientRequest(request)
         choose(request.clientId)

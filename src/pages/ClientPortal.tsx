@@ -1,3 +1,4 @@
+import { ReturnRequestRow } from '@/features/returns/ReturnRequestRow'
 import { Negotiation } from '@/features/orders/Negotiation'
 import { PushSettings } from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
@@ -765,10 +766,10 @@ export function ClientPortal() {
                     return (
                       <article className="panel clientHistoryCard clientOrderCard" key={request.id}>
                         <div className="row spread clientOrderCardHeading">
-                          <div>
+                          <div className="clientOrderCardInformation">
                             <h3>Заявка № З-{request.id.slice(0, 6).toUpperCase()}</h3>
+                            {request.deliveryAddress && <small>{request.deliveryAddress}</small>}
                             <small>Доставка · {shortDate(request.deliveryDate)}</small>
-                            {request.deliveryAddress && <small>Адрес · {request.deliveryAddress}</small>}
                             {request.seriesId && (
                               <small aria-label="Повторяющаяся заявка">
                                 <Repeat size={14} /> Повтор · каждые {request.repeatStep ?? 1} дн.
@@ -1133,31 +1134,15 @@ export function ClientPortal() {
               {filteredReturnRequests.length > 0 && (
                 <section className="panel stack">
                   <h3>Заявки на возврат · {filteredReturnRequests.length}</h3>
-                  {filteredReturnRequests.map((request) => {
-                    const order = orders.find((item) => item.id === request.orderId)
-                    return (
-                      <article className="item" key={request.id}>
-                        <div>
-                          <b>
-                            Заявка на возврат
-                            {order ? ' · накладная № ' + order.number : ''}
-                          </b>
-                          <small>
-                            {shortDate(request.createdAt.slice(0, 10))} · {request.reason} ·{' '}
-                            {request.resolution}
-                          </small>
-                        </div>
-                        <div>
-                          <Tag
-                            value={request.status === 'rejected' ? 'Отказано' : 'Ожидает обработки'}
-                          />
-                          {request.status === 'rejected' && request.rejectionReason && (
-                            <small>Причина отказа · {request.rejectionReason}</small>
-                          )}
-                        </div>
-                      </article>
-                    )
-                  })}
+                  <div className="slimReturns">
+                    {filteredReturnRequests.map((request) => (
+                      <ReturnRequestRow
+                        key={request.id}
+                        request={request}
+                        order={orders.find((item) => item.id === request.orderId)}
+                      />
+                    ))}
+                  </div>
                 </section>
               )}
               {returnOrders.length > 0 && (
@@ -1592,7 +1577,7 @@ export function ClientPortal() {
                   const exchangeBlockedForLine =
                     returnResolution === 'Обмен' && product?.exchange === false
                   return (
-                    <div className="item refundLine" key={key}>
+                    <div className="item refundLine clientRefundLine" key={key}>
                       <div className="grow">
                         <b>{line.name}</b>
                         <small>
@@ -1619,7 +1604,7 @@ export function ClientPortal() {
                         (withinExchangeWindow && eligibility.eligible)) &&
                         max > 0 &&
                         !exchangeBlockedForLine && (
-                          <div className="counter">
+                          <div className="counter returnQuantity">
                             <button
                               type="button"
                               aria-label={'Уменьшить возврат ' + line.name}

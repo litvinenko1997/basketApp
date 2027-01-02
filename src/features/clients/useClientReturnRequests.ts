@@ -6,18 +6,20 @@ export function useClientReturnRequests() {
   const [requests, setRequests] = useState<ClientReturnRequest[]>([])
   const [error, setError] = useState('')
   useEffect(() => {
-    let active = true
+    let active = true,
+      version = 0
     const { refresh } = {
       refresh: () => {
+        const current = ++version
         void requestClientReturnInbox()
           .then((next) => {
-            if (active) {
+            if (active && current === version) {
               setRequests(next)
               setError('')
             }
           })
           .catch((cause: unknown) => {
-            if (active)
+            if (active && current === version)
               setError(cause instanceof Error ? cause.message : 'Не удалось получить заявки на возврат')
           })
       },

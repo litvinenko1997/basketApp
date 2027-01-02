@@ -1996,3 +1996,90 @@ body[data-busy] .busy {
     transform: scaleX(1);
   }
 }
+
+.shell .clientOrderCard {
+  gap: 8px;
+  padding: 12px;
+}
+.shell .clientOrderCardHeading {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) fit-content(44%);
+  align-items: start;
+  gap: 8px;
+}
+.shell .clientOrderCardInformation {gap: 3px;}
+.shell .clientOrderCardInformation button.clientOrderTitle {
+  display: block;
+  padding: 0;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+.shell .clientOrderCardHeading h3 {margin: 0; font-size: 13px; overflow-wrap: anywhere;}
+.shell .clientOrderCardHeading small {font-size: 12px;}
+.shell .clientOrderCardStatus {min-width: 0;gap: 3px;}
+.shell .clientOrderCardStatus .tag {
+  min-height: 20px;
+  white-space: normal;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.shell .clientOrderCardStatus > small {white-space: normal;}
+dialog .item.clientRefundLine {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+dialog .clientRefundLine .grow {min-width: 0;overflow-wrap: anywhere;}
+dialog .clientRefundLine .counter.returnQuantity {
+  display: grid;
+  grid-template-columns: 36px 46px 36px;
+  gap: 3px;
+  align-items: center;
+}
+dialog .counter.returnQuantity > button,
+dialog .counter.returnQuantity > input[type=number] {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  height: 36px;
+  padding: 0;
+  text-align: center;
+  font-size: 16px;
+  appearance: textfield;
+}
+@media (max-width: 359px) {
+  dialog .item.clientRefundLine {grid-template-columns: 1fr;}
+  .clientRefundLine .returnQuantity {justify-self: end;}
+}
+.pendingReminder {
+  padding: 10px;
+  background: #fff9ed;
+  border: 1px solid #efcf97;
+  border-radius: 10px;
+  min-width: 0;
+}
+.pendingReminder h2 {font-size: 13px; color: #854709;}
+.returnRequest {border-bottom: 1px solid var(--line);overflow-wrap: anywhere;}
+.returnRequest:last-child {border-bottom: 0;}
+.shell .returnRequest > summary.returnEntry {
+  cursor: pointer;
+  grid-template-columns: minmax(0,1fr) auto 16px;
+  border: 0;
+  list-style: none;
+  gap: 7px;
+  padding: 9px 0;
+}
+.returnRequest summary::-webkit-details-marker {display: none;}
+.shell .returnRequest > summary.returnEntry > svg {display: block;}
+.returnRequest[open] summary > svg {transform: rotate(180deg);}
+.requestDetails {padding: 4px 0 10px; font-size: 13px;}
+.requestDetails p {margin: 0;white-space: pre-wrap;}
+.requestDetails .row > b {white-space: nowrap;}
+.decisionActions {justify-content: flex-end;}
+
+.returnRequest summary > .warning {grid-column: 1 / -1;}

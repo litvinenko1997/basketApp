@@ -33,6 +33,7 @@ export function OrderCard({
       <div className="row spread clientOrderCardHeading">
         <div className="clientOrderCardInformation">
           {title}
+          {address && <small className="clientOrderCardAddress">{address}</small>}
           <small>Доставка · {shortDate(deliveryDate)}</small>
         </div>
         <div className="clientOrderCardStatus">
@@ -43,15 +44,12 @@ export function OrderCard({
           <Tag value={status} />
         </div>
       </div>
-      {address && <small className="clientOrderCardAddress">{address}</small>}
       {repeat && (
         <small aria-label="Повторяющаяся заявка">
           <Repeat size={14} /> Повтор · каждые {repeat.step} дн.
         </small>
       )}
-      {cancellationReason && (
-        <small className="warning">Причина отмены · {cancellationReason}</small>
-      )}
+      {cancellationReason && <small className="warning">Причина отмены · {cancellationReason}</small>}
       {children}
     </article>
   )

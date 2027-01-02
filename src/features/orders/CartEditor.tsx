@@ -1,3 +1,5 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { getDevice } from '@/shared/db/getDevice'
 import { editable } from '@/entities/orders/editable'
 import { outstanding } from '@/entities/orders/outstanding'
 import { mergeCart } from './mergeCart'
@@ -31,6 +33,7 @@ import { RepeatFields } from './RepeatFields'
 import { deliveryDates } from './deliveryDates'
 import { returnSettlementAmount } from '@/entities/returns/returnSettlementAmount'
 import { DeliveryDateField } from './DeliveryDateField'
+import { PendingReturns } from '@/features/returns/PendingReturns'
 import { ClientPicker } from './ClientPicker'
 import { shiftDate } from '@/shared/lib/shiftDate'
 export function CartEditor({ initial, previous: source }: { initial: Cart; previous?: Order }) {
@@ -44,6 +47,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
     [step, interval] = useState(1),
     [weekdays, work] = useState(false)
   const dates = end ? deliveryDates(cart.date, end, step, weekdays) : []
+  const device = useLiveQuery(getDevice, [])
   const client = clients.find((c) => c.id === cart.clientId)
   const duplicates =
     !previous && client
@@ -185,6 +189,7 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             })
           }}
         />
+        {client && (import.meta.env.DEV || device?.portalKey) && <PendingReturns clientId={client.id} />}
         <div className="deliveryScheduleRow wide">
           <DeliveryDateField
             value={cart.date}
