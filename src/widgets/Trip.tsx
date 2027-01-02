@@ -1,3 +1,14 @@
+import {
+  Truck,
+  ChevronDown,
+  Package,
+  Wallet,
+  ChartColumn,
+  Plus,
+  Trash2,
+  CheckCircle2,
+} from 'lucide-react'
+import './trip.css'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
 import { money } from '@/shared/lib/money'
@@ -92,11 +103,12 @@ export function Trip({ date }: { date: string }) {
   const { places } = {
     places: (list: typeof orders) => new Set(list.map((o) => o.clientId + '|' + o.buyer.address)).size,
   }
-  const report = [
+  const stops = [
     'Точек в плане · ' + places(orders.filter((o) => posted(o) && o.date === date)),
     'Доставлено точек по факту · ' + places(shipped),
     'Ожидают · ' + places(left),
-    'Продажи · ' + money(revenue),
+  ]
+  const payments = [
     ...(['cash', 'transfer', 'bank', 'unknown'] as const).map(
       (k, i) =>
         ['Наличные', 'Переводы', 'Расчётный счёт', 'Способ не указан'][i] +
@@ -109,106 +121,199 @@ export function Trip({ date }: { date: string }) {
           ),
         ),
     ),
+  ]
+  const totals = [
     'Долг по отгрузкам · ' + money(sum(shipped.map((o) => Math.max(0, outstanding(o, returns))))),
     'Возвраты · ' + money(sum(refunds.map((r) => r.total))),
     'Расходы · ' + money(costs),
-    'Комиссия за вычетом расходов · ' + money(income(revenue, settings.commission) - costs),
+  ]
+  const commission = income(revenue, settings.commission) - costs
+  const report = [
+    ...stops,
+    'Продажи · ' + money(revenue),
+    ...payments,
+    ...totals,
+    'Комиссия за вычетом расходов · ' + money(commission),
   ].join('\n')
   return (
-    <details className="panel">
-      <summary>Рейс · загрузка, расходы и закрытие дня</summary>
-      <div className="stack">
-        <h3>{shortDate(date)} · Товар в машине</h3>
-        {Array.from(manifest, ([id, r]) => {
-          const target = r.shipped + r.left,
-            qty = trip.loaded[id] ?? 0
-          return (
-            <div className="stack" key={id}>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={qty >= target && target > 0}
-                  disabled={!target}
-                  onChange={(e) =>
-                    actions.save({ loaded: { ...trip.loaded, [id]: e.target.checked ? target : 0 } })
-                  }
-                />
-                {r.name} · план {target} {r.unit}
-              </label>
-              <small>
-                Выдано {r.shipped} · Принято обратно {r.back} · Остаток {qty + r.back - r.shipped}
-              </small>
-              <label>
-                Загружено
-                <input
-                  key={qty}
-                  type="number"
-                  min="0"
-                  step="1"
-                  defaultValue={qty}
-                  onBlur={(e) => {
-                    const n = e.target.valueAsNumber
-                    if (Number.isInteger(n) && n >= 0 && n !== qty)
-                      actions.save({ loaded: { ...trip.loaded, [id]: n } })
-                  }}
-                />
-              </label>
+    <details className="panel trip">
+      <summary>
+        <Truck size={20} />
+        <span>Рейс · загрузка и расходы</span>
+        <ChevronDown size={18} />
+      </summary>
+      <div className="tripBody">
+        <div className="tripLine">
+          <strong>Точки доставки</strong>
+          <small>{shortDate(date)}</small>
+        </div>
+        <div className="tripStops">
+          {stops.map((entry, i) => (
+            <div key={i}>
+              <b>{entry.split(' · ')[1]}</b>
+              {['В плане', 'Доставлено', 'Ожидают'][i]}
             </div>
-          )
-        })}
-        <small>
-          Возвраты учитываются по дате передачи с отметкой возврата на склад. Отрицательный остаток
-          означает нехватку или незаполненную загрузку.
-        </small>
-        <h3>Расходы рейса</h3>
-        {trip.expenses.map((e) => (
-          <div className="row spread" key={e.id}>
-            <span>
-              {e.label} · {money(e.amount)}
-            </span>
-            <button
-              onClick={() => {
-                if (confirm('Удалить расход?'))
-                  actions.save({ expenses: trip.expenses.filter((x) => x.id !== e.id) })
-              }}
-            >
-              Удалить
+          ))}
+        </div>
+        <section>
+          <h3>
+            <Package size={17} />
+            Товар в машине
+          </h3>
+          {!manifest.size && <small>На этот день нет товаров для загрузки</small>}
+          {Array.from(manifest, ([id, r]) => {
+            const target = r.shipped + r.left,
+              qty = trip.loaded[id] ?? 0
+            return (
+              <div className="tripItem" key={id}>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={qty >= target && target > 0}
+                    disabled={!target}
+                    onChange={(e) =>
+                      actions.save({ loaded: { ...trip.loaded, [id]: e.target.checked ? target : 0 } })
+                    }
+                  />
+                  {r.name} · план {target} {r.unit}
+                </label>
+                <small>
+                  Выдано {r.shipped} · Возврат {r.back} ·{' '}
+                  <strong className={qty + r.back - r.shipped < 0 ? 'tripLoss' : ''}>
+                    Остаток {qty + r.back - r.shipped}
+                  </strong>
+                </small>
+                <label>
+                  Загружено
+                  <input
+                    key={qty}
+                    type="number"
+                    min="0"
+                    step="1"
+                    defaultValue={qty}
+                    onBlur={(e) => {
+                      const n = e.target.valueAsNumber
+                      if (Number.isInteger(n) && n >= 0 && n !== qty)
+                        actions.save({ loaded: { ...trip.loaded, [id]: n } })
+                    }}
+                  />
+                </label>
+              </div>
+            )
+          })}
+          {!!manifest.size && (
+            <details className="tripNote">
+              <summary>Как считается остаток?</summary>
+              <small>
+                Загрузка плюс возвраты на склад по дате передачи минус выданный товар. При отрицательном
+                остатке проверьте загрузку.
+              </small>
+            </details>
+          )}
+        </section>
+        <section>
+          <h3>
+            <Wallet size={17} />
+            Расходы рейса <strong>{money(costs)}</strong>
+          </h3>
+          {trip.expenses.map((e) => (
+            <div className="tripLine" key={e.id}>
+              <span>
+                {e.label} · <b>{money(e.amount)}</b>
+                {e.clientId && (
+                  <small> · {clients.find((c) => c.id === e.clientId)?.name ?? 'Точка удалена'}</small>
+                )}
+              </span>
+              <button
+                aria-label={'Удалить расход ' + e.label}
+                title="Удалить расход"
+                onClick={() => {
+                  if (confirm('Удалить расход?'))
+                    actions.save({ expenses: trip.expenses.filter((x) => x.id !== e.id) })
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))}
+          <form
+            className="tripForm"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const f = new FormData(e.currentTarget)
+              actions.save({
+                expenses: [
+                  ...trip.expenses,
+                  {
+                    id: crypto.randomUUID(),
+                    label: String(f.get('label')),
+                    amount: Number(f.get('amount')),
+                    clientId: String(f.get('client')) || undefined,
+                  },
+                ],
+              })
+              e.currentTarget.reset()
+            }}
+          >
+            <input
+              aria-label="Название расхода"
+              name="label"
+              placeholder="Топливо, упаковка…"
+              required
+            />
+            <input
+              aria-label="Сумма расхода"
+              inputMode="decimal"
+              name="amount"
+              type="number"
+              min=".01"
+              step=".01"
+              placeholder="Сумма, ₽"
+              required
+            />
+            <select name="client" aria-label="Расход на точку">
+              <option value="">Общий расход</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button>
+              <Plus size={16} />
+              Добавить расход
             </button>
+          </form>
+        </section>
+        <section>
+          <h3>
+            <ChartColumn size={17} />
+            Итоги дня
+          </h3>
+          <div className="tripLine tripSales">
+            <strong>Продажи</strong>
+            <b>{money(revenue)}</b>
           </div>
-        ))}
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const f = new FormData(e.currentTarget)
-            actions.save({
-              expenses: [
-                ...trip.expenses,
-                {
-                  id: crypto.randomUUID(),
-                  label: String(f.get('label')),
-                  amount: Number(f.get('amount')),
-                  clientId: String(f.get('client')) || undefined,
-                },
-              ],
-            })
-            e.currentTarget.reset()
-          }}
-        >
-          <input name="label" placeholder="Топливо, упаковка…" required />
-          <input name="amount" type="number" min=".01" step=".01" placeholder="Сумма, ₽" required />
-          <select name="client" aria-label="Расход на точку">
-            <option value="">Общий расход</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button>Добавить расход</button>
-        </form>
-        <h3>Итоги дня</h3>
-        <div style={{ whiteSpace: 'pre-line', lineHeight: 1.9 }}>{report}</div>
+          {[payments, totals].map((group, i) => (
+            <div key={i} className="tripGroup">
+              {group.map((entry) => {
+                const [label, value] = entry.split(' · ')
+                return (
+                  <div key={label} className="tripLine">
+                    <span>{label}</span>
+                    <b>{value}</b>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+          <div className="tripLine tripNet">
+            <span>
+              Комиссия<small>За вычетом расходов</small>
+            </span>
+            <b className={commission < 0 ? 'tripLoss' : ''}>{money(commission)}</b>
+          </div>
+        </section>
         {trip.closed && (
           <details>
             <summary>Закрыто · {new Date(trip.closed.time).toLocaleString('ru-RU')}</summary>
@@ -228,6 +333,7 @@ export function Trip({ date }: { date: string }) {
                 actions.save({ closed: { time: new Date().toISOString(), report } })
             }}
           >
+            <CheckCircle2 size={16} />
             {trip.closed ? 'Обновить итоги дня' : 'Закрыть день'}
           </button>
         )}
