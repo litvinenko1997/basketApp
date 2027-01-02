@@ -1,11 +1,12 @@
+import { useEntryState } from '@/shared/lib/useEntryState'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/shared/db/db'
 import { RemoveButton } from '@/features/removal/RemoveButton'
 import { PendingReturns } from '@/features/returns/PendingReturns'
-import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { matches } from '@/shared/lib/matches'
 import { makePeriod } from '@/shared/lib/makePeriod'
+import { moscowDay } from '@/shared/lib/moscowDay'
 import { within } from '@/shared/lib/within'
 import { clientTitle } from '@/entities/clients/clientTitle'
 import { ReturnsToolbar } from '@/features/returns/ReturnsToolbar'
@@ -14,13 +15,15 @@ export function Returns() {
   const { returns, clients, orders, today } = useData()
   const hidden = useLiveQuery(() => db.orders.filter((o) => !!o.invoiceDeleted).toArray(), []) ?? []
   const buyers = new Map(clients.map((c) => [c.id, c]))
-  const [q, search] = useState(''),
-    [p, set] = useState(makePeriod('Всё время', today)),
-    [id, choose] = useState(''),
-    [type, kind] = useState('')
+  const [q, search] = useEntryState('returns.q', ''),
+    [p, set] = useEntryState('returns.p', makePeriod('Всё время', today)),
+    [id, choose] = useEntryState('returns.id', ''),
+    [type, kind] = useEntryState('returns.type', '')
+  const range = p.mode === 'Период' ? p : makePeriod(p.mode, today)
+  const sources = new Map(orders.map((o) => [o.id, o]))
   const records = returns.filter(
     (r) =>
-      within(r.date, p.mode === 'Период' ? p : makePeriod(p.mode, today)) &&
+      within(r.date, range) &&
       (!id || r.clientId === id) &&
       (!type || (r.resolution ?? 'Возврат денег') === type) &&
       matches(
@@ -31,13 +34,40 @@ export function Returns() {
         buyers.get(r.clientId)?.address ?? '',
         r.resolution ?? 'Возврат денег',
         r.number,
+        r.comment,
+        sources.get(r.orderId ?? '')?.number ?? '',
+        sources.get(r.settlementOrderId ?? '')?.number ?? '',
+        ...r.lines.map((l) => sources.get(l.sourceId ?? '')?.number ?? ''),
         r.reason,
         ...r.lines.map((l) => l.name),
       ),
   )
   return (
     <div className="stack returnsPage">
-      <PendingReturns />
+      <PendingReturns
+        include={(r) => {
+          const source = sources.get(r.orderId),
+            client = buyers.get(r.clientId)
+          return (
+            within(moscowDay(r.createdAt), range) &&
+            (!id || r.clientId === id) &&
+            (!type || r.resolution === type) &&
+            matches(
+              q,
+              client?.name ?? '',
+              client?.address ?? '',
+              r.reason,
+              r.comment,
+              r.resolution,
+              source?.number ?? '',
+              sources.get(r.linkedOrderId ?? '')?.number ?? '',
+              ...r.items.map(
+                (item) => source?.lines.find((l) => l.productId === item.productId)?.name ?? '',
+              ),
+            )
+          )
+        }}
+      />
       {!!hidden.length && (
         <details className="panel stack">
           <summary>Ранее скрытые накладные · {hidden.length}</summary>

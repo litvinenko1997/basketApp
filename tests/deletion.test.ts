@@ -1,3 +1,7 @@
+import { collections } from '@/entities/metrics/collections'
+import { moscowDay } from '@/shared/lib/moscowDay'
+import { matches } from '@/shared/lib/matches'
+import { orderAmount } from '@/entities/orders/orderAmount'
 import 'fake-indexeddb/auto'
 import { statement } from '@/entities/metrics/statement'
 import { reconcileStages } from '@/entities/clients/reconcileStages'
@@ -378,4 +382,31 @@ test('После удаления выгружается чистая копия
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+test('Переход года по Москве и поиск по нескольким полям', () => {
+  expect(moscowDay('2026-12-31T20:59:59Z')).toBe('2026-12-31')
+  expect(moscowDay('2026-12-31T21:00:00Z')).toBe('2027-01-01')
+  expect(matches('123 елка', 'Ёлка', 'А123')).toBe(true)
+  expect(matches('123 елка', 'Ёлка', 'А124')).toBe(false)
+})
+test('Зачёт уменьшает сумму заявки один раз, платежи разделены по дням', () => {
+  const doc = {
+    ...order,
+    paid: 150,
+    returnCredit: 90,
+    paymentChanges: [{ before: 100, after: 150, date: '2026-07-04', at: '2026-07-04T10:00:00Z' }],
+  }
+  expect(orderAmount(doc)).toBe(310)
+  expect(orderAmount({ ...doc, returnCredit: 450 })).toBe(0)
+  expect(
+    collections([doc, { ...doc, status: 'Отменён' }], '2026-07-02', '2026-07-04').map((x) => [
+      x.date,
+      x.after - x.before,
+    ]),
+  ).toEqual([
+    ['2026-07-02', 100],
+    ['2026-07-04', 50],
+  ])
+  expect(collections([doc], '2026-07-03')).toEqual([])
 })

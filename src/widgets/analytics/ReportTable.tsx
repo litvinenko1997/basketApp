@@ -39,7 +39,17 @@ export function ReportTable({
   const groups = [...new Set(base.map((row) => row.group ?? '').filter(Boolean))]
   const rows = base.filter(
     (row) =>
-      (!group || row.group === group) && matches(q, row.title, row.note, ...row.values.map(String)),
+      (!group || row.group === group) &&
+      matches(
+        q,
+        row.title,
+        row.note,
+        row.group ?? '',
+        ...row.values.flatMap((v, i) => [
+          String(v),
+          !q.trim() || !r.columns[i] ? '' : reportValue(v, r.columns[i]),
+        ]),
+      ),
   )
   if (order)
     rows.sort((a, b) => {
@@ -103,7 +113,7 @@ export function ReportTable({
             move(0)
           }}
         />
-        {groups.length > 0 && (
+        {(groups.length > 0 || !!group) && (
           <SelectFilter
             label={groupFilterLabel ?? 'Все группы'}
             allLabel={groupAllLabel}

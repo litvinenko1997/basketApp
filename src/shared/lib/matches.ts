@@ -1,3 +1,9 @@
 export function matches(search: string, ...values: string[]) {
-  return values.join(' ').toLocaleLowerCase('ru').includes(search.trim().toLocaleLowerCase('ru'))
+  const haystack = values.join(' ').toLocaleLowerCase('ru').replaceAll('ё', 'е')
+  return search
+    .trim()
+    .toLocaleLowerCase('ru')
+    .replaceAll('ё', 'е')
+    .split(/\s+/)
+    .every((word) => haystack.includes(word))
 }

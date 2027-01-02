@@ -14,7 +14,7 @@ export function SelectFilter({
   return (
     <select aria-label={label} value={value} onChange={(e) => change(e.target.value)}>
       <option value="">{allLabel}</option>
-      {[...new Set(values.filter(Boolean))]
+      {[...new Set([...values, value].filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }))
         .map((v) => (
           <option key={v}>{v}</option>

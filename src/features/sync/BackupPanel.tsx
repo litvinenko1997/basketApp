@@ -175,16 +175,26 @@ export function BackupPanel() {
                 className="danger"
                 onClick={(e) => {
                   const f = e.currentTarget.form
+                  if (
+                    !confirm(
+                      'Удалить сохранённый PAT с этого устройства и выключить автоматические копии? Токен на сервере останется без изменений.',
+                    )
+                  )
+                    return
                   void task(async () => {
-                    await updateDevice({ token: '', portalKey: '', automatic: false })
+                    await updateDevice({
+                      token: '',
+                      portalKey: device.adminSession ?? '',
+                      automatic: false,
+                    })
                     f?.reset()
                     change(false)
                     report(undefined)
-                  }, 'Токены удалены')
+                  }, 'Токен удалён с устройства')
                 }}
               >
                 <Trash2 />
-                <span>Удалить токены</span>
+                <span>Удалить токен</span>
               </button>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { useEffect, useState, useRef } from 'react'
 import { useData } from '@/shared/db/useData'
 import { OrderRow } from '@/entities/orders/OrderRow'
@@ -93,7 +94,7 @@ export function Driving({
       <div className="row spread wrap">
         <small>
           Доставлено {plan.filter(shipmentDay).length} из {plan.length} · Осталось {left.length} ·{' '}
-          {money(left.reduce((n, o) => n + Math.max(0, o.total - (o.returnCredit ?? 0)), 0))}
+          {money(left.reduce((n, o) => n + orderAmount(o), 0))}
         </small>
         {order && (
           <button className="tint" onClick={() => set(!active)}>

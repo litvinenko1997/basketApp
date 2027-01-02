@@ -25,7 +25,10 @@ export async function changePassword(form: HTMLFormElement) {
   if (!import.meta.env.DEV && !renewed) throw Error('Войдите заново')
   await updateDevice({
     ...(renewed
-      ? { adminSession: renewed.session, portalKey: renewed.backup ? renewed.session : device.portalKey }
+      ? {
+          adminSession: renewed.session,
+          portalKey: renewed.backup || device.portalKey ? renewed.session : device.portalKey,
+        }
       : {}),
     salt,
     digest: await passwordDigest(next, salt),

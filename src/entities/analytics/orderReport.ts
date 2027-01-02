@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import type { AnalyticsScope } from '@/types/AnalyticsScope'
 import type { Report } from '@/types/Report'
 import type { ReportRow } from '@/types/ReportRow'
@@ -49,7 +50,7 @@ export function orderReport(s: AnalyticsScope, mode: string): Report {
       group,
       href: '#/orders/' + o.id,
       values: [
-        o.total,
+        orderAmount(o),
         group,
         o.date,
         date ?? '',
@@ -79,22 +80,22 @@ export function orderReport(s: AnalyticsScope, mode: string): Report {
     ],
     sumColumns: [0, 5],
     explanation:
-      'План и факт сравниваются по дням. В работе учитываются подтверждённые заявки, включая предоплату. Черновики и отмены видны отдельно.' +
+      'Суммы заявок учитывают зачтённые возвраты. План и факт сравниваются по дням. В работе учитываются подтверждённые заявки, включая предоплату. Черновики и отмены видны отдельно.' +
       (mode === 'Все в работе' ? ' Здесь показаны все открытые заявки независимо от периода.' : ''),
     stats: [
       {
         label: 'К отгрузке · ' + pending.length,
-        value: money(sum(pending.map((o) => o.total))),
+        value: money(sum(pending.map((o) => orderAmount(o)))),
         hint: 'Без черновиков',
       },
       {
         label: 'Срок прошёл · ' + late.length,
-        value: money(sum(late.map((o) => o.total))),
+        value: money(sum(late.map((o) => orderAmount(o)))),
         hint: 'Ещё не отгружены',
       },
       {
         label: 'Выполнено · ' + shipped.length,
-        value: money(sum(shipped.map((o) => o.total))),
+        value: money(sum(shipped.map((o) => orderAmount(o)))),
         hint: 'Вовремя или раньше · ' + shipped.filter((o) => shipmentDay(o)! <= o.date).length,
       },
       {

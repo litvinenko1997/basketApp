@@ -38,7 +38,7 @@ export async function cloudLogin(values: FormData, password: string) {
     salt,
     digest: await passwordDigest(password, salt),
     adminSession: result.session,
-    portalKey: result.backup ? result.session : device.portalKey,
+    portalKey: result.backup || device.portalKey ? result.session : device.portalKey,
     ...(setup && values.get('rememberToken') === 'on' ? { token: pat } : {}),
   })
   if (

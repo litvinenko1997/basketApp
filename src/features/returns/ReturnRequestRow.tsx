@@ -3,6 +3,7 @@ import { ChevronDown, ArrowLeftRight, Percent, DollarSign } from 'lucide-react'
 import type { ClientReturnRequest } from '@/types/ClientReturnRequest'
 import type { Order } from '@/types/Order'
 import { money } from '@/shared/lib/money'
+import { moscowDay } from '@/shared/lib/moscowDay'
 import { shortDate } from '@/shared/lib/shortDate'
 import { Tag } from '@/shared/ui/Tag'
 
@@ -29,7 +30,7 @@ export function ReturnRequestRow({
   const swap = request.resolution === 'Обмен',
     discount = request.resolution === 'Скидка'
   const invoice = order ? 'Накладная № ' + order.number : 'Накладная не найдена'
-  const date = shortDate(request.createdAt.slice(0, 10))
+  const date = shortDate(moscowDay(request.createdAt))
   return (
     <details className="returnRequest">
       <summary className="returnEntry">

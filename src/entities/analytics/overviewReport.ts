@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import type { AnalyticsScope } from '@/types/AnalyticsScope'
 import type { Report } from '@/types/Report'
 import type { ReportRow } from '@/types/ReportRow'
@@ -100,12 +101,12 @@ export function overviewReport(s: AnalyticsScope): Report {
         new Set(items.map((item) => item.line.productId)).size,
         sum(items.map((item) => item.line.qty)),
         created.length,
-        sum(created.map((o) => o.total)),
+        sum(created.map(orderAmount)),
         planned.length,
-        sum(planned.map((o) => o.total)),
+        sum(planned.map(orderAmount)),
         open.length,
         cancelled.length,
-        sum(cancelled.map((o) => o.total)),
+        sum(cancelled.map(orderAmount)),
         received.length,
         cashDiscounts,
         acts.filter((a) => a.resolution === 'Обмен').length,
@@ -130,7 +131,7 @@ export function overviewReport(s: AnalyticsScope): Report {
   return {
     title: 'Динамика · ' + kind.toLowerCase(),
     first: 'Период',
-    explanation: `Выручка учитывает только оплату отгруженного товара. Аванс попадает в расчёт в день отгрузки, погашение долга — в день оплаты. Возвраты ${settings.deductReturns ? 'учтены в пределах оплаченного, с переносом зачётов' : 'не вычитаются'}. В поступления входят все платежи с известной датой, включая авансы.`,
+    explanation: `Выручка учитывает только оплату отгруженного товара. Аванс попадает в расчёт в день отгрузки, погашение долга — в день оплаты. Возвраты ${settings.deductReturns ? 'учтены в пределах оплаченного, с переносом зачётов' : 'не вычитаются'}. Поступления включают авансы. Оплаты без даты показаны в день отгрузки.`,
     columns: [
       ['Выручка', 'rub'],
       ['Отгружено', 'rub'],

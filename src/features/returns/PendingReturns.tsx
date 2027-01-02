@@ -1,15 +1,23 @@
+import type { ClientReturnRequest } from '@/types/ClientReturnRequest'
 import { useData } from '@/shared/db/useData'
 import { useContext } from 'react'
 import { ReturnInboxContext } from '@/features/clients/ReturnInboxContext'
 import { ReturnRequestRow } from './ReturnRequestRow'
 import { ReturnDecision } from './ReturnDecision'
 
-export function PendingReturns({ clientId }: { clientId?: string }) {
+export function PendingReturns({
+  clientId,
+  include,
+}: {
+  clientId?: string
+  include?: (request: ClientReturnRequest) => boolean
+}) {
   const { orders, clients, returns } = useData()
   const { requests, error } = useContext(ReturnInboxContext)
   const pending = requests.filter(
     (r) =>
       r.status === 'pending' &&
+      (!include || include(r)) &&
       (!clientId || r.clientId === clientId) &&
       !returns.some((record) => record.id === r.id),
   )

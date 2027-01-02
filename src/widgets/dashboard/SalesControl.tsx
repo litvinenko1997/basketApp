@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { useData } from '@/shared/db/useData'
 import { useState } from 'react'
 import { inactiveSince } from '@/entities/clients/inactiveSince'
@@ -23,7 +24,7 @@ export function SalesControl() {
       label: 'Не отгружено',
       count: late.length,
       Icon: Truck,
-      note: late.length ? money(sum(late.map((o) => o.total))) : 'За прошлые дни',
+      note: late.length ? money(sum(late.map((o) => orderAmount(o)))) : 'За прошлые дни',
     },
     {
       label: 'Просрочено',

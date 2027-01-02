@@ -61,6 +61,11 @@ test('поиск не сжимается, выбранная дата сохра
 
   await page.getByLabel('Дата заявки').fill('2026-07-10')
   await expect(datePreset).toHaveValue('custom')
+  await toolbar.locator('.search input').fill('Пирог')
   await page.getByRole('link', { name: 'Новый заказ' }).click()
+  await expect(page.getByLabel('Дата заявки')).toHaveValue('2026-07-10')
+  await page.goBack()
+  await expect(toolbar.locator('.search input')).toHaveValue('Пирог')
+  await expect(orderTab).toHaveValue('Выполнены')
   await expect(page.getByLabel('Дата заявки')).toHaveValue('2026-07-10')
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEntryState } from '@/shared/lib/useEntryState'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useData } from '@/shared/db/useData'
 import { inventoryFlag } from '@/features/catalog/inventoryFlag'
@@ -17,21 +17,24 @@ import { ProductCard } from '@/entities/catalog/ProductCard'
 export function Catalog() {
   const { products, today } = useData(),
     cart = useLiveQuery(getCart, [])
-  const [q, search] = useState(''),
-    [category, set] = useState(''),
-    [flag, filter] = useState('')
+  const [q, search] = useEntryState('catalog.q', ''),
+    [category, set] = useEntryState('catalog.category', ''),
+    [flag, filter] = useEntryState('catalog.flag', '')
   const rows = products.filter(
     (p) =>
       matches(q, p.name, p.sku, p.barcode, p.manufacturer, p.category) &&
       (!category || p.category === category) &&
       (!flag ||
-        (flag === 'Мало товара'
-          ? p.stockMode === 'tracked' && (p.stock < p.pack || p.stock <= p.minimum)
-          : flag === 'Под заказ'
-            ? p.stockMode === 'daily'
-            : flag === 'Без остатка'
-              ? p.stockMode === 'free'
-              : inventoryFlag(p, today) === flag)),
+        (flag === 'Архив'
+          ? !p.active
+          : p.active &&
+            (flag === 'Мало товара'
+              ? p.stockMode === 'tracked' && (p.stock < p.pack || p.stock <= p.minimum)
+              : flag === 'Под заказ'
+                ? p.stockMode === 'daily'
+                : flag === 'Без остатка'
+                  ? p.stockMode === 'free'
+                  : inventoryFlag(p, today) === flag))),
   )
   return (
     <div className="stack">

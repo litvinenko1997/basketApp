@@ -1,3 +1,5 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
+import { useEntryState } from '@/shared/lib/useEntryState'
 import { db } from '@/shared/db/db'
 import { Trip } from '@/widgets/Trip'
 import { DeliveryList } from '@/widgets/DeliveryList'
@@ -29,16 +31,10 @@ export function Orders() {
     buyers = new Map(clients.map((c) => [c.id, c])),
     cart = useLiveQuery(getCart, [])
   const conversations = useLiveQuery(() => db.discussions.toArray(), []) ?? []
-  const needsReply = conversations.filter(
-    (m) =>
-      m.kind === 'change' &&
-      !m.answer &&
-      orders.some((o) => o.id === m.orderId && isOpen(o) && o.clientId === m.clientId),
-  )
-  const [q, search] = useState(''),
-    [status, filter] = useState(''),
-    [date, set] = useState<string>(),
-    [tab, switchTo] = useState('В работе')
+  const [q, search] = useEntryState('order.q', ''),
+    [status, filter] = useEntryState('order.status', ''),
+    [date, set] = useEntryState<string | undefined>('order.date', undefined),
+    [tab, switchTo] = useEntryState('order.tab', 'В работе')
   const [routeTools, setRouteTools] = useState<HTMLSpanElement | null>(null)
   const [mapDate, setMapDate] = useState('')
   const d = date ?? today
@@ -75,8 +71,12 @@ export function Orders() {
         o.buyer.address,
         o.number,
         o.buyer.outlet,
-        ...o.lines.map((l) => l.name),
+        ...o.lines.flatMap((l) => [l.name, l.sku]),
       ),
+  )
+  const visibleOrders = new Map(rows.map((o) => [o.id, o.clientId]))
+  const needsReply = conversations.filter(
+    (m) => m.kind === 'change' && !m.answer && visibleOrders.get(m.orderId) === m.clientId,
   )
   return (
     <div className="stack ordersPage">
@@ -290,7 +290,7 @@ export function Orders() {
       <section className="panel stack">
         <div className="row spread">
           <h2>Заявки · {rows.length}</h2>
-          <b>{money(sum(rows.map((o) => Math.max(0, o.total - (o.returnCredit ?? 0)))))}</b>
+          <b>{money(sum(rows.map((o) => orderAmount(o))))}</b>
         </div>
         {d && tab === 'В работе' ? (
           <DeliveryList

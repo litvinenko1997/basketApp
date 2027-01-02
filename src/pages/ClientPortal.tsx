@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { useRouteHash } from '@/shared/lib/useRouteHash'
 import { backToSource } from '@/shared/lib/backToSource'
 import { ReturnRequestRow } from '@/features/returns/ReturnRequestRow'
@@ -31,6 +32,7 @@ import { Search } from '@/shared/ui/Search'
 import { Tag } from '@/shared/ui/Tag'
 import { matches } from '@/shared/lib/matches'
 import { money } from '@/shared/lib/money'
+import { moscowDay } from '@/shared/lib/moscowDay'
 import { shortDate } from '@/shared/lib/shortDate'
 import { orderDeliveryDate } from '@/shared/lib/orderDeliveryDate'
 import { clientOrderAmount } from '@/shared/lib/clientOrderAmount'
@@ -110,6 +112,7 @@ export function ClientPortal() {
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [reviewed, setReviewed] = useState('')
   const [orderPreview, setOrderPreview] = useState<ClientOrderPreview | null>(null)
   const [returningOrderId, setReturningOrderId] = useState('')
   const [choosingInvoice, chooseInvoice] = useState(false)
@@ -122,7 +125,7 @@ export function ClientPortal() {
   const [returnSectionNotice, setReturnSectionNotice] = useState('')
   const [returnSearchQuery, setReturnSearchQuery] = useState('')
   const [returnResolutionFilter, setReturnResolutionFilter] = useState('')
-  const [returnPeriod, setReturnPeriod] = useState(() => makePeriod('Всё время', day()))
+  const [returnRange, setReturnPeriod] = useState(() => makePeriod('Всё время', day()))
   const [sendingReturn, setSendingReturn] = useState(false)
   const [note, setNote] = useState('')
   const [deliveryAddressId, setDeliveryAddressId] = useState('')
@@ -250,29 +253,41 @@ export function ClientPortal() {
   const clientPhone = history?.adminPhone ?? ''
   const deliveryDays = history?.deliveryDays
   const deliveryDaysKey = deliveryDays?.join(',') ?? ''
+  const [businessDate, setBusinessDate] = useState(() => moscowDay(new Date().toISOString()))
   const [deliveryDate, setDeliveryDate] = useState(() => orderDeliveryDate(new Date(), deliveryDays))
   useEffect(() => {
     setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays))
-    const timer = setInterval(() => setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays)), 15000)
+    const timer = setInterval(() => {
+      setDeliveryDate(orderDeliveryDate(new Date(), deliveryDays))
+      setBusinessDate(moscowDay(new Date().toISOString()))
+    }, 15000)
     return () => clearInterval(timer)
   }, [deliveryDaysKey])
+  const pendingRequests = new Map(
+    [...(history?.requests ?? []), ...submitted].map((request) => [request.id, request]),
+  )
+  const submittedById = pendingRequests
+  const requests = [...pendingRequests.values()].filter(
+    (request) => !history?.orders.some((order) => order.id === request.id),
+  )
+  const orders = [...(history?.orders ?? [])]
+    .filter((o) => !o.invoiceDeleted)
+    .sort((a, b) => b.created.localeCompare(a.created))
+  const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
+  const editingRequest = pendingRequests.get(editingRequestId)
+  const editingOrder = orders.find((order) => order.id === editingRequestId)
+  const activeDeliveryDate = editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
   const availableProducts = catalogProducts.filter(
     (item) =>
       item.active &&
-      (!item.expires || item.expires >= deliveryDate) &&
-      (!item.produced || item.produced <= deliveryDate) &&
+      (!item.expires || item.expires >= activeDeliveryDate) &&
+      (!item.produced || item.produced <= activeDeliveryDate) &&
       (item.stockMode !== 'tracked' || item.stock >= item.pack),
   )
-  const selectedUnavailableProducts = editingRequestId
-    ? (history?.products ?? []).filter(
-        (item) =>
-          !!selected[item.id] && !availableProducts.some((available) => available.id === item.id),
-      )
-    : []
-  const products = [...availableProducts, ...selectedUnavailableProducts]
+  const products = availableProducts
   const rows = products.filter(
     (item) =>
-      matches(search, item.name, item.sku, item.category, item.manufacturer) &&
+      matches(search, item.name, item.sku, item.barcode, item.category, item.manufacturer) &&
       (!categoryFilter || item.category === categoryFilter) &&
       (!productFlag ||
         (productFlag === 'Избранное'
@@ -285,7 +300,7 @@ export function ClientPortal() {
                 ? item.stockMode === 'free'
                 : productFlag === 'Архив'
                   ? !item.active
-                  : inventoryFlag(item, deliveryDate) === productFlag)),
+                  : inventoryFlag(item, activeDeliveryDate) === productFlag)),
   )
   const selectedRows = Object.entries(selected).map(([id, qty]) => ({
     id,
@@ -293,22 +308,34 @@ export function ClientPortal() {
     product: history?.products.find((item) => item.id === id),
   }))
   const minimumOrder = history?.minimumOrder ?? 0
+  const invalidRows = selectedRows.filter(
+    ({ id, qty, product }) =>
+      !product ||
+      !availableProducts.some((p) => p.id === id) ||
+      qty <= 0 ||
+      qty % product.pack !== 0 ||
+      (product.stockMode === 'tracked' && qty > product.stock),
+  )
+  const invalidAddress =
+    !!deliveryAddressId && !history?.client?.addresses?.some((a) => a.id === deliveryAddressId)
   const requestTotal = clientOrderAmount(
     selectedRows.map(({ qty, product: item }) => ({ qty, price: item?.price ?? 0 })),
   )
   const meetsMinimum = requestTotal >= minimumOrder
-  const pendingRequests = new Map(
-    [...(history?.requests ?? []), ...submitted].map((request) => [request.id, request]),
-  )
-  const submittedById = pendingRequests
-  const requests = [...pendingRequests.values()].filter(
-    (request) => !history?.orders.some((order) => order.id === request.id),
-  )
-  const orders = [...(history?.orders ?? [])]
-    .filter((o) => !o.invoiceDeleted)
-    .sort((a, b) => b.created.localeCompare(a.created))
-  const returns = [...(history?.returns ?? [])].sort((a, b) => b.date.localeCompare(a.date))
-  const today = day()
+  const reviewKey = JSON.stringify([
+    activeDeliveryDate,
+    selectedRows.map((r) => [r.id, r.qty, r.product?.price, r.product?.name]),
+    history?.client?.address,
+    history?.client?.addresses,
+  ])
+  const reviewChanged = confirming && reviewKey !== reviewed
+  const editClosed =
+    !!editingRequestId &&
+    ((!editingOrder && !editingRequest) ||
+      (editingOrder && editingOrder.status !== 'Черновик') ||
+      !canEditClientOrder(editingRequest?.createdAt ?? editingOrder?.created ?? '', activeDeliveryDate))
+  const today = businessDate
+  const returnPeriod = returnRange.mode === 'Период' ? returnRange : makePeriod(returnRange.mode, today)
   const returnRequestMap = new Map(
     [...submittedReturns, ...(history?.returnRequests ?? [])].map((request) => [request.id, request]),
   )
@@ -366,13 +393,19 @@ export function ClientPortal() {
   const invalidLink = !!linkedOrderId && !linkableOrders.some((o) => o.id === linkedOrderId)
   const filteredReturnRequests = returnRequests.filter(
     (request) =>
-      within(request.createdAt.slice(0, 10), returnPeriod) &&
+      within(moscowDay(request.createdAt), returnPeriod) &&
       (!returnResolutionFilter || request.resolution === returnResolutionFilter) &&
       matches(
         returnSearchQuery,
         request.reason,
         request.resolution,
         request.comment,
+        ...request.items.map(
+          (item) =>
+            orders
+              .find((o) => o.id === request.orderId)
+              ?.lines.find((l) => l.productId === item.productId)?.name ?? '',
+        ),
         orders.find((order) => order.id === request.orderId)?.number ?? '',
       ),
   )
@@ -420,9 +453,6 @@ export function ClientPortal() {
     history?.client?.exchange === false ||
     (!!selectedReturnShipped && !exchangeWindowOpen(selectedReturnShipped, today, exchangeWindowDays)) ||
     returnOptions.some(({ key, product }) => returnQuantities[key] > 0 && product?.exchange === false)
-  const editingRequest = pendingRequests.get(editingRequestId)
-  const editingOrder = orders.find((order) => order.id === editingRequestId)
-  const activeDeliveryDate = editingRequest?.deliveryDate ?? editingOrder?.date ?? deliveryDate
   const [actId, openAct] = useState('')
   const act = returns.find((r) => r.id === actId)
   const previewDocument = orderPreview?.document
@@ -435,7 +465,8 @@ export function ClientPortal() {
     orders.reduce((total, order) => {
       const localEdit = submittedById.get(order.id)
       return (
-        total + (localEdit ? clientRequestAmount(localEdit.items, history?.products ?? []) : order.total)
+        total +
+        (localEdit ? clientRequestAmount(localEdit.items, history?.products ?? []) : orderAmount(order))
       )
     }, 0)
   const title =
@@ -521,7 +552,7 @@ export function ClientPortal() {
                       type="button"
                       className="primary"
                       disabled={
-                        !products.some((item) => item.id === product.id) ||
+                        !availableProducts.some((item) => item.id === product.id) ||
                         (product.stockMode === 'tracked' &&
                           (selected[product.id] ?? 0) + product.pack > product.stock)
                       }
@@ -565,15 +596,7 @@ export function ClientPortal() {
                   />
                   <SelectFilter
                     label="Все товары"
-                    values={[
-                      'Избранное',
-                      'Мало товара',
-                      'Просрочено',
-                      'Срок до 7 дней',
-                      'Под заказ',
-                      'Без остатка',
-                      'Архив',
-                    ]}
+                    values={['Избранное', 'Мало товара', 'Срок до 7 дней', 'Под заказ', 'Без остатка']}
                     value={productFlag}
                     change={setProductFlag}
                   />
@@ -593,14 +616,37 @@ export function ClientPortal() {
                   />
                 )}
                 {!!editingRequestId && (
-                  <p className="clientRequestNotice" role="status">
-                    Редактирование заявки · сохранить изменения можно до 18:00
-                  </p>
+                  <div className="clientRequestNotice row spread wrap" role="status">
+                    <span>
+                      {editClosed
+                        ? 'Редактирование недоступно. Проверьте статус заявки.'
+                        : 'Редактирование заявки · доставка ' + shortDate(activeDeliveryDate)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            'Выйти из редактирования без сохранения изменений? Исходная заявка останется.',
+                          )
+                        ) {
+                          setSelected({})
+                          setEditingRequestId('')
+                          setDeliveryAddressId('')
+                          setNote('')
+                          setSeriesScope('only')
+                          setRepeatEnd('')
+                        }
+                      }}
+                    >
+                      Отменить правки
+                    </button>
+                  </div>
                 )}
                 {rows.length ? (
                   <div className="cards">
                     {rows.map((item) => {
-                      const status = inventoryFlag(item, deliveryDate)
+                      const status = inventoryFlag(item, activeDeliveryDate)
                       return (
                         <ProductCard key={item.id} product={item} status={status}>
                           <button
@@ -676,11 +722,49 @@ export function ClientPortal() {
                   </div>
                 ) : (
                   <section className="panel">
-                    <p>Сейчас нет доступных товаров.</p>
+                    {products.length ? (
+                      <>
+                        <p>Нет товаров по выбранным фильтрам.</p>
+                        <button
+                          onClick={() => {
+                            setSearch('')
+                            setCategoryFilter('')
+                            setProductFlag('')
+                          }}
+                        >
+                          Сбросить фильтры
+                        </button>
+                      </>
+                    ) : (
+                      <p>Сейчас нет доступных товаров.</p>
+                    )}
                   </section>
                 )}
                 {!!selectedRows.length && (
                   <div className="clientOrderActions">
+                    {!!invalidRows.length && (
+                      <div className="notice" role="alert">
+                        <span>
+                          Проверьте наличие и фасовку ·{' '}
+                          {invalidRows.map((r) => r.product?.name ?? 'Удалённый товар').join(', ')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm('Убрать недоступные позиции из корзины?'))
+                              setSelected(
+                                Object.fromEntries(
+                                  selectedRows
+                                    .filter((row) => !invalidRows.includes(row))
+                                    .map((row) => [row.id, row.qty]),
+                                ),
+                              )
+                          }}
+                        >
+                          Убрать недоступные
+                        </button>
+                      </div>
+                    )}
                     <p className="clientDeliveryDate">Дата доставки {shortDate(activeDeliveryDate)}</p>
                     <div className="clientOrderTotals">
                       <p>
@@ -704,9 +788,12 @@ export function ClientPortal() {
                           sending ||
                           (!editingRequestId && history?.creditBlocked) ||
                           !meetsMinimum ||
-                          selectedRows.some((row) => !row.product)
+                          !!invalidRows.length
                         }
-                        onClick={() => setConfirming(true)}
+                        onClick={() => {
+                          setReviewed(reviewKey)
+                          setConfirming(true)
+                        }}
                       >
                         {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
                       </button>
@@ -971,7 +1058,7 @@ export function ClientPortal() {
                         record.settlementOrderId === order.id ||
                         order.includedReturnIds?.includes(record.id),
                     )
-                    const netOrderTotal = Math.max(0, order.total - (order.returnCredit ?? 0))
+                    const netOrderTotal = orderAmount(order)
                     return (
                       <OrderCard
                         key={order.id}
@@ -1336,6 +1423,30 @@ export function ClientPortal() {
             )}
 
             <div className="reviewScroll">
+              {editClosed && (
+                <p className="warning">Редактирование недоступно. Проверьте статус в заявках.</p>
+              )}
+              {reviewChanged && (
+                <div className="notice" role="alert">
+                  Данные доставки или товаров изменились. Проверьте заявку ещё раз.
+                  <button type="button" onClick={() => setReviewed(reviewKey)}>
+                    Данные проверены
+                  </button>
+                </div>
+              )}
+              {!!invalidRows.length && (
+                <p className="warning">
+                  Наличие товаров изменилось. Вернитесь к заявке и проверьте количество.
+                </p>
+              )}
+              {invalidAddress && (
+                <div className="notice" role="alert">
+                  Прежний адрес недоступен. Выберите новый или подтвердите основной.
+                  <button type="button" onClick={() => setDeliveryAddressId('')}>
+                    Использовать основной адрес
+                  </button>
+                </div>
+              )}
               <section className="reviewDelivery">
                 <div>
                   <CalendarDays />
@@ -1463,10 +1574,21 @@ export function ClientPortal() {
                     sending ||
                     (!editingRequestId && history?.creditBlocked) ||
                     !meetsMinimum ||
-                    selectedRows.some((row) => !row.product)
+                    editClosed ||
+                    reviewChanged ||
+                    invalidAddress ||
+                    !!invalidRows.length
                   }
                   onClick={async () => {
-                    if (!identity || !meetsMinimum) return
+                    if (
+                      !identity ||
+                      !meetsMinimum ||
+                      invalidAddress ||
+                      invalidRows.length ||
+                      editClosed ||
+                      reviewChanged
+                    )
+                      return
                     if (
                       !editingRequestId &&
                       deliveryDate !== orderDeliveryDate(new Date(), history?.deliveryDays)
@@ -1654,7 +1776,7 @@ export function ClientPortal() {
               )}
               <div className="row spread">
                 <h2>Итого с учётом возвратов</h2>
-                <h2>{money(Math.max(0, orderPreview.total - (orderPreview.returnCredit ?? 0)))}</h2>
+                <h2>{money(orderAmount(orderPreview))}</h2>
               </div>
               {previewDocument?.status === 'Частично оплачен' && (
                 <>

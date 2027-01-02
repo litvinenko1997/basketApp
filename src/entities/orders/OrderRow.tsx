@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { deliveryDestination } from './deliveryDestination'
 import type { Order } from '@/types/Order'
 import type { Client } from '@/types/Client'
@@ -53,7 +54,7 @@ export function OrderRow({
           </small>
         </div>
         <div className="salesAmount">
-          <strong>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</strong>
+          <strong>{money(orderAmount(o))}</strong>
           {!!o.returnCredit && <small>Зачёт −{money(o.returnCredit)}</small>}
           {previousDebt > 0 && <small className="warning">Долг · {money(previousDebt)}</small>}
           {posted(o) && (due !== o.total || date) && due !== 0 && (

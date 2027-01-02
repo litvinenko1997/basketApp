@@ -1,6 +1,7 @@
 import type { Data } from '@/types/Data'
 import type { Period } from '@/types/Period'
 import type { AnalyticsFilters } from '@/types/AnalyticsFilters'
+import { collections } from '@/entities/metrics/collections'
 import { metrics } from '@/entities/metrics/metrics'
 import { previousPeriod } from '@/entities/metrics/previousPeriod'
 import { within } from '@/shared/lib/within'
@@ -34,9 +35,10 @@ export function analyticsScope(data: Data, period: Period, filters: AnalyticsFil
     : undefined
   const sales = current.sales,
     refunds = current.refunds
-  const changes = orders.flatMap((o) =>
-    (o.paymentChanges ?? []).map((e) => ({ ...e, order: o, amount: round(e.after - e.before) })),
-  )
+  const changes = collections(orders, '0001-01-01', '9999-12-31').map((e) => ({
+    ...e,
+    amount: round(e.after - e.before),
+  }))
   const payments = changes.filter((p) => within(p.date, period))
   const activities = clients
     .flatMap((c) =>

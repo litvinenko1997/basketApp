@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { replaceRoute } from '@/shared/lib/replaceRoute'
 import { ClientSourceDetails } from '@/features/clients/ClientSourceDetails'
 import { income } from '@/entities/metrics/income'
@@ -342,7 +343,7 @@ export function ClientDetails({ id, section }: { id: string; section?: string })
                     deliveryDate={shipmentDay(o) ?? o.date}
                     address={o.buyer.address}
                     status={paymentStatus}
-                    amount={Math.max(0, o.total - (o.returnCredit ?? 0))}
+                    amount={orderAmount(o)}
                     cancellationReason={o.cancellationReason}
                     repeat={o.repeat}
                     payment={

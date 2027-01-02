@@ -1,3 +1,4 @@
+import { useEntryState } from '@/shared/lib/useEntryState'
 import { SalesControl } from '@/widgets/dashboard/SalesControl'
 import { Forecast } from '@/widgets/dashboard/Forecast'
 import { shipmentDay } from '@/entities/orders/shipmentDay'
@@ -37,7 +38,7 @@ import { MetricDetails } from '@/widgets/dashboard/MetricDetails'
 export function Dashboard() {
   const { today, orders, clients, returns, products, settings } = useData()
   const [detail, open] = useState('')
-  const [filter, set] = useState(makePeriod('Сегодня', today))
+  const [filter, set] = useEntryState('dashboard.filter', makePeriod('Сегодня', today))
   const p = filter.mode === 'Период' ? filter : makePeriod(filter.mode, today)
   const now = metrics(orders, returns, clients, p, today, settings.deductReturns),
     prev = metrics(orders, returns, clients, previousPeriod(p), today, settings.deductReturns)

@@ -12,7 +12,10 @@ export async function nightlyBackup() {
   )
     return
   const latest = await db.syncLogs.orderBy('time').last()
-  if (latest?.message.includes('другая версия') && Date.now() - Date.parse(latest.time) < 86400000)
+  if (
+    latest?.message.toLowerCase().includes('другая версия') &&
+    Date.now() - Date.parse(latest.time) < 86400000
+  )
     return
   retryAt = Date.now() + 900000
   try {
@@ -23,6 +26,6 @@ export async function nightlyBackup() {
     else await uploadBackup(true)
   } catch {
     const entry = await db.syncLogs.orderBy('time').last()
-    if (entry?.message.includes('другая версия')) retryAt = Date.now() + 86400000
+    if (entry?.message.toLowerCase().includes('другая версия')) retryAt = Date.now() + 86400000
   }
 }

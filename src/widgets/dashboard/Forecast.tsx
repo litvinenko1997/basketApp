@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { useData } from '@/shared/db/useData'
 import { money } from '@/shared/lib/money'
 import { sum } from '@/shared/lib/sum'
@@ -11,7 +12,7 @@ export function Forecast({ revenue, cash, gross }: { revenue: number; cash: numb
   const { orders, settings, today } = useData()
   const week = shiftDate(today, 7),
     upcoming = orders.filter((o) => posted(o) && isOpen(o) && o.date >= today && o.date <= week)
-  const pending = sum(upcoming.map((o) => o.total)),
+  const pending = sum(upcoming.map((o) => orderAmount(o))),
     rate = settings.commission ?? 0
   return (
     <section className="panel forecast">
@@ -66,7 +67,7 @@ export function Forecast({ revenue, cash, gross }: { revenue: number; cash: numb
                 <span>
                   {shortDate(o.date, false)} · {o.buyer.name}
                 </span>
-                <b>{money(o.total)}</b>
+                <b>{money(orderAmount(o))}</b>
               </a>
             ))}
         </details>

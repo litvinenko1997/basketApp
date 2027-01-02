@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import { Negotiation } from '@/features/orders/Negotiation'
 import { Journal } from '@/features/removal/Journal'
 import { RemoveButton } from '@/features/removal/RemoveButton'
@@ -234,7 +235,7 @@ export function OrderDetails({ id }: { id: string }) {
         )}
         <div className="row spread">
           <h2>Итого с учётом возвратов</h2>
-          <h2>{money(Math.max(0, o.total - (o.returnCredit ?? 0)))}</h2>
+          <h2>{money(orderAmount(o))}</h2>
         </div>
         {records.map((r) => (
           <a key={r.id} className="item" href={'#/returns/' + r.id}>

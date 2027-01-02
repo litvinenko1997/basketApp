@@ -1,3 +1,4 @@
+import { useEntryState } from '@/shared/lib/useEntryState'
 import { inactiveSince } from '@/entities/clients/inactiveSince'
 import { useEffect, useRef, useState } from 'react'
 import { useData } from '@/shared/db/useData'
@@ -13,7 +14,6 @@ import { Search } from '@/shared/ui/Search'
 import { ClientCard } from '@/entities/clients/ClientCard'
 import { Empty } from '@/shared/ui/Empty'
 import { UserPlus, SlidersHorizontal, Map as MapIcon } from 'lucide-react'
-import { visitsToday } from '@/entities/clients/visitsToday'
 import { visitQueue } from '@/entities/clients/visitQueue'
 import { VisitQueue } from '@/widgets/VisitQueue'
 import { ClientImport } from '@/features/clients/import/ClientImport'
@@ -27,7 +27,7 @@ export function Clients() {
   const { clients, orders, returns, today, settings } = useData()
   const idleDays = settings.inactivityDays ?? 30,
     absence = inactiveSince(orders, today, idleDays)
-  const [q, search] = useState(''),
+  const [q, search] = useEntryState('clients.q', ''),
     [open, toggle] = useState(false),
     [filters, setFilters] = useState<Record<string, string>>({}),
     [draftFilters, setDraftFilters] = useState<Record<string, string>>({})
@@ -38,7 +38,7 @@ export function Clients() {
   const [filtersLoaded, setFiltersLoaded] = useState(false)
   const [showMap, toggleMap] = useState(false)
   const filterPanel = useRef<HTMLElement>(null)
-  const [limit, more] = useState(36)
+  const [limit, more] = useEntryState('clients.limit', 36)
   const fields = ['localityType', 'locality', 'street', 'house', 'district', 'kind', 'route'] as const
   const kindOptions = [...new Set(clients.map((c) => c.kind).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, 'ru'),
@@ -76,6 +76,8 @@ export function Clients() {
       list.push(o)
       salesByClient.set(o.clientId, list)
     }
+  const visits = visitQueue(clients, orders, today)
+  const dueIds = new Set(visits.map((v) => v.client.id))
   const rows = clients
     .filter(
       (c) =>
@@ -94,7 +96,7 @@ export function Clients() {
         (!filters.first || !salesByClient.has(c.id)) &&
         (!filters.tasks || c.nextDate) &&
         (!filters.pay || paymentTerm(c) === filters.pay) &&
-        (!filters.visit || visitsToday([c], today).length),
+        (!filters.visit || dueIds.has(c.id)),
     )
     .map((client) => {
       const sales = salesByClient.get(client.id) ?? []
@@ -395,7 +397,7 @@ export function Clients() {
         <ClientMap clients={rows.map((row) => row.client)} onClose={() => toggleMap(false)} />
       ) : (
         <>
-          {!q && !count && <VisitQueue rows={visitQueue(clients, orders, today)} />}
+          {!q && !count && <VisitQueue rows={visits} />}
           <div className="cards">
             {rows.slice(0, limit).map((r, i) => (
               <ClientCard key={r.client.id} {...r} index={i} />

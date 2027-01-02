@@ -1,3 +1,4 @@
+import { orderAmount } from '@/entities/orders/orderAmount'
 import type { Client } from '@/types/Client'
 import type { Order } from '@/types/Order'
 import type { ReturnRecord } from '@/types/ReturnRecord'
@@ -39,7 +40,7 @@ export function ControlList({
           title: o.buyer.name,
           date: tab === 0 ? o.date : dueDate(o),
           note: (tab === 0 ? 'План' : 'Срок оплаты') + ' · № ' + o.number,
-          amount: money(tab === 0 ? o.total : outstanding(o, returns)),
+          amount: money(tab === 0 ? orderAmount(o) : outstanding(o, returns)),
         }))
   return (
     <div className="controlList wide">

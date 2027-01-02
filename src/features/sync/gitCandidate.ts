@@ -32,7 +32,7 @@ export function gitCandidate(form: HTMLFormElement, current: Device): Device {
   if (token && !/^[a-zA-Z0-9_]+$/.test(token))
     throw Error('Вставьте только токен без кавычек, пробелов и названия.')
 
-  const portalKey = changed || token !== current.token ? '' : current.portalKey
+  const portalKey = current.adminSession || (changed || token !== current.token ? '' : current.portalKey)
   return {
     ...current,
     github,

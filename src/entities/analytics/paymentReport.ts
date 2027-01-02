@@ -18,7 +18,11 @@ export function paymentReport(s: AnalyticsScope, mode: string): Report {
     ? changes.map((e, i) => ({
         id: e.order.id + i,
         title: e.order.buyer.name,
-        note: '№ ' + e.order.number + ' · ' + new Date(e.at).toLocaleTimeString('ru-RU'),
+        note:
+          '№ ' +
+          e.order.number +
+          ' · ' +
+          (e.undated ? 'по дате отгрузки' : new Date(e.at).toLocaleTimeString('ru-RU')),
         group: e.amount > 0 ? 'Поступление' : 'Уменьшение',
         href: '#/orders/' + e.order.id,
         values: [e.amount, e.date, e.before, e.after],
@@ -100,7 +104,7 @@ export function paymentReport(s: AnalyticsScope, mode: string): Report {
         ],
     sumColumns: flows ? [0] : [0, 3, 4, 5, 6],
     explanation: flows
-      ? 'Журнал новых платежей и исправлений по дате записи. Более ранние суммы без даты остаются в балансе. Зачёты по возвратам не считаются поступлением.'
+      ? 'Журнал новых платежей и исправлений по дате записи. Оплаты без даты показаны в день отгрузки. Зачёты по возвратам не считаются поступлением.'
       : 'Остатки на ' +
         shortDate(s.today) +
         ' по фактическим отгрузкам. Выберите группу, чтобы увидеть сумму долгов по сроку просрочки. Предоплата до отгрузки видна в журнале поступлений.',
