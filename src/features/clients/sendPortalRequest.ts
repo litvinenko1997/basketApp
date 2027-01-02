@@ -37,15 +37,20 @@ export async function sendPortalRequest(
     body,
   }).catch(() => null)
   const result = await response?.json().catch(() => null)
-  if (!response?.ok || !result) {
+  const parsed =
+    path === '/api/client-orders'
+      ? ClientOrderRequest.safeParse(result?.request)
+      : ClientReturnRequest.safeParse(result?.request)
+  if (!response?.ok || !parsed.success || parsed.data.clientId !== input.clientId) {
     const transient =
       !response ||
       response.status >= 500 ||
       response.status === 429 ||
       response.status === 408 ||
-      !result
+      response.ok
     const message =
-      z.object({ error: z.string() }).safeParse(result).data?.error || 'Не удалось отправить заявку'
+      z.object({ error: z.string() }).safeParse(result).data?.error ||
+      'Не удалось отправить заявку' + (response ? ' · HTTP ' + response.status : '')
     await cache.transaction('rw', attempts, async () => {
       const row = await attempts.get(key)
       if (row?.nonce !== nonce) return
@@ -60,10 +65,7 @@ export async function sendPortalRequest(
     throw Error(message)
   }
   const order = path === '/api/client-orders'
-  const request = order
-    ? ClientOrderRequest.parse(result.request)
-    : ClientReturnRequest.parse(result.request)
-  if (request.clientId !== input.clientId) throw Error('Ошибка подтверждения заявки')
+  const request = parsed.data
   await cache.transaction('rw', attempts, draftCache, historyCache, async () => {
     if ((await attempts.get(key))?.nonce !== nonce) return
     const history = await historyCache.get(session)

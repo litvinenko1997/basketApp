@@ -56,8 +56,6 @@ export async function cloudLogin(values: FormData, password: string) {
     const sha = await remoteSha(fresh, 'latest.json')
     if (sha) {
       const snapshot = await readSnapshot(fresh)
-      if (sha !== (await remoteSha(fresh, 'latest.json')))
-        throw Error('Копия изменилась. Повторите вход.')
       await restoreBackup(snapshot, sha, true)
     }
   }

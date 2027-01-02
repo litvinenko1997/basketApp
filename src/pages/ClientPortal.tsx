@@ -83,6 +83,8 @@ const clientNavigation = [
 const minimumSendingIndicatorMs = 350
 
 type ClientOrderPreview = {
+  id: string
+  version: string
   title: string
   deliveryDate: string
   address?: string
@@ -113,7 +115,7 @@ export function ClientPortal() {
   const [notice, setNotice] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [reviewed, setReviewed] = useState('')
-  const [orderPreview, setOrderPreview] = useState<ClientOrderPreview | null>(null)
+  const [openedPreview, setOrderPreview] = useState<ClientOrderPreview | null>(null)
   const [returningOrderId, setReturningOrderId] = useState('')
   const [choosingInvoice, chooseInvoice] = useState(false)
   const [linkedOrderId, setLinkedOrderId] = useState('')
@@ -449,12 +451,27 @@ export function ClientPortal() {
       returnQuantities[key] <= max &&
       (returnResolution !== 'Обмен' || product?.exchange !== false),
   )
+  const invalidReturnKeys = Object.keys(returnQuantities).filter(
+    (key) => returnQuantities[key] !== 0 && !selectedReturnItems.some((item) => item.key === key),
+  )
   const returnExchangeBlocked =
     history?.client?.exchange === false ||
     (!!selectedReturnShipped && !exchangeWindowOpen(selectedReturnShipped, today, exchangeWindowDays)) ||
     returnOptions.some(({ key, product }) => returnQuantities[key] > 0 && product?.exchange === false)
   const [actId, openAct] = useState('')
   const act = returns.find((r) => r.id === actId)
+  const currentDocument = orders.find((item) => item.id === openedPreview?.id)
+  const orderPreview =
+    openedPreview &&
+    openedPreview.version === JSON.stringify([currentDocument, pendingRequests.get(openedPreview.id)])
+      ? openedPreview
+      : null
+  useEffect(() => {
+    if (openedPreview && !orderPreview) {
+      setOrderPreview(null)
+      setNotice('Заявка изменилась или удалена. Проверьте обновлённый список.')
+    }
+  }, [openedPreview, orderPreview])
   const previewDocument = orderPreview?.document
   const previewReturns = orderPreview?.documentReturns ?? []
   const requestsTotal =
@@ -516,7 +533,12 @@ export function ClientPortal() {
             onSent={(r) => {
               if ('orderId' in r) setSubmittedReturns((old) => [...old.filter((x) => x.id !== r.id), r])
               else setSubmitted((old) => [...old.filter((x) => x.id !== r.id), r])
-              setNotice('Очередь · отправка подтверждена сервером.')
+              const message =
+                'orderId' in r
+                  ? 'Заявка на возврат из очереди принята сервером.'
+                  : 'Заказ из очереди принят сервером.'
+              if (section === 'returns') setReturnSectionNotice(message)
+              else setNotice(message)
             }}
           />
           {history?.creditBlocked && section === 'catalog' && (
@@ -904,6 +926,8 @@ export function ClientPortal() {
                             title="Просмотреть заявку"
                             onClick={() =>
                               setOrderPreview({
+                                id: request.id,
+                                version: JSON.stringify([undefined, request]),
                                 title: 'Заявка № З-' + request.id.slice(0, 6).toUpperCase(),
                                 deliveryDate: request.deliveryDate,
                                 address: request.deliveryAddress,
@@ -928,7 +952,8 @@ export function ClientPortal() {
                                       }
                                 }),
                                 total,
-                                comment: 'Заявка отправлена клиентом через личный кабинет',
+                                comment:
+                                  request.note || 'Заявка отправлена клиентом через личный кабинет',
                               })
                             }
                           >
@@ -1068,13 +1093,15 @@ export function ClientPortal() {
                             type="button"
                             onClick={() =>
                               setOrderPreview({
+                                id: order.id,
+                                version: JSON.stringify([order, localEdit]),
                                 title: 'Заявка № ' + order.number,
                                 deliveryDate: order.date,
                                 address: draftRequest.deliveryAddress,
                                 status,
                                 lines: displayLines,
                                 total: displayTotal,
-                                comment: order.comment,
+                                comment: localEdit?.note ?? order.comment,
                                 adjustment: order.adjustment,
                                 returnCredit: order.returnCredit,
                                 cancellationReason: order.cancellationReason,
@@ -1790,13 +1817,12 @@ export function ClientPortal() {
                   </div>
                 </>
               )}
-              {previewDocument &&
-                !orders.find((item) => item.id === previewDocument.id)?.invoiceDeleted && (
-                  <PdfActions
-                    id={previewDocument.id}
-                    loadDocument={() => createDocument(previewDocument, previewReturns)}
-                  />
-                )}
+              {previewDocument && currentDocument && (
+                <PdfActions
+                  id={previewDocument.id}
+                  loadDocument={() => createDocument(previewDocument, previewReturns)}
+                />
+              )}
             </section>
           </div>
         </Modal>
@@ -1836,6 +1862,11 @@ export function ClientPortal() {
                         ) : (
                           <small>
                             Доступно {Math.max(0, max)} {line.unit}
+                          </small>
+                        )}
+                        {invalidReturnKeys.includes(key) && (
+                          <small role="alert" className="warning">
+                            Проверьте количество и условия возврата.
                           </small>
                         )}
                         {exchangeBlockedForLine && (
@@ -1972,6 +2003,22 @@ export function ClientPortal() {
                 onChange={(event) => setReturnComment(event.target.value)}
               />
             </label>
+            {!!invalidReturnKeys.length && (
+              <button
+                type="button"
+                onClick={() =>
+                  setReturnQuantities(
+                    Object.fromEntries(
+                      Object.entries(returnQuantities).filter(
+                        ([key]) => !invalidReturnKeys.includes(key),
+                      ),
+                    ),
+                  )
+                }
+              >
+                Убрать недоступные позиции · {invalidReturnKeys.length}
+              </button>
+            )}
             {!!returnNotice && <p role="status">{returnNotice}</p>}
             <button
               className="primary"
@@ -1981,6 +2028,8 @@ export function ClientPortal() {
                 invalidLink ||
                 !identity ||
                 !returnReason ||
+                invalidReturnKeys.length > 0 ||
+                !availableReturnResolutions.includes(returnResolution) ||
                 !selectedReturnItems.length ||
                 (returnResolution === 'Обмен' && returnExchangeBlocked)
               }
@@ -2005,11 +2054,14 @@ export function ClientPortal() {
                       ...current.filter((item) => item.id !== request.id),
                       request,
                     ])
-                    setNotice('Заявка на возврат отправлена администратору.')
+                    setReturnSectionNotice('Заявка на возврат отправлена администратору.')
                     setReturningOrderId('')
                   })
                   .catch((cause: unknown) => {
                     if (cause instanceof QueuedRequest) {
+                      setReturnSectionNotice(
+                        'Возврат сохранён в очереди. Откройте кабинет при подключении к интернету для отправки.',
+                      )
                       setReturningOrderId('')
                       setReturnQuantities({})
                       return

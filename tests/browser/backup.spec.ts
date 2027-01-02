@@ -6,6 +6,7 @@ test('GitHub · проверка введённого ключа, ошибки �
   page,
 }) => {
   const writes: string[] = []
+  let revision = 'revision'
   let snapshot = ''
   await page.context().route('https://api.github.com/**', async (route) => {
     const request = route.request()
@@ -31,7 +32,7 @@ test('GitHub · проверка введённого ключа, ошибки �
     if (!snapshot) return route.fulfill({ status: 404, json: {} })
     return request.headers().accept.includes('raw')
       ? route.fulfill({ body: snapshot, contentType: 'application/json' })
-      : route.fulfill({ json: { sha: 'revision' } })
+      : route.fulfill({ json: { sha: revision } })
   })
   await page.route('https://*.workers.dev/**', (route) =>
     route.fulfill({
@@ -103,6 +104,9 @@ test('GitHub · проверка введённого ключа, ошибки �
   expect(readFileSync(await (await dl).path(), 'utf8')).not.toContain('fixture_')
   await page.getByText('Загрузить', { exact: true }).click()
   await expect(page.getByText('Заменить данные')).toBeVisible()
+  revision = 'newer'
+  await page.getByText('Заменить данные').click()
+  await expect(page.getByRole('alert')).toContainText('Копия изменилась')
   await page.keyboard.press('Escape')
   await page.reload()
   await page.getByRole('button', { name: 'Копии', exact: true }).click()

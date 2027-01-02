@@ -1,3 +1,4 @@
+import { remoteSha as currentSha } from './remoteSha'
 import { pruneBackup } from '@/features/removal/pruneBackup'
 import type { Backup } from '@/types/Backup'
 import { validateBackup } from '@/features/sync/validateBackup'
@@ -10,6 +11,8 @@ export async function restoreBackup(input: Backup, remoteSha = '', emptyOnly = f
   const validated = validateBackup(input)
   const githubAccounts =
     import.meta.env.DEV || !(await getDevice()).portalKey ? undefined : await getUserAccounts()
+  if (remoteSha && (await currentSha(await getDevice(), 'latest.json')) !== remoteSha)
+    throw Error('Копия изменилась. Загрузите её заново и проверьте данные.')
   await db.transaction('rw', db.tables, async (tx) => {
     actors.set(tx, 'Восстановление')
     const previous = await exportBackupJson(true)
