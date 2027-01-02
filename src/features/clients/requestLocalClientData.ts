@@ -2,16 +2,33 @@ import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 
 export async function requestLocalClientData(database: unknown, publish = false) {
+  const id =
+    publish && database && typeof database === 'object' && 'clientId' in database
+      ? String(database.clientId)
+      : ''
+  const key = 'basket.publication.' + id
   const response = await portalFetch(true, publish ? '/api/publish' : '/api/client-data', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(database),
+    body: JSON.stringify(
+      id
+        ? { ...Object(database), expectedPublication: localStorage.getItem(key) ?? undefined }
+        : database,
+    ),
   })
   let result: unknown
   try {
     result = await response.json()
   } catch {
     throw Error('Локальная база клиента вернула неверный ответ')
+  }
+  if (id && result && typeof result === 'object') {
+    if ('conflict' in result && typeof result.conflict === 'string')
+      localStorage.setItem('conflict.' + key, result.conflict)
+    if (response.ok && 'publication' in result && typeof result.publication === 'string') {
+      localStorage.setItem(key, result.publication)
+      localStorage.removeItem('conflict.' + key)
+    }
   }
   if (!response.ok) {
     const error = z.object({ error: z.string() }).safeParse(result)

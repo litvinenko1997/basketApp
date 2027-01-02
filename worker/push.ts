@@ -1,3 +1,6 @@
+import { balance } from '../src/entities/orders/balance'
+import { shipmentDay } from '../src/entities/orders/shipmentDay'
+import { dueDate } from '../src/entities/orders/dueDate'
 import { buildPushPayload, type VapidKeys } from '@block65/webcrypto-web-push'
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
@@ -132,10 +135,31 @@ export class Push {
     const owner = 'user:' + id
     if (path === '/api/users') {
       this.revoke(owner)
-      this.run('DELETE FROM push_config WHERE k IN (?,?)', 'dates:' + id, 'deliveryDays:' + id)
+      this.run(
+        'DELETE FROM push_config WHERE k IN (?,?,?)',
+        'dates:' + id,
+        'deliveryDays:' + id,
+        'due:' + id,
+      )
       return
     }
     if (path !== '/api/client-data' && !this.run('SELECT 1 FROM devices LIMIT 1').length) return
+    if (path === '/api/discussion') {
+      const toAdmin = input.answer ? input.kind === 'replace' : input.kind === 'change'
+      this.enqueue(
+        toAdmin ? admin : owner,
+        input.answer
+          ? input.answer === 'yes'
+            ? 'Изменение согласовано'
+            : 'Изменение отклонено'
+          : input.kind === 'near'
+            ? 'Доставка приближается. Подготовьтесь к получению заказа.'
+            : toAdmin
+              ? 'Клиент запросил изменение заявки'
+              : 'Предложена замена товара',
+        toAdmin ? '#/orders/' + encodeURIComponent(input.orderId) : '#/orders',
+      )
+    }
     if (path === '/api/client-orders' || path === '/api/client-returns') {
       const ret = path.endsWith('returns')
       const decision =
@@ -172,6 +196,11 @@ export class Push {
       const before: Order[] = old ? JSON.parse(old).orders : []
       const database = JSON.parse(next) as { deliveryDays?: unknown; orders: Order[] }
       const orders = database.orders
+      const debts = orders
+        .filter((o) => o.date && Number.isFinite(o.days) && shipmentDay(o) && balance(o) > 0)
+        .map((o) => dueDate(o))
+        .sort()
+      this.set('due:' + id, debts[0] ?? '')
       const deliveryDays = DeliveryDays.safeParse(database.deliveryDays)
       this.set(
         'deliveryDays:' + id,
@@ -269,6 +298,9 @@ export class Push {
       const placed = await covered().catch(() => new Map<string, Set<string>>())
       for (const { owner } of this.run("SELECT DISTINCT owner FROM devices WHERE owner!='admin'")) {
         const clientId = owner.slice(5)
+        const deadline = this.get('due:' + clientId)
+        if (deadline && deadline <= date)
+          this.enqueue(owner, 'Есть неоплаченная поставка. Проверьте сумму в заявках.', '#/orders')
         const savedDays = DeliveryDays.safeParse(
           JSON.parse(this.get('deliveryDays:' + clientId) || 'null'),
         )

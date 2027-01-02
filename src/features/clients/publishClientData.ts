@@ -1,3 +1,6 @@
+import { balance } from '@/entities/orders/balance'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
+import { round } from '@/shared/lib/round'
 import { ClientDatabase } from '@/types/ClientDatabase'
 import type { Data } from '@/types/Data'
 import { minimumFor } from '@/entities/orders/minimumFor'
@@ -33,6 +36,7 @@ export async function publishClientData(
         const clientOrders = (orders.get(account.clientId) ?? []).map((order) => {
           const publishedOrder = { ...order }
           delete publishedOrder.courier
+          delete publishedOrder.proof
           return publishedOrder
         })
         const database = ClientDatabase.parse({
@@ -42,9 +46,22 @@ export async function publishClientData(
           adminPhone: data.settings.phone ?? '',
           minimumOrder: minimumFor(data.settings, client),
           deliveryDays: data.settings.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
-          products: catalog,
+          creditBlocked:
+            client.blockCredit && client.creditLimit !== undefined
+              ? clientOrders.filter(shipmentDay).reduce((s, o) => s + Math.max(0, balance(o)), 0) >=
+                client.creditLimit
+              : undefined,
+          products: client.personalDiscount
+            ? catalog.map((p) => ({
+                ...p,
+                price: round((p.price * (100 - client.personalDiscount!)) / 100),
+              }))
+            : catalog,
           orders: clientOrders,
-          returns: returns.get(account.clientId) ?? [],
+          returns: (returns.get(account.clientId) ?? []).map((r) => ({
+            ...r,
+            seller: { ...r.seller, trips: undefined },
+          })),
         })
         const signature = Array.from(
           new Uint8Array(
@@ -53,9 +70,14 @@ export async function publishClientData(
         ).join('.')
 
         if (saved?.get(account.clientId) === signature) continue
+        if (!import.meta.env.DEV) database.publication = signature
         await saveClientDatabase(database, !import.meta.env.DEV)
+        if (typeof localStorage !== 'undefined')
+          localStorage.removeItem('basket.pending.' + account.clientId)
         saved?.set(account.clientId, signature)
       } catch (error) {
+        if (typeof localStorage !== 'undefined')
+          localStorage.setItem('basket.pending.' + account.clientId, '1')
         failed.push(client.name + ' — ' + (error instanceof Error ? error.message : 'ошибка записи'))
       }
     }

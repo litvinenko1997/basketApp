@@ -1,3 +1,4 @@
+import { Discussion } from '@/types/Discussion'
 import { portalFetch } from './portalFetch'
 import { z } from 'zod'
 import { ClientOrderRequest } from '@/types/ClientOrderRequest'
@@ -16,6 +17,7 @@ export async function requestClientOrderInbox() {
   }
   return z
     .object({
+      discussions: z.array(Discussion).optional(),
       requests: z.array(ClientOrderRequest),
       deletedIds: z.array(z.uuid()).optional().default([]),
     })

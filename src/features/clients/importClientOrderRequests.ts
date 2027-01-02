@@ -1,6 +1,7 @@
+import { round } from '@/shared/lib/round'
 import type { Data } from '@/types/Data'
 import type { Cart } from '@/types/Cart'
-import { db } from '@/shared/db/db'
+import { db, actors } from '@/shared/db/db'
 import { makeOrder } from '@/features/orders/makeOrder'
 import { saveOrder } from '@/features/orders/saveOrder'
 import { snapshotLine } from '@/entities/orders/snapshotLine'
@@ -13,8 +14,14 @@ const failedRequests = new Map<string, string>()
 
 export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'products' | 'settings'>) {
   const inbox = await requestClientOrderInbox()
+  if (inbox.discussions)
+    await db.transaction('rw', db.discussions, async () => {
+      await db.discussions.clear()
+      await db.discussions.bulkPut(inbox.discussions ?? [])
+    })
   for (const id of inbox.deletedIds) {
-    await db.transaction('rw', db.orders, db.invoices, async () => {
+    await db.transaction('rw', db.orders, db.invoices, async (tx) => {
+      actors.set(tx, 'Клиент')
       const order = await db.orders.get(id)
       if (
         order?.status === 'Черновик' &&
@@ -42,6 +49,7 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
       }
       if (previous) {
         const same =
+          previous.note === request.note &&
           previous.date === request.deliveryDate &&
           (!request.deliveryAddress || previous.buyer.address === request.deliveryAddress) &&
           previous.lines.length === request.items.length &&
@@ -60,7 +68,10 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
         const product = data.products.find((candidate) => candidate.id === item.productId)
         if (!product?.active) throw Error('Товар больше недоступен в каталоге')
         if (item.qty % product.pack) throw Error('Проверьте кратность упаковки')
-        return snapshotLine(product, item.qty)
+        return snapshotLine(
+          { ...product, price: round((product.price * (100 - (client.personalDiscount ?? 0))) / 100) },
+          item.qty,
+        )
       })
       const cart: Cart = {
         clientId: client.id,
@@ -72,6 +83,7 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
         lines,
       }
       const order = makeOrder(cart, client, data.settings, previous?.status ?? 'Черновик', previous)
+      order.note = request.note
       if (request.deliveryAddress) {
         order.buyer = { ...order.buyer, address: request.deliveryAddress }
       }
@@ -90,6 +102,10 @@ export async function importClientOrderRequests(data: Pick<Data, 'clients' | 'pr
           created: previous?.created ?? request.createdAt,
         },
         previous,
+        'edit',
+        undefined,
+        false,
+        true,
       )
       await acknowledgeClientOrder(request.id, request)
       notify(previous ? 'Заявка клиента обновлена' : 'Новая заявка клиента добавлена в раздел «Заявки»')

@@ -12,6 +12,7 @@ export function deliveryStops(orders: Order[], clients: Map<string, Client>) {
     if (!point) continue
     const stop: Stop = stops.get(gps) ?? { ...point, gps, orders: [] }
     stop.orders.push({
+      hours: client?.hours,
       id: order.id,
       number: order.number,
       name: client?.name ?? order.buyer.name,

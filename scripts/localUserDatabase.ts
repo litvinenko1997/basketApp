@@ -41,6 +41,7 @@ export function localUserDatabase(): Plugin {
           pathname !== '/api/users' &&
           pathname !== '/api/client-data' &&
           pathname !== '/api/client-session' &&
+          pathname !== '/api/discussion' &&
           pathname !== '/api/client-orders' &&
           pathname !== '/api/client-returns'
         )

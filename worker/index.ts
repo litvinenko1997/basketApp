@@ -184,7 +184,7 @@ export class Portal {
     const input = body.length ? JSON.parse(body.toString()) : {}
     const clientId = returnOwner ?? input.clientId ?? input.expected?.clientId
     const inbox =
-      path === '/api/client-orders' && input.clientId
+      (path === '/api/client-orders' || path === '/api/discussion') && input.clientId
         ? 'orders'
         : path === '/api/client-returns'
           ? 'returns'
@@ -312,6 +312,8 @@ export class Portal {
       if (user) {
         receipt = 'receipt' + path + '/' + Buffer.from(user.clientId).toString('base64url')
         const previous = JSON.parse((await raw(receipt)) || '{}')
+        const seen = previous.recent?.find((r: { nonce: string }) => r.nonce === nonce)
+        if (seen && previous.session === user.sessionId) return new Response(seen.result)
         if (previous.nonce === nonce && previous.session === user.sessionId)
           return new Response(previous.result)
       }
@@ -392,11 +394,17 @@ export class Portal {
       output,
     )
     if (writes.size && output.statusCode < 300) {
-      if (receipt)
+      if (receipt) {
+        const prior = JSON.parse((await raw(receipt)) || '{}')
+        const recent =
+          prior.session === JSON.parse(body.toString()).sessionId
+            ? [{ nonce: prior.nonce, result: prior.result }, ...(prior.recent ?? [])].slice(0, 63)
+            : []
         writes.set(
           receipt,
-          JSON.stringify({ nonce, session: JSON.parse(body.toString()).sessionId, result }),
+          JSON.stringify({ nonce, session: JSON.parse(body.toString()).sessionId, result, recent }),
         )
+      }
       if (path === '/api/users' && req.method === 'DELETE') {
         const id = Buffer.from(JSON.parse(body.toString()).clientId).toString('base64url')
         for (const type of ['orders', 'returns'])
@@ -488,6 +496,7 @@ async function route(req: Request, env: Env) {
     url.search = 'publish=1'
   }
   if (path === '/api/client-data' && method === 'PUT') url.search = 'catalog=1'
+  if (path === '/api/discussion') url.search = admin ? 'admin=1' : ''
   const action = method + ' ' + path
   const fail = (status: number, error: string) => Response.json({ error }, { status })
   if (
@@ -496,6 +505,7 @@ async function route(req: Request, env: Env) {
       'GET /api/push',
       'POST /api/push',
       'DELETE /api/push',
+      'POST /api/discussion',
       'POST /api/login',
       'GET /api/client-data',
       'GET /api/client-session',
@@ -506,7 +516,11 @@ async function route(req: Request, env: Env) {
     ].includes(action)
   )
     return fail(403, 'Проверьте ключ администратора')
-  if (!/^\/api\/(push|login|users|storage|publish|client-(orders|returns|session|data))$/.test(path))
+  if (
+    !/^\/api\/(discussion|push|login|users|storage|publish|client-(orders|returns|session|data))$/.test(
+      path,
+    )
+  )
     return fail(404, 'Нет такого метода')
   if (!admin && path !== '/api/push' && method === 'GET') {
     if (!auth?.startsWith('Bearer ') || !req.headers.get('X-Client-Id'))

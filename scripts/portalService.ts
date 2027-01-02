@@ -1,3 +1,4 @@
+import { Discussion } from '../src/types/Discussion'
 import { randomUUID } from 'node:crypto'
 import { LoginCredentials, ClientAccount, UserDatabase, adminLogin } from '../src/types/UserAccount'
 import {
@@ -68,6 +69,7 @@ const ClientOrderSeries = z
     id: z.uuid(),
     clientId: z.string().min(1),
     createdAt: z.iso.datetime(),
+    note: z.string().max(500).optional(),
     deliveryAddressId: z.string().optional(),
     deliveryAddress: z.string().trim().max(500).optional(),
     items: z.array(z.object({ productId: z.string(), qty: z.number().int().positive() })),
@@ -110,6 +112,9 @@ const clientData = z
       })
       .passthrough()
       .optional(),
+    publication: z.string().optional(),
+    expectedPublication: z.string().optional(),
+    creditBlocked: z.boolean().optional(),
     adminPhone: z.string().optional(),
     minimumOrder: z.number().nonnegative().optional(),
     deliveryDays: DeliveryDays.optional(),
@@ -475,7 +480,7 @@ export function portalService(storage: {
           continue
         }
         const database = await readClientDatabase(latest.clientId)
-        if (!database?.client) {
+        if (!database?.client || database.creditBlocked) {
           updatedSeries.push(latest)
           continue
         }
@@ -512,6 +517,7 @@ export function portalService(storage: {
             clientId: latest.clientId,
             createdAt: new Date().toISOString(),
             deliveryDate: next,
+            note: latest.note,
             items: latest.items,
             deliveryAddressId: latest.deliveryAddressId,
             deliveryAddress: latest.deliveryAddress,
@@ -573,9 +579,82 @@ export function portalService(storage: {
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
   }
+  const threads = async () => {
+    try {
+      return z.array(Discussion).parse(JSON.parse(await readFile('discussions.json', 'utf8')))
+    } catch (e) {
+      if (e && typeof e === 'object' && 'code' in e && e.code === 'ENOENT') return []
+      throw e
+    }
+  }
   const handle = async (request: RequestInput, response: Output) => {
     const url = new URL(request.url ?? '/', 'http://localhost')
     const pathname = url.pathname
+    if (pathname === '/api/discussion') {
+      const parsed = Discussion.omit({ at: true, id: true })
+        .extend({ id: z.uuid().optional(), sessionId: z.string().optional() })
+        .strict()
+        .safeParse(await readBody(request).catch(() => null))
+      if (request.method !== 'POST' || !parsed.success) {
+        send(response, 400, { error: 'Укажите сообщение до 500 символов' })
+        return
+      }
+      const m = parsed.data,
+        admin = url.searchParams.get('admin') === '1'
+      await serialize(async () => {
+        const users = await readDatabase()
+        if (
+          !users.users.some(
+            (u) =>
+              u.role === 'user' &&
+              u.clientId === m.clientId &&
+              (admin || (!!m.sessionId && m.sessionId === u.sessionId)),
+          )
+        ) {
+          send(response, 403, { error: 'Нет доступа к кабинету' })
+          return
+        }
+        const database = await readClientDatabase(m.clientId)
+        const order = database?.orders.find((o) => o.id === m.orderId)
+        if (!order || order.shippedOn || order.status === 'Отменён' || order.status === 'Отгружен') {
+          send(response, 409, { error: 'Заявка закрыта или ещё не синхронизирована' })
+          return
+        }
+        const records = await threads()
+        const same = records.filter(
+          (r) => r.clientId === m.clientId && r.orderId === m.orderId && r.kind === m.kind,
+        )
+        if (m.answer) {
+          const row = same.find((r) => r.id === m.id)
+          if (!row || row.answer || m.kind === 'near' || admin !== (m.kind === 'change')) {
+            send(response, 409, { error: 'Ответ недоступен' })
+            return
+          }
+          row.answer = m.answer
+        } else {
+          if (
+            admin === (m.kind === 'change') ||
+            (!admin && order.status === 'Черновик') ||
+            same.some((r) => !r.answer) ||
+            same.length >= 20
+          ) {
+            send(response, 409, { error: 'Сообщение уже отправлено или недоступно' })
+            return
+          }
+          records.push({
+            id: randomUUID(),
+            clientId: m.clientId,
+            orderId: m.orderId,
+            kind: m.kind,
+            text: m.text,
+            at: new Date().toISOString(),
+          })
+        }
+        await writeJson('discussions.json', records)
+        send(response, 200, { ok: true })
+      })
+      return
+    }
     if (pathname === '/api/login') {
       const credentials = LoginCredentials.safeParse(await readBody(request))
       const database = credentials.success ? await readDatabase() : undefined
@@ -639,6 +718,7 @@ export function portalService(storage: {
         const tombstones = await serialize(readClientOrderTombstones)
         send(response, 200, {
           ...queue,
+          discussions: await threads(),
           deletedIds: tombstones.tombstones.map((item) => item.id),
         })
         return
@@ -668,6 +748,8 @@ export function portalService(storage: {
           const database = await readClientDatabase(parsed.data.clientId)
           if (!database?.client)
             return { error: 'Карточка клиента ещё не синхронизирована', status: 409 }
+          if (database.creditBlocked)
+            return { error: 'Достигнут лимит задолженности. Свяжитесь с администратором.', status: 409 }
           const now = new Date()
           const earliest = orderDeliveryDate(now, database.deliveryDays)
           const deliveryDate =
@@ -696,6 +778,7 @@ export function portalService(storage: {
             createdAt: now.toISOString(),
             deliveryDate,
             items: parsed.data.items,
+            note: parsed.data.note,
             deliveryAddressId: selectedAddress?.id,
             deliveryAddress,
             ...(parsed.data.repeatUntil
@@ -716,6 +799,7 @@ export function portalService(storage: {
               id: clientRequest.seriesId!,
               clientId: parsed.data.clientId,
               createdAt: now.toISOString(),
+              note: parsed.data.note,
               deliveryAddressId: selectedAddress?.id,
               deliveryAddress,
               items: parsed.data.items,
@@ -799,6 +883,7 @@ export function portalService(storage: {
             createdAt,
             deliveryDate,
             items: parsed.data.items,
+            note: parsed.data.note ?? pendingRequest?.note ?? orderRecord?.note,
             deliveryAddressId: parsed.data.deliveryAddressId ?? pendingRequest?.deliveryAddressId,
             deliveryAddress:
               parsed.data.deliveryAddress ??
@@ -862,6 +947,7 @@ export function portalService(storage: {
                 series.clientId === updatedRequest.clientId && series.id === seriesId
                   ? {
                       ...series,
+                      note: updatedRequest.note,
                       items: parsed.data.items,
                       deliveryAddressId: updatedRequest.deliveryAddressId,
                       deliveryAddress: updatedRequest.deliveryAddress,
@@ -1303,6 +1389,14 @@ export function portalService(storage: {
             adminPhone: database?.adminPhone ?? '',
             minimumOrder: database?.minimumOrder ?? 0,
             deliveryDays: database?.deliveryDays ?? DEFAULT_DELIVERY_DAYS,
+            creditBlocked: database?.creditBlocked,
+            schedule: (await readClientOrderSeries()).series
+              .filter((s) => s.clientId === parsed.data.clientId && !database?.creditBlocked)
+              .map(({ lastDate, until, step, weekdays }) => ({ lastDate, until, step, weekdays })),
+            discussions: (await threads()).filter(
+              (m) =>
+                m.clientId === parsed.data.clientId && database?.orders.some((o) => o.id === m.orderId),
+            ),
             products: portalProducts(database),
             orders: (database?.orders ?? []).map((order) => {
               const clientOrder = { ...order }
@@ -1364,12 +1458,23 @@ export function portalService(storage: {
           return undefined
         const previous = await readClientDatabase(parsed.data.clientId)
         if (url.search && !account) return undefined
+        if (
+          url.searchParams.has('publish') &&
+          previous?.publication &&
+          previous.publication !== parsed.data.publication &&
+          previous.publication !== parsed.data.expectedPublication
+        )
+          return { conflict: previous.publication }
+        delete parsed.data.expectedPublication
+        if (!url.searchParams.has('publish') && previous?.publication)
+          parsed.data.publication = previous.publication
         if (url.searchParams.has('catalog')) {
           parsed.data.orders = previous?.orders ?? []
           parsed.data.returns = previous?.returns ?? []
         }
         const deleted = new Set(previous?.orders.filter((o) => o.invoiceDeleted).map((o) => o.id))
-        for (const order of parsed.data.orders) if (deleted.has(order.id)) order.invoiceDeleted = true
+        for (const order of parsed.data.orders)
+          if (deleted.has(order.id) && !order.invoiceRestored) order.invoiceDeleted = true
         await writeClientDatabase(parsed.data)
         if (!account && clientAccount) {
           const users = database.users.filter(
@@ -1394,6 +1499,13 @@ export function portalService(storage: {
       })
       if (!saved) {
         send(response, 409, { error: 'Учётная запись клиента изменилась или уже занята' })
+        return
+      }
+      if ('conflict' in saved) {
+        send(response, 409, {
+          error: 'Другая версия кабинета. Сверьте данные в профиле в разделе «Копии».',
+          conflict: saved.conflict,
+        })
         return
       }
       send(response, 200, saved)
@@ -1492,6 +1604,12 @@ export function portalService(storage: {
         const users = database.users.filter(
           (user) => user.role !== 'user' || user.clientId !== parsed.data.clientId,
         )
+        const conversations = await threads()
+        if (conversations.some((r) => r.clientId === parsed.data.clientId))
+          await writeJson(
+            'discussions.json',
+            conversations.filter((r) => r.clientId !== parsed.data.clientId),
+          )
         if (removedAccount) {
           const revokedLogins = new Set(database.revokedLogins ?? [])
           revokedLogins.add(removedAccount.login.toLowerCase())

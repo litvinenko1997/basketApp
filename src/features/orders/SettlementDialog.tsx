@@ -1,3 +1,4 @@
+import { PhotoField } from '@/shared/ui/PhotoField'
 import type { Order } from '@/types/Order'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
@@ -34,6 +35,26 @@ export function SettlementDialog({
           ? Number(value)
           : full
   const left = sum([full, -amount])
+  const [method, choose] = useState(''),
+    [cash, setCash] = useState(''),
+    [transfer, setTransfer] = useState(''),
+    [proof, setProof] = useState('')
+  const delta = sum([amount, -o.paid]),
+    sign = Math.sign(delta)
+  const split =
+    !method || !delta
+      ? undefined
+      : method === 'mix'
+        ? {
+            cash: sign * Number(cash),
+            transfer: sign * Number(transfer),
+            bank: sum([delta, -sign * Number(cash), -sign * Number(transfer)]),
+          }
+        : {
+            cash: method === 'cash' ? delta : 0,
+            transfer: method === 'transfer' ? delta : 0,
+            bank: method === 'bank' ? delta : 0,
+          }
   return (
     <Modal title={shipping ? 'Подтвердить отгрузку' : 'Оплата заявки'} close={close}>
       <form
@@ -43,8 +64,8 @@ export function SettlementDialog({
           if (!mode || !Number.isFinite(amount) || amount < 0 || left < 0) return
           void task(
             async () => {
-              if (shipping) await shipOrder(o, amount)
-              else await markPaid(o, amount)
+              if (shipping) await shipOrder(o, amount, split, proof)
+              else await markPaid(o, amount, split)
               close()
             },
             shipping ? 'Отгрузка и расчёт сохранены' : 'Оплата сохранена',
@@ -116,6 +137,53 @@ export function SettlementDialog({
               onChange={(e) => enter(e.target.value)}
             />
           </label>
+        )}
+        {mode && !!delta && (
+          <>
+            <label>
+              Способ расчёта
+              <select value={method} onChange={(e) => choose(e.target.value)}>
+                <option value="">Не указан</option>
+                <option value="cash">Наличные</option>
+                <option value="transfer">Перевод</option>
+                <option value="bank">Расчётный счёт</option>
+                <option value="mix">Смешанный</option>
+              </select>
+            </label>
+            {method === 'mix' && split && (
+              <div className="fields">
+                <label>
+                  Наличные, ₽
+                  <input
+                    type="number"
+                    min="0"
+                    step=".01"
+                    max={Math.abs(delta)}
+                    value={cash}
+                    onChange={(e) => setCash(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Перевод, ₽
+                  <input
+                    type="number"
+                    min="0"
+                    step=".01"
+                    max={Math.max(0, sum([Math.abs(delta), -Number(cash)]))}
+                    value={transfer}
+                    onChange={(e) => setTransfer(e.target.value)}
+                  />
+                </label>
+                <small>На счёт · {money(split.bank)}</small>
+              </div>
+            )}
+          </>
+        )}
+        {shipping && (
+          <details>
+            <summary>Подтверждение доставки</summary>
+            <PhotoField label="Фото передачи товара" value={proof} change={setProof} />
+          </details>
         )}
         {mode && left > 0 && <b>Остаток к оплате {money(left)}</b>}
         <div className="row end">

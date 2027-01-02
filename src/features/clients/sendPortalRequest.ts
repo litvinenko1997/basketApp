@@ -7,30 +7,58 @@ import { ClientReturnRequest } from '@/types/ClientReturnRequest'
 export async function sendPortalRequest(
   path: '/api/client-orders' | '/api/client-returns',
   input: { clientId: string; sessionId: string },
+  retry?: string,
 ) {
   const body = JSON.stringify(input)
   const session =
     'user:' + encodeURIComponent(input.clientId) + ':' + encodeURIComponent(input.sessionId)
-  const key = session + path
+  const prefix = session + path
+  const hash = Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))),
+  ).join('.')
+  const key = prefix + ':' + hash
   const nonce = await cache.transaction('rw', attempts, async () => {
     const existing = await attempts.get(key)
+    if (retry && existing?.nonce !== retry) throw Error('Запись уже обработана')
+    const legacy = await attempts.get(prefix)
+    if (legacy?.body === body && !existing) {
+      await attempts.put({ ...legacy, created: Date.now() }, key)
+      await attempts.delete(prefix)
+      return legacy.nonce
+    }
     if (existing?.body === body) return existing.nonce
     const nonce = crypto.randomUUID()
-    await attempts.put({ body, nonce }, key)
+    await attempts.put({ body, nonce, created: Date.now() }, key)
     return nonce
   })
   const response = await portalFetch(false, path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': nonce },
     body,
-  }).catch(() => {
-    throw Error('Отправка не подтверждена. Проверьте историю и повторите отправку, если заявки нет.')
-  })
-  const result = await response.json()
-  if (!response.ok)
-    throw Error(
-      z.object({ error: z.string() }).safeParse(result).data?.error || 'Не удалось отправить заявку',
-    )
+  }).catch(() => null)
+  const result = await response?.json().catch(() => null)
+  if (!response?.ok || !result) {
+    const transient =
+      !response ||
+      response.status >= 500 ||
+      response.status === 429 ||
+      response.status === 408 ||
+      !result
+    const message =
+      z.object({ error: z.string() }).safeParse(result).data?.error || 'Не удалось отправить заявку'
+    await cache.transaction('rw', attempts, async () => {
+      const row = await attempts.get(key)
+      if (row?.nonce !== nonce) return
+      if (transient || retry || row.queued)
+        await attempts.put({ ...row, queued: true, error: transient ? undefined : message }, key)
+      else await attempts.delete(key)
+    })
+    if (transient)
+      throw new QueuedRequest(
+        'Сохранено в очереди на устройстве. После подключения отправим автоматически.',
+      )
+    throw Error(message)
+  }
   const order = path === '/api/client-orders'
   const request = order
     ? ClientOrderRequest.parse(result.request)
@@ -51,10 +79,10 @@ export async function sendPortalRequest(
       await historyCache.put(history, session)
     }
     const draft = await draftCache.get(session)
-    if (draft)
+    if (draft && !retry)
       await draftCache.put(
         order
-          ? { ...draft, selected: {}, editingRequestId: '' }
+          ? { ...draft, note: '', repeatEnd: '', selected: {}, editingRequestId: '' }
           : { ...draft, returningOrderId: '', returnQuantities: {} },
         session,
       )
@@ -62,3 +90,4 @@ export async function sendPortalRequest(
   })
   return request
 }
+export class QueuedRequest extends Error {}

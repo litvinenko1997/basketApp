@@ -11,11 +11,13 @@ export async function submitClientOrder(
   repeatStep?: number,
   repeatUntil?: string,
   repeatWeekdays?: boolean,
+  note?: string,
 ) {
   const body = ClientOrderSubmission.parse({
     clientId,
     sessionId,
     items,
+    note,
     deliveryAddressId,
     deliveryAddress,
     deliveryDate,

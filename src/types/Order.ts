@@ -1,3 +1,4 @@
+import { Photo } from './Photo'
 import { CreditTransfer } from './CreditTransfer'
 import { PaymentChange } from './PaymentChange'
 import { PaymentTerm } from './PaymentTerm'
@@ -9,6 +10,9 @@ import { Status } from '@/types/Status'
 export const Order = z
   .object({
     id: z.string().min(1),
+    note: z.string().max(500).optional(),
+    proof: Photo.optional(),
+    invoiceRestored: z.boolean().optional(),
     invoiceDeleted: z.boolean().optional(),
     number: z.string().min(1),
     created: z.string(),

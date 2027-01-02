@@ -1,3 +1,4 @@
+import { Diagnostics } from '@/features/sync/Diagnostics'
 import { useState } from 'react'
 import { useData } from '@/shared/db/useData'
 import { db } from '@/shared/db/db'
@@ -7,6 +8,7 @@ import { signOut } from '@/features/auth/signOut'
 import { changePassword } from '@/features/auth/changePassword'
 import { removeAuthWhitespace } from '@/features/auth/removeAuthWhitespace'
 import { SalesSettings } from '@/features/orders/SalesSettings'
+import { Journal } from '@/features/removal/Journal'
 import { BackupPanel } from '@/features/sync/BackupPanel'
 
 import { clearCache } from '@/features/sync/clearCache'
@@ -108,7 +110,13 @@ export function Profile({ anchor }: { anchor?: string }) {
         </section>
       )}
       {tab === 'Продажи' && <SalesSettings />}
-      {tab === 'Копии' && <BackupPanel />}
+      {tab === 'Копии' && (
+        <>
+          <Diagnostics />
+          <BackupPanel />
+          <Journal />
+        </>
+      )}
       {tab === 'Безопасность' && (
         <>
           <section className="panel stack">

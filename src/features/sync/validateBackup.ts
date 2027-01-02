@@ -31,7 +31,8 @@ export function validateBackup(input: unknown) {
                 ? rawSettings.invoiceShareTarget
                 : undefined,
             agent: typeof rawSettings.agent === 'string' ? rawSettings.agent : '',
-            monthlyGoal: typeof rawSettings.monthlyGoal === 'number' ? rawSettings.monthlyGoal : undefined,
+            monthlyGoal:
+              typeof rawSettings.monthlyGoal === 'number' ? rawSettings.monthlyGoal : undefined,
             inactivityDays:
               typeof rawSettings.inactivityDays === 'number' ? rawSettings.inactivityDays : undefined,
             productInactivityDays:
@@ -42,11 +43,8 @@ export function validateBackup(input: unknown) {
               ? rawSettings.deliveryDays
               : undefined,
             deductReturns:
-              typeof rawSettings.deductReturns === 'boolean'
-                ? rawSettings.deductReturns
-                : undefined,
-            commission:
-              typeof rawSettings.commission === 'number' ? rawSettings.commission : undefined,
+              typeof rawSettings.deductReturns === 'boolean' ? rawSettings.deductReturns : undefined,
+            commission: typeof rawSettings.commission === 'number' ? rawSettings.commission : undefined,
             minimumOrder:
               typeof rawSettings.minimumOrder === 'number' ? rawSettings.minimumOrder : undefined,
             mapProvider:
@@ -62,9 +60,7 @@ export function validateBackup(input: unknown) {
           })
           return {
             ...(stripLegacyBackupKeys(value) as Record<string, unknown>),
-            settings: settings.success
-              ? settings.data
-              : normalizedSettings,
+            settings: settings.success ? settings.data : normalizedSettings,
           }
         })()
       : input
@@ -178,10 +174,12 @@ export function validateBackup(input: unknown) {
     const invoice = docs.get(r.id)
     if (
       !clients.has(r.clientId) ||
-      !invoice ||
-      invoice.clientId !== r.clientId ||
-      invoice.total !== r.total ||
-      invoice.kind !== ('paid' in r ? 'order' : 'return') ||
+      ('paid' in r && r.invoiceDeleted
+        ? !!invoice
+        : !invoice ||
+          invoice.clientId !== r.clientId ||
+          invoice.total !== r.total ||
+          invoice.kind !== ('paid' in r ? 'order' : 'return')) ||
       sum(r.lines.map((l) => l.lineTotal)) !==
         Math.round((r.total + ('paid' in r ? (r.adjustment ?? 0) : 0)) * 100) / 100
     )

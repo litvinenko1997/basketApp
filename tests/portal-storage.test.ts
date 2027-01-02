@@ -220,6 +220,41 @@ test('Личный каталог и повторы по Москве работ
     ).toBe(true)
 
     const session = { clientId: 'test', sessionId: account.sessionId }
+    const base = {
+      client: { ...client, portalCatalogProductIds: ['p'] },
+      account,
+      clientId: client.id,
+      orders: [],
+      returns: [],
+      products: [
+        { id: 'hidden', pack: 1, price: 20, active: true },
+        { id: 'p', pack: 1, price: 20, active: true },
+      ],
+    }
+    expect(
+      (await call('publish', 'PUT', { ...base, publication: 'v1', creditBlocked: true }, true)).status,
+    ).toBe(200)
+    expect(
+      (await call('client-orders', 'POST', { ...session, items: [{ productId: 'p', qty: 1 }] })).status,
+    ).toBe(409)
+    expect(
+      (await call('publish', 'PUT', { ...base, publication: 'stale', expectedPublication: 'v0' }, true))
+        .status,
+    ).toBe(409)
+    expect(
+      (await call('publish', 'PUT', { ...base, publication: 'v2', expectedPublication: 'v1' }, true))
+        .status,
+    ).toBe(200)
+    expect(
+      (
+        await call('discussion?admin=1', 'POST', {
+          ...session,
+          kind: 'near',
+          orderId: 'x',
+          text: 'invalid',
+        })
+      ).ok,
+    ).toBe(false)
     const hidden = await call('client-orders', 'POST', {
       ...session,
       items: [{ productId: 'hidden', qty: 1 }],

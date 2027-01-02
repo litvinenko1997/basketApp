@@ -1,3 +1,4 @@
+import { Discussion } from './Discussion'
 import { z } from 'zod'
 import { Client, ClientPortalProfile } from './Client'
 import { Order } from './Order'
@@ -11,6 +12,8 @@ import { DeliveryDays } from './Settings'
 export const ClientDatabase = z
   .object({
     clientId: z.string().min(1),
+    publication: z.string().optional(),
+    creditBlocked: z.boolean().optional(),
     account: ClientAccount.optional(),
     client: Client.optional(),
     adminPhone: z.string().optional(),
@@ -41,6 +44,18 @@ export const ClientPortalData = z
     products: z.array(Product),
     orders: z.array(Order),
     returns: z.array(ReturnRecord),
+    creditBlocked: z.boolean().optional(),
+    schedule: z
+      .array(
+        z.object({
+          lastDate: z.iso.date(),
+          until: z.iso.date(),
+          step: z.number().int().positive(),
+          weekdays: z.boolean().optional(),
+        }),
+      )
+      .optional(),
+    discussions: z.array(Discussion).optional(),
     requests: z.array(ClientOrderRequest),
     returnRequests: z.array(ClientReturnRequest).default([]),
   })

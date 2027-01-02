@@ -13,6 +13,23 @@ export const Settings = z
     id: z.literal('profile'),
     invoiceShareTarget: InvoiceShareTarget.optional(),
     agent: z.string(),
+    trips: z
+      .record(
+        z.iso.date(),
+        z.object({
+          loaded: z.record(z.string(), z.number().nonnegative()),
+          expenses: z.array(
+            z.object({
+              id: z.string(),
+              label: z.string(),
+              amount: z.number().positive(),
+              clientId: z.string().optional(),
+            }),
+          ),
+          closed: z.object({ time: z.string(), report: z.string() }).optional(),
+        }),
+      )
+      .optional(),
     monthlyGoal: z.number().min(0).max(1e12).optional(),
     inactivityDays: z.number().int().min(1).max(3650).optional(),
     productInactivityDays: z.number().int().min(1).max(3650).optional(),

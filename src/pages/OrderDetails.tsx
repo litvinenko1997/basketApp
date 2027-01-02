@@ -1,3 +1,5 @@
+import { Negotiation } from '@/features/orders/Negotiation'
+import { Journal } from '@/features/removal/Journal'
 import { RemoveButton } from '@/features/removal/RemoveButton'
 import { OrderTimeline } from '@/entities/orders/OrderTimeline'
 import { PaymentHistory } from '@/entities/orders/PaymentHistory'
@@ -62,6 +64,8 @@ export function OrderDetails({ id }: { id: string }) {
     )
   return (
     <div className="editor stack">
+      <Journal subject={o.id} />
+      {client?.portalLogin && <Negotiation order={o} />}
       <section className="panel stack docCard orderSummaryCard">
         <div className="row spread wrap orderDetailHeading">
           <div>
@@ -212,7 +216,14 @@ export function OrderDetails({ id }: { id: string }) {
           <small>{o.lines.length} поз.</small>
         </div>
         <LineList lines={o.lines} products={products} />
+        {o.proof && (
+          <details>
+            <summary>Фото передачи товара</summary>
+            <img src={o.proof} alt="Фото передачи товара" style={{ maxWidth: '100%' }} />
+          </details>
+        )}
         {o.comment && <p>{o.comment}</p>}
+        {o.note && <p>Комментарий клиента · {o.note}</p>}
         {!!o.adjustment && (
           <div className="row spread">
             <span>Скидка по возврату</span>

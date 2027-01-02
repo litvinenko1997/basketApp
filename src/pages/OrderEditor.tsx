@@ -75,6 +75,7 @@ export function OrderEditor({
         ...(delivery && /^\d{4}-\d{2}-\d{2}$/.test(delivery) ? { date: delivery } : {}),
         ...(client
           ? {
+              ...((reset || !cart.lines.length) && { discount: client.personalDiscount ?? 0 }),
               clientId: client.id,
               days: client.days,
               term: paymentTerm(client),

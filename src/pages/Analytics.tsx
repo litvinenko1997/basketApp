@@ -1,3 +1,4 @@
+import { Opportunities } from '@/widgets/Opportunities'
 import type { ReportState } from '@/types/ReportState'
 import { useReportHistory } from '@/features/analytics/useReportHistory'
 import type { AnalyticsTab } from '@/types/AnalyticsTab'
@@ -50,6 +51,7 @@ export function Analytics() {
   const key = JSON.stringify([tab, mode, current, period])
   return (
     <div className="insights stack">
+      <Opportunities />
       <div className="reportSwitch" aria-label="Отчёты">
         {(Object.keys(reportViews) as AnalyticsTab[]).map((label, i) => {
           const Icon = [

@@ -1,3 +1,5 @@
+import { Driving } from './Driving'
+import { orderByHours } from '@/features/orders/orderByHours'
 import { createPortal } from 'react-dom'
 import { useState, useRef, useEffect } from 'react'
 import { Route, LocateFixed, RotateCcw } from 'lucide-react'
@@ -46,7 +48,9 @@ export function DeliveryList({
       setBusy(false)
       setError('')
       setManual(false)
-      const next = start ? planVisits(start, current.current) : []
+      const next = start
+        ? orderByHours(planVisits(start, current.current), current.current, date, manual)
+        : []
       setRoute(next)
       setExpanded(false)
       try {
@@ -72,6 +76,16 @@ export function DeliveryList({
     : rows
   return (
     <>
+      <Driving
+        date={date}
+        route={route}
+        stops={stops}
+        move={(gps) => {
+          const next = [...route.filter((s) => s !== gps), gps]
+          setRoute(next)
+          visitPlans(date, next)
+        }}
+      />
       {keys.size > 0 &&
         !needsRoute &&
         routeTools &&
@@ -131,7 +145,7 @@ export function DeliveryList({
           </div>
           <small>
             Точек с GPS · {stops.length}
-            {stops.length > 0 && ' · Без учёта дорог и пробок'}
+            {stops.length > 0 && ' · Без дорог и пробок. Ориентир по графику · 15 мин на точку.'}
           </small>
           {planned && unplanned > 0 && (
             <small className="warning">

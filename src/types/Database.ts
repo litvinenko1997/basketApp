@@ -10,7 +10,12 @@ import type { Device } from '@/types/Device'
 import type { SyncLog } from '@/types/SyncLog'
 import type { SavedClientFilters } from '@/types/SavedClientFilters'
 import type { Table } from 'dexie'
+import type { JournalRow, Trash } from '@/shared/db/journal'
+import type { Discussion } from './Discussion'
 export interface Database {
+  discussions: Table<Discussion, string>
+  journal: Table<JournalRow, string>
+  trash: Table<Trash, string>
   clients: Table<Client, string>
   products: Table<Product, string>
   invoices: Table<Invoice, string>

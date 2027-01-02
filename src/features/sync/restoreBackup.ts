@@ -2,7 +2,7 @@ import { pruneBackup } from '@/features/removal/pruneBackup'
 import type { Backup } from '@/types/Backup'
 import { validateBackup } from '@/features/sync/validateBackup'
 import { exportBackupJson } from '@/features/sync/exportBackupJson'
-import { db } from '@/shared/db/db'
+import { db, actors } from '@/shared/db/db'
 import { getDevice } from '@/shared/db/getDevice'
 import { reconcileStages } from '@/entities/clients/reconcileStages'
 import { getUserAccounts } from '@/features/clients/getUserAccounts'
@@ -10,11 +10,12 @@ export async function restoreBackup(input: Backup, remoteSha = '') {
   const validated = validateBackup(input)
   const githubAccounts =
     import.meta.env.DEV || !(await getDevice()).portalKey ? undefined : await getUserAccounts()
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.tables, async (tx) => {
+    actors.set(tx, 'Восстановление')
     const previous = await exportBackupJson(true)
     const device = await getDevice()
     const data = device.pending?.length ? pruneBackup(validated, device.pending) : validated
-    for (const table of db.tables) await table.clear()
+    for (const table of db.tables) if (!['journal', 'trash'].includes(table.name)) await table.clear()
     await db.settings.put({ id: 'restore-point', snapshot: previous })
     await db.settings.put(data.settings)
     if (data.workspace) await db.settings.put(data.workspace)

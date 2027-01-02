@@ -30,7 +30,9 @@ export function PhotoField({
         <button
           type="button"
           className="icon danger"
-          onClick={() => change('')}
+          onClick={() => {
+            if (confirm('Удалить фото?')) change('')
+          }}
           aria-label="Удалить фото"
         >
           <Trash2 />

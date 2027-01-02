@@ -189,6 +189,32 @@ export function ClientEditor({ id }: { id?: string }) {
           }}
         />
         <label>
+          Персональная скидка, %
+          <input
+            name="personalDiscount"
+            type="number"
+            step=".01"
+            min="0"
+            max="100"
+            defaultValue={c?.personalDiscount}
+          />
+        </label>
+        <label>
+          Лимит долга, ₽
+          <input
+            name="creditLimit"
+            type="number"
+            step=".01"
+            min="0"
+            defaultValue={c?.creditLimit}
+            placeholder="Без лимита"
+          />
+        </label>
+        <label className="check">
+          <input name="blockCredit" type="checkbox" defaultChecked={c?.blockCredit} />
+          Блокировать новые заявки при достижении лимита
+        </label>
+        <label>
           Свой минимум, ₽
           <input
             type="number"

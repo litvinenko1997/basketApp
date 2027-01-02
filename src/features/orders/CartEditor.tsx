@@ -1,3 +1,6 @@
+import { editable } from '@/entities/orders/editable'
+import { outstanding } from '@/entities/orders/outstanding'
+import { mergeCart } from './mergeCart'
 import { previewCredit } from '@/entities/orders/previewCredit'
 import { makeOrder } from './makeOrder'
 import type { Order } from '@/types/Order'
@@ -42,6 +45,19 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
     [weekdays, work] = useState(false)
   const dates = end ? deliveryDates(cart.date, end, step, weekdays) : []
   const client = clients.find((c) => c.id === cart.clientId)
+  const duplicates =
+    !previous && client
+      ? orders.filter(
+          (o) => o.clientId === client.id && posted(o) && !shipmentDay(o) && o.date === cart.date,
+        )
+      : []
+  const debt = client
+    ? sum(
+        orders
+          .filter((o) => o.clientId === client.id && shipmentDay(o))
+          .map((o) => Math.max(0, outstanding(o, returns))),
+      )
+    : 0
   const history = orders
     .filter((o) => o.clientId === cart.clientId && o.id !== previous?.id && shipmentDay(o))
     .sort((a, b) => shipmentDay(b)!.localeCompare(shipmentDay(a)!))
@@ -118,6 +134,41 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
       )}
       <section className="panel fields orderSetup">
         <h2 className="wide">Параметры заявки</h2>
+        {client?.creditLimit !== undefined && (
+          <small className={debt >= client.creditLimit ? 'warning' : ''}>
+            Долг {money(debt)} · Лимит {money(client.creditLimit)}{' '}
+            {debt >= client.creditLimit ? '· Достигнут' : ''}
+          </small>
+        )}
+        {duplicates.map((o) => (
+          <div key={o.id} className="wide notice">
+            <a href={'#/orders/' + o.id}>
+              На эту дату уже есть заявка № {o.number} · {o.buyer.address}
+            </a>
+            {!end &&
+              editable(o) &&
+              !o.paid &&
+              !o.repeat &&
+              !o.includedReturnIds?.length &&
+              o.buyer.address === client?.address &&
+              o.discount === cart.discount && (
+                <button
+                  type="button"
+                  disabled={!cart.lines.length}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        'Добавить текущую корзину в заявку № ' + o.number + ' и сложить количества?',
+                      )
+                    )
+                      void task(() => mergeCart(cart, o), 'Заявки объединены', 'orders/' + o.id)
+                  }}
+                >
+                  Объединить с корзиной
+                </button>
+              )}
+          </div>
+        ))}
         <ClientPicker
           clients={clients}
           value={cart.clientId}
@@ -126,6 +177,8 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             toggle(false)
             set({
               ...cart,
+              discount: selectedClient?.personalDiscount ?? 0,
+              lines: cart.lines.map((l) => repriceLine(l, l.qty, selectedClient?.personalDiscount ?? 0)),
               clientId: selectedClient?.id ?? '',
               days: selectedClient?.days ?? 0,
               term: paymentTerm(selectedClient),
@@ -318,7 +371,10 @@ export function CartEditor({ initial, previous: source }: { initial: Cart; previ
             <summary>Комментарий, скидки и зачёты</summary>
             <label>
               Комментарий
-              <textarea value={cart.comment} onChange={(e) => set({ ...cart, comment: e.target.value })} />
+              <textarea
+                value={cart.comment}
+                onChange={(e) => set({ ...cart, comment: e.target.value })}
+              />
             </label>
             {!!previous?.adjustment && <small>Скидка по возврату −{money(previous.adjustment)}</small>}
             {cart.date < today && <small>Вы выбрали прошедшую дату.</small>}

@@ -40,6 +40,7 @@ test('Два кабинета · вход, заявка, перезагрузк�
   const errors: string[] = []
   let account: { login: string; password: string } | undefined
   let published = false
+  const receipts: string[] = []
   async function connect(tab: Page) {
     tab.on('pageerror', (e) => errors.push(e.message))
     await tab.routeWebSocket('wss://*.workers.dev/**', (ws) => {
@@ -69,6 +70,10 @@ test('Два кабинета · вход, заявка, перезагрузк�
         env,
       )
       const body = await response.text()
+      if (r.url().endsWith('/client-orders') && r.method() === 'POST' && response.ok) {
+        receipts.push(r.headers()['idempotency-key'])
+        if (receipts.length === 1) return route.abort('failed')
+      }
       if (!response.ok)
         errors.push(
           r.method() +
@@ -160,9 +165,18 @@ test('Два кабинета · вход, заявка, перезагрузк�
     await client.locator('[name=login]').fill(account!.login)
     await client.locator('[name=password]').fill(account!.password)
     await client.getByRole('button', { name: 'Войти' }).click()
+    await client.getByLabel('Избранное · Фото товара').click()
     await client.getByRole('button', { name: /Добавить Фото товара/ }).click()
+    await client.getByText('Быстрый заказ и шаблоны').click()
+    client.once('dialog', (d) => d.accept('Среда'))
+    await client.getByText('Сохранить корзину как шаблон').click()
+    await expect(client.getByText('Среда · 1')).toBeVisible()
     await client.getByRole('button', { name: 'Отправить заявку' }).click()
+    await client.getByLabel('Комментарий к доставке').fill('Со двора')
     await client.getByRole('dialog').getByRole('button', { name: 'Отправить заявку' }).click()
+    await expect.poll(() => receipts.length).toBe(2)
+    expect(receipts[0]).toBeTruthy()
+    expect(receipts[0]).toBe(receipts[1])
     await expect(client.getByRole('dialog')).toHaveCount(0)
     await client.locator('nav a[href="#/orders"]').click()
     await expect(client.locator('.clientOrderCard')).toHaveCount(1)
@@ -173,6 +187,7 @@ test('Два кабинета · вход, заявка, перезагрузк�
     await page.locator('nav a[href="#/orders"]').click()
     await page.getByLabel('Период заявок').selectOption('all')
     await expect(page.locator('a.orderRow')).toHaveCount(1)
+    await expect(page.locator('a.orderRow')).toContainText('Со двора')
     await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(1)
     client.once('dialog', (d) => d.dismiss())
     await client.getByLabel('Удалить заявку').click()
@@ -183,7 +198,9 @@ test('Два кабинета · вход, заявка, перезагрузк�
     await client.reload()
     await expect(client.getByText('Заявок пока нет.')).toBeVisible()
     await client.locator('nav a[href="#/catalog"]').click()
-    await client.getByRole('button', { name: /Добавить Фото товара/ }).click()
+    await expect(client.getByLabel('Избранное · Фото товара')).toHaveAttribute('aria-pressed', 'true')
+    await client.getByText('Быстрый заказ и шаблоны').click()
+    await client.getByText('Среда · 1').click()
     await client.getByRole('button', { name: 'Отправить заявку' }).click()
     await client.getByRole('dialog').getByRole('button', { name: 'Отправить заявку' }).click()
     await expect(client.getByRole('dialog')).toHaveCount(0)
@@ -202,11 +219,33 @@ test('Два кабинета · вход, заявка, перезагрузк�
     await expect(client.locator('.clientOrderCard .tag').first()).toHaveText('Подтверждена')
     await expect(client.locator('.clientOrderCard')).toHaveCount(1)
     await page.locator('a.orderRow').click()
+    await client.getByText(/Изменения и доставка/).click()
+    client.once('dialog', (d) => d.accept('Перенесите на утро'))
+    await client.getByText('Запросить изменение').click()
+    await expect(page.getByText('Перенесите на утро')).toBeVisible()
+    page.once('dialog', (d) => d.accept())
+    await page.getByText('Согласовать', { exact: true }).click()
+    await expect(client.getByText(/Согласовано ·/)).toHaveCount(1)
+    await page
+      .locator('details')
+      .filter({ hasText: 'Согласование с клиентом' })
+      .evaluate((el) => ((el as HTMLDetailsElement).open = true))
+    page.once('dialog', (d) => d.accept('Молоко вместо кефира'))
+    await page.getByText('Предложить замену').click()
+    await expect(client.getByText('Молоко вместо кефира')).toBeVisible()
+    client.once('dialog', (d) => d.accept())
+    await client.getByText('Отклонить', { exact: true }).click()
+    await expect(page.getByText('Отклонено', { exact: true })).toHaveCount(1)
     await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(1)
     page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: /Удалить накладную №/ }).click()
     await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(0)
     await expect(client.locator('.clientOrderCard')).toHaveCount(1)
+    await page.goto(page.url().split('#')[0] + '#/profile/backup')
+    await page.getByText('Корзина · 1', { exact: true }).click()
+    page.once('dialog', (d) => d.accept())
+    await page.getByRole('button', { name: 'Восстановить', exact: true }).click()
+    await expect(client.getByRole('button', { name: 'Открыть PDF' })).toHaveCount(1)
     await page.goto(clientURL)
     await page.getByLabel('Настроить доступ клиента').click()
     page.once('dialog', (d) => d.accept())

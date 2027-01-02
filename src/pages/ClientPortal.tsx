@@ -1,3 +1,4 @@
+import { Negotiation } from '@/features/orders/Negotiation'
 import { PushSettings } from '@/features/clients/PushSettings'
 import { draftCache } from '@/features/clients/portalCache'
 import { useEffect, useState } from 'react'
@@ -86,6 +87,10 @@ type ClientOrderPreview = {
   documentReturns?: ReturnRecord[]
 }
 
+import { QuickCart } from '@/features/clients/QuickCart'
+import { SupplyCalendar } from '@/features/clients/SupplyCalendar'
+import { Outbox } from '@/features/clients/Outbox'
+import { QueuedRequest } from '@/features/clients/sendPortalRequest'
 export function ClientPortal() {
   const { history, accessVerified, error, identity } = useClientPortalHistory()
   const [hash, setHash] = useState(location.hash)
@@ -110,6 +115,7 @@ export function ClientPortal() {
   const [returnResolutionFilter, setReturnResolutionFilter] = useState('')
   const [returnPeriod, setReturnPeriod] = useState(() => makePeriod('Всё время', day()))
   const [sendingReturn, setSendingReturn] = useState(false)
+  const [note, setNote] = useState('')
   const [deliveryAddressId, setDeliveryAddressId] = useState('')
   const [repeatEnd, setRepeatEnd] = useState('')
   const [repeatStep, setRepeatStep] = useState(1)
@@ -121,6 +127,10 @@ export function ClientPortal() {
   >(null)
   const [seriesScope, setSeriesScope] = useState<'only' | 'following'>('only')
   const session = localStorage.getItem('basket.session') ?? ''
+  const favoriteKey = 'basket.favorites.' + identity?.clientId
+  const [favorites, favorite] = useState<string[]>(() =>
+    JSON.parse(localStorage.getItem(favoriteKey) ?? '[]'),
+  )
   const [restored, setRestored] = useState(false)
   useEffect(() => {
     let active = true
@@ -128,6 +138,7 @@ export function ClientPortal() {
       .get(session)
       .then((d) => {
         if (!active || !d) return
+        setNote(d.note ?? '')
         setSelected(d.selected)
         setEditingRequestId(d.editingRequestId)
         setDeliveryAddressId(d.deliveryAddressId)
@@ -155,6 +166,7 @@ export function ClientPortal() {
       .put(
         {
           selected,
+          note,
           editingRequestId,
           deliveryAddressId,
           repeatEnd,
@@ -174,6 +186,7 @@ export function ClientPortal() {
     restored,
     session,
     selected,
+    note,
     editingRequestId,
     deliveryAddressId,
     repeatEnd,
@@ -256,15 +269,17 @@ export function ClientPortal() {
       matches(search, item.name, item.sku, item.category, item.manufacturer) &&
       (!categoryFilter || item.category === categoryFilter) &&
       (!productFlag ||
-        (productFlag === 'Мало товара'
-          ? item.stockMode === 'tracked' && (item.stock < item.pack || item.stock <= item.minimum)
-          : productFlag === 'Под заказ'
-            ? item.stockMode === 'daily'
-            : productFlag === 'Без остатка'
-              ? item.stockMode === 'free'
-              : productFlag === 'Архив'
-                ? !item.active
-                : inventoryFlag(item, deliveryDate) === productFlag)),
+        (productFlag === 'Избранное'
+          ? favorites.includes(item.id)
+          : productFlag === 'Мало товара'
+            ? item.stockMode === 'tracked' && (item.stock < item.pack || item.stock <= item.minimum)
+            : productFlag === 'Под заказ'
+              ? item.stockMode === 'daily'
+              : productFlag === 'Без остатка'
+                ? item.stockMode === 'free'
+                : productFlag === 'Архив'
+                  ? !item.active
+                  : inventoryFlag(item, deliveryDate) === productFlag)),
   )
   const selectedRows = Object.entries(selected).map(([id, qty]) => ({
     id,
@@ -454,6 +469,19 @@ export function ClientPortal() {
           </div>
         </header>
         <div className="content clientContent">
+          <Outbox
+            session={session}
+            onSent={(r) => {
+              if ('orderId' in r) setSubmittedReturns((old) => [...old.filter((x) => x.id !== r.id), r])
+              else setSubmitted((old) => [...old.filter((x) => x.id !== r.id), r])
+              setNotice('Очередь · отправка подтверждена сервером.')
+            }}
+          />
+          {history?.creditBlocked && section === 'catalog' && (
+            <div className="notice">
+              Достигнут лимит задолженности. Для нового заказа свяжитесь с администратором.
+            </div>
+          )}
           <PushSettings profile={section === 'profile'} ready={accessVerified} />
           {history && !accessVerified && (
             <p role="status">Локальная копия. {error || 'Проверяем соединение…'}</p>
@@ -513,6 +541,7 @@ export function ClientPortal() {
                   <SelectFilter
                     label="Все товары"
                     values={[
+                      'Избранное',
                       'Мало товара',
                       'Просрочено',
                       'Срок до 7 дней',
@@ -529,6 +558,15 @@ export function ClientPortal() {
                     {notice}
                   </p>
                 )}
+                {!editingRequestId && (
+                  <QuickCart
+                    clientId={history.clientId}
+                    orders={history.orders}
+                    selected={selected}
+                    products={availableProducts}
+                    apply={setSelected}
+                  />
+                )}
                 {!!editingRequestId && (
                   <p className="clientRequestNotice" role="status">
                     Редактирование заявки · сохранить изменения можно до 18:00
@@ -540,6 +578,20 @@ export function ClientPortal() {
                       const status = inventoryFlag(item, deliveryDate)
                       return (
                         <ProductCard key={item.id} product={item} status={status}>
+                          <button
+                            aria-pressed={favorites.includes(item.id)}
+                            aria-label={'Избранное · ' + item.name}
+                            className="icon"
+                            onClick={() => {
+                              const next = favorites.includes(item.id)
+                                ? favorites.filter((id) => id !== item.id)
+                                : [...favorites, item.id]
+                              localStorage.setItem(favoriteKey, JSON.stringify(next))
+                              favorite(next)
+                            }}
+                          >
+                            {favorites.includes(item.id) ? '★' : '☆'}
+                          </button>
                           <h2>
                             {money(item.price)} <small>/ {item.unit}</small>
                           </h2>
@@ -623,7 +675,12 @@ export function ClientPortal() {
                     <div className="clientOrderSubmitRow">
                       <button
                         className="primary"
-                        disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
+                        disabled={
+                          sending ||
+                          (!editingRequestId && history?.creditBlocked) ||
+                          !meetsMinimum ||
+                          selectedRows.some((row) => !row.product)
+                        }
                         onClick={() => setConfirming(true)}
                       >
                         {editingRequestId ? 'Сохранить изменения' : 'Отправить заявку'}
@@ -686,6 +743,12 @@ export function ClientPortal() {
             )
           ) : section === 'orders' ? (
             <section className="stack">
+              <SupplyCalendar
+                orders={orders}
+                requests={requests}
+                schedule={history.schedule}
+                days={history.deliveryDays}
+              />
               <div className="row spread clientOrderListHeading">
                 <h2>Заявки · {requests.length + orders.length}</h2>
                 <b>{money(requestsTotal)}</b>
@@ -790,6 +853,7 @@ export function ClientPortal() {
                                     )
                                     setSearch('')
                                     setDeliveryAddressId(request.deliveryAddressId ?? '')
+                                    setNote(request.note ?? '')
                                     setEditingRequestId(request.id)
                                     setNotice('')
                                     location.hash = '#/catalog'
@@ -839,6 +903,7 @@ export function ClientPortal() {
                     const localEdit = submittedById.get(order.id)
                     const draftRequest: ClientOrderRequest = localEdit ?? {
                       id: order.id,
+                      note: order.note,
                       createdAt: order.created,
                       clientId: order.clientId,
                       items: order.lines.map(({ productId, qty }) => ({ productId, qty })),
@@ -919,6 +984,16 @@ export function ClientPortal() {
                           status === 'Частично оплачена' ? { remaining: remainingAmount } : undefined
                         }
                       >
+                        {identity && (
+                          <Negotiation
+                            order={order}
+                            sessionId={identity.sessionId}
+                            messages={history.discussions}
+                          />
+                        )}
+                        {(localEdit?.note ?? order.note) && (
+                          <small>{localEdit?.note ?? order.note}</small>
+                        )}
                         {!!attachedReturns.length && (
                           <div className="clientOrderReturns">
                             {attachedReturns.map((record) => (
@@ -974,6 +1049,7 @@ export function ClientPortal() {
                                       ),
                                     )
                                     setSearch('')
+                                    setNote(draftRequest.note ?? '')
                                     setEditingRequestId(order.id)
                                     setNotice('')
                                     location.hash = '#/catalog'
@@ -1222,6 +1298,7 @@ export function ClientPortal() {
                 setSelected(Object.fromEntries(request.items.map((item) => [item.productId, item.qty])))
                 setSearch('')
                 setDeliveryAddressId(request.deliveryAddressId ?? '')
+                setNote(request.note ?? '')
                 setEditingRequestId(request.id)
                 setNotice('')
                 location.hash = '#/catalog'
@@ -1251,6 +1328,23 @@ export function ClientPortal() {
               Проверьте состав заявки и количество товаров. Если всё верно, подтвердите
               {editingRequestId ? ' сохранение изменений.' : ' отправку заявки.'}
             </p>
+            <label>
+              Комментарий к доставке
+              <textarea
+                maxLength={500}
+                placeholder="Например, вход со двора"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
+            {!editingRequestId &&
+              [...requests, ...orders.filter((o) => o.status !== 'Отменён')].some(
+                (o) => ('deliveryDate' in o ? o.deliveryDate : o.date) === activeDeliveryDate,
+              ) && (
+                <p className="warning">
+                  На эту дату уже есть заявка. Проверьте состав перед отправкой ещё одной.
+                </p>
+              )}
             <ul className="clientConfirmationItems">
               {selectedRows.map(({ id, qty, product: item }) => (
                 <li key={id}>
@@ -1319,7 +1413,12 @@ export function ClientPortal() {
               <button
                 className="primary"
                 type="button"
-                disabled={sending || !meetsMinimum || selectedRows.some((row) => !row.product)}
+                disabled={
+                  sending ||
+                  (!editingRequestId && history?.creditBlocked) ||
+                  !meetsMinimum ||
+                  selectedRows.some((row) => !row.product)
+                }
                 onClick={async () => {
                   if (!identity || !meetsMinimum) return
                   if (
@@ -1351,6 +1450,7 @@ export function ClientPortal() {
                           deliveryAddressId,
                           address,
                           seriesScope,
+                          note,
                         )
                       : submitClientOrder(
                           identity.clientId,
@@ -1362,6 +1462,7 @@ export function ClientPortal() {
                           repeatEnd ? repeatStep : undefined,
                           repeatEnd || undefined,
                           repeatEnd ? repeatWeekdays : undefined,
+                          note,
                         )
                     const requestOrRequests = await save
                     const requests = Array.isArray(requestOrRequests)
@@ -1380,6 +1481,7 @@ export function ClientPortal() {
                     )
                     saved = true
                   } catch (cause: unknown) {
+                    if (cause instanceof QueuedRequest) saved = true
                     setNotice(
                       cause instanceof Error
                         ? cause.message
@@ -1396,6 +1498,9 @@ export function ClientPortal() {
                     setSending(false)
                     setConfirming(false)
                     if (saved) {
+                      setRepeatEnd('')
+                      setSeriesScope('only')
+                      setNote('')
                       setSelected({})
                       setEditingRequestId('')
                     }
@@ -1664,11 +1769,16 @@ export function ClientPortal() {
                     setNotice('Заявка на возврат отправлена администратору.')
                     setReturningOrderId('')
                   })
-                  .catch((cause: unknown) =>
+                  .catch((cause: unknown) => {
+                    if (cause instanceof QueuedRequest) {
+                      setReturningOrderId('')
+                      setReturnQuantities({})
+                      return
+                    }
                     setReturnNotice(
                       cause instanceof Error ? cause.message : 'Не удалось отправить заявку на возврат',
-                    ),
-                  )
+                    )
+                  })
                   .finally(() => setSendingReturn(false))
               }}
             >

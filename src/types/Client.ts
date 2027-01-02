@@ -32,8 +32,11 @@ const ClientFields = z
     exchangeWindowDays: z.number().int().min(1).max(365).optional(),
     returnOptions: ReturnOptions.optional(),
     addresses: z.array(DeliveryAddress).default([]),
-    visitTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
- visitType: z.string().optional(),
+    visitTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .optional(),
+    visitType: z.string().optional(),
     visitStart: z.iso.date().optional(),
     visitLead: z.number().int().min(0).max(1).optional(),
     weekdays: z.array(z.string()).optional(),
@@ -50,6 +53,9 @@ const ClientFields = z
     excludedSuggestionProductIds: z.array(z.string()).optional(),
     activities: z.array(Activity).default([]),
     created: z.iso.date(),
+    personalDiscount: z.number().min(0).max(100).optional(),
+    creditLimit: z.number().nonnegative().optional(),
+    blockCredit: z.boolean().optional(),
     minimumOrder: z.number().nonnegative().optional(),
     portalLogin: z.string().optional(),
     portalPassword: z

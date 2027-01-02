@@ -40,10 +40,16 @@ export function useClientDatabaseSync(
         if (!active) return
         accounts.current = users
         await publishClientData(data, users, saved.current)
+        localStorage.setItem('basket.lastPublish', new Date().toISOString())
+        localStorage.removeItem('basket.publishError')
       })
       .catch((error: unknown) => {
         if (!active) return
         accounts.current = undefined
+        localStorage.setItem(
+          'basket.publishError',
+          error instanceof Error ? error.message : 'Сбой синхронизации',
+        )
         notify(
           'Не удалось обновить кабинет клиента. ' +
             (error instanceof Error ? error.message : 'Ошибка связи'),

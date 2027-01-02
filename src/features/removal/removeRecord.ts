@@ -12,6 +12,7 @@ import { deleteClientAccount } from '@/features/clients/deleteClientAccount'
 import { saveClientAccount } from '@/features/clients/saveClientAccount'
 import { saveClientDatabase } from '@/features/clients/saveClientDatabase'
 import type { Device } from '@/types/Device'
+import { keepDeleted } from './keepDeleted'
 export async function removeRecord(change: Removal) {
   const { kind, id } = change
   const accounts =
@@ -52,6 +53,7 @@ export async function removeRecord(change: Removal) {
       if (data.workspace) await db.settings.put(data.workspace)
       else await db.settings.delete('workspace')
       await db.settings.delete('restore-point')
+      await keepDeleted(original, await exportBackupJson(), change)
       const d = await getDevice()
       await db.settings.put({ ...d, pending: [...(d.pending ?? []), change] })
       return d

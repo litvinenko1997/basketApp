@@ -19,6 +19,15 @@ export function makeOrder(
   const adjustment = previous?.adjustment ?? 0
   return {
     ...cart,
+    ...(previous?.clientId === client.id
+      ? {
+          note: previous.note,
+          proof: previous.proof,
+          repeat: previous.repeat,
+          invoiceRestored: previous.invoiceRestored,
+          invoiceDeleted: previous.invoiceDeleted,
+        }
+      : {}),
     includedReturnIds: previous?.includedReturnIds,
     id,
     number: previous?.number ?? 'З-' + id.slice(0, 6).toUpperCase(),

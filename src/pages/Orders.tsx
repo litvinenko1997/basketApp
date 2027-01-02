@@ -1,3 +1,5 @@
+import { db } from '@/shared/db/db'
+import { Trip } from '@/widgets/Trip'
 import { DeliveryList } from '@/widgets/DeliveryList'
 import { deliveryStops } from '@/features/orders/deliveryStops'
 import { Map as MapIcon } from 'lucide-react'
@@ -26,6 +28,13 @@ export function Orders() {
   const { orders, returns, today, clients } = useData(),
     buyers = new Map(clients.map((c) => [c.id, c])),
     cart = useLiveQuery(getCart, [])
+  const conversations = useLiveQuery(() => db.discussions.toArray(), []) ?? []
+  const needsReply = conversations.filter(
+    (m) =>
+      m.kind === 'change' &&
+      !m.answer &&
+      orders.some((o) => o.id === m.orderId && isOpen(o) && o.clientId === m.clientId),
+  )
   const [q, search] = useState(''),
     [status, filter] = useState(''),
     [date, set] = useState<string>(),
@@ -214,6 +223,18 @@ export function Orders() {
         </div>
         {tab === 'Выполнены' && <small>Выбрана фактическая дата отгрузки.</small>}
       </section>
+      {needsReply.length > 0 && tab === 'В работе' && (
+        <details className="panel">
+          <summary>Запросы на изменение · {needsReply.length}</summary>
+          {needsReply.map((m) => (
+            <p key={m.id}>
+              <a className="link" href={'#/orders/' + m.orderId}>
+                {buyers.get(m.clientId)?.name} · {m.text}
+              </a>
+            </p>
+          ))}
+        </details>
+      )}
       {d && tab === 'В работе' && <VisitQueue key={d} rows={pending} plan />}
       <section className="panel stack">
         <div className="row spread">
@@ -236,6 +257,7 @@ export function Orders() {
           <OrdersList orders={rows} />
         )}
       </section>
+      {d && tab === 'В работе' && <Trip key={d} date={d} />}
       {tab === 'В работе' && (
         <ReturnDeliveryTasks
           records={returns

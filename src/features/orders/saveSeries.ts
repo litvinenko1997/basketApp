@@ -1,3 +1,5 @@
+import { balance } from '@/entities/orders/balance'
+import { shipmentDay } from '@/entities/orders/shipmentDay'
 import type { Cart } from '@/types/Cart'
 import type { Client } from '@/types/Client'
 import type { Settings } from '@/types/Settings'
@@ -34,6 +36,14 @@ export async function saveSeries(
   )
     throw Error('Проверьте даты повторения')
   const originals = await db.orders.where('clientId').equals(c.id).toArray()
+  if (
+    !draft &&
+    c.blockCredit &&
+    c.creditLimit !== undefined &&
+    originals.filter((o) => shipmentDay(o)).reduce((s, o) => s + Math.max(0, balance(o)), 0) >=
+      c.creditLimit
+  )
+    throw Error('Достигнут лимит задолженности клиента')
   const returnHistory = await db.returns.where('clientId').equals(c.id).toArray()
   const duplicates = dates.filter((d) => originals.some((o) => posted(o) && o.date === d))
   if (duplicates.length)
@@ -66,17 +76,15 @@ export async function saveSeries(
         throw Error('Проверьте доступность и упаковку товара ' + l.name)
       return fulfilment(repriceLine(l, l.qty, cart.discount), p, date)
     })
-    const o = Order.parse(
-      {
-        ...makeOrder({ ...cart, date, lines }, c, settings, draft ? 'Черновик' : 'Подтверждён'),
-        repeat: {
-          seriesId,
-          step: repeatStep,
-          until: repeatUntil,
-          weekdays: repeatWeekdays,
-        },
+    const o = Order.parse({
+      ...makeOrder({ ...cart, date, lines }, c, settings, draft ? 'Черновик' : 'Подтверждён'),
+      repeat: {
+        seriesId,
+        step: repeatStep,
+        until: repeatUntil,
+        weekdays: repeatWeekdays,
       },
-    )
+    })
     guardOrderChange(o, undefined, 'edit')
     if (!draft && o.total < minimumFor(settings, c)) throw Error('Сумма меньше минимального заказа')
     return o
@@ -85,7 +93,10 @@ export async function saveSeries(
   await db.transaction('rw', db.tables, async () => {
     if (JSON.stringify(await db.clients.get(c.id)) !== JSON.stringify(c))
       throw Error('Данные клиента изменились')
-    if (JSON.stringify(await db.returns.where('clientId').equals(c.id).toArray()) !== JSON.stringify(returnHistory))
+    if (
+      JSON.stringify(await db.returns.where('clientId').equals(c.id).toArray()) !==
+      JSON.stringify(returnHistory)
+    )
       throw Error('Возвраты клиента изменились. Откройте заявку заново.')
     if (
       JSON.stringify(await db.products.bulkGet(cart.lines.map((l) => l.productId))) !==
@@ -96,8 +107,7 @@ export async function saveSeries(
     await commitDocuments([c.id], originals, prepared.changes)
     for (const record of prepared.returns) {
       const before = returnHistory.find((item) => item.id === record.id)
-      if (before && JSON.stringify(before) !== JSON.stringify(record))
-        await db.returns.put(record)
+      if (before && JSON.stringify(before) !== JSON.stringify(record)) await db.returns.put(record)
     }
     for (const o of copies) await applyVisit(o)
     await db.settings.delete('workspace')

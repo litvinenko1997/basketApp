@@ -30,7 +30,12 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
   )
   if (new Set(numbers).size !== numbers.length) throw Error('Телефон указан дважды')
   for (const key of ['weekday', 'extraPhone', 'extraName', 'extraPosition']) delete v[key]
-  for (const key of ['deliveryAddressId', 'deliveryAddressLabel', 'deliveryAddress', 'deliveryAddressGps'])
+  for (const key of [
+    'deliveryAddressId',
+    'deliveryAddressLabel',
+    'deliveryAddress',
+    'deliveryAddressGps',
+  ])
     delete v[key]
   delete v.sample
   delete v.sampleQty
@@ -65,6 +70,9 @@ export async function saveClient(form: HTMLFormElement, photo: string, previous?
     photo,
     created: previous?.created ?? day(),
     days: Number(v.days),
+    personalDiscount: v.personalDiscount ? Number(v.personalDiscount) : undefined,
+    creditLimit: v.creditLimit ? Number(v.creditLimit) : undefined,
+    blockCredit: !!v.blockCredit,
     minimumOrder: v.minimumOrder ? Number(v.minimumOrder) : undefined,
     address,
     addresses: deliveryAddresses,

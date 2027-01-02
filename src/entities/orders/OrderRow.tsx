@@ -46,6 +46,7 @@ export function OrderRow({
             )}
           </b>
           <small>{address}</small>
+          {o.note && <small>Клиент · {o.note}</small>}
           <small>
             № {o.number} · {date ? 'Отгрузка' : 'План'} {shortDate(date ?? o.date)} · {o.lines.length}{' '}
             поз.

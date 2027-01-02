@@ -19,6 +19,12 @@ export function PaymentHistory({ order }: { order: Order }) {
         <div className="item" key={i}>
           <div>
             {shortDate(entry.date)}
+            {entry.split && (
+              <small>
+                Наличные {money(entry.split.cash)} · Перевод {money(entry.split.transfer)} · Счёт{' '}
+                {money(entry.split.bank)}
+              </small>
+            )}
             <small>Стало {money(entry.after)}</small>
           </div>
           <b className={entry.after < entry.before ? 'danger' : 'success'}>

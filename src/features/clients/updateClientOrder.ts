@@ -10,12 +10,14 @@ export async function updateClientOrder(
   deliveryAddressId?: string,
   deliveryAddress?: string,
   scope: 'only' | 'following' = 'only',
+  note?: string,
 ) {
   ClientOrderEditSubmission.parse({
     clientId,
     sessionId,
     requestId,
     items,
+    note,
     deliveryAddressId,
     deliveryAddress,
     scope,
@@ -29,6 +31,7 @@ export async function updateClientOrder(
       sessionId,
       requestId,
       items,
+      note,
       deliveryAddressId,
       deliveryAddress,
       scope,

@@ -1,7 +1,7 @@
 export type LocationPoint = { latitude: number; longitude: number }
 export type Stop = LocationPoint & {
   gps: string
-  orders: { id: string; name: string; address: string; number: string }[]
+  orders: { hours?: string; id: string; name: string; address: string; number: string }[]
 }
 export function planVisits(start: LocationPoint, stops: Stop[]) {
   // Great-circle distances. The driver finishes at the last stop.
